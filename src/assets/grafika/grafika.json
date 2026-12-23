@@ -1,0 +1,37 @@
+{
+  "workpieces": {
+    "width": 256,
+    "height": 128,
+    "frames": 2
+  },
+  "hammer": {
+    "width": 64,
+    "height": 64,
+    "frames": 1
+  },
+  "mark": {
+    "width": 32,
+    "height": 32,
+    "frames": 4
+  },
+  "ring": {
+    "width": 64,
+    "height": 64,
+    "frames": 25
+  },
+  "ring_target": {
+    "width": 64,
+    "height": 64,
+    "frames": 1
+  },
+  "gauge": {
+    "width": 272,
+    "height": 36,
+    "frames": 1
+  },
+  "gauge_pointer": {
+    "width": 16,
+    "height": 44,
+    "frames": 1
+  }
+}

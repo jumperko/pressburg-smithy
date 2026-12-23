@@ -1,0 +1,102 @@
+{
+    "workpieces": {
+        "width": 128,
+        "height": 64,
+        "frames": 3
+    },
+    "ring": {
+        "width": 32,
+        "height": 32,
+        "frames": 25
+    },
+    "ring_target": {
+        "width": 32,
+        "height": 32,
+        "frames": 1
+    },
+    "mark": {
+        "width": 16,
+        "height": 16,
+        "frames": 4
+    },
+    "sparks": {
+        "width": 32,
+        "height": 32,
+        "frames": 3
+    },
+    "hammer": {
+        "width": 32,
+        "height": 32,
+        "frames": 1
+    },
+    "gauge": {
+        "width": 32,
+        "height": 16,
+        "frames": 1
+    },
+    "gauge_pointer": {
+        "width": 8,
+        "height": 16,
+        "frames": 1
+    },
+    "gauge_zone": {
+        "width": 8,
+        "height": 8,
+        "frames": 2
+    },
+    "arrow": {
+        "width": 16,
+        "height": 16,
+        "frames": 1
+    },
+    "tools": {
+        "width": 32,
+        "height": 32,
+        "frames": 2
+    },
+    "decor_sign": {
+        "width": 32,
+        "height": 32,
+        "frames": 3
+    },
+    "decor_bed": {
+        "width": 64,
+        "height": 64,
+        "frames": 3
+    },
+    "decor_banner": {
+        "width": 32,
+        "height": 32,
+        "frames": 3
+    },
+    "worker": {
+        "width": 16,
+        "height": 32,
+        "frames": 3
+    },
+    "yard_plot": {
+        "width": 32,
+        "height": 32,
+        "frames": 4
+    },
+    "yard_coop": {
+        "width": 64,
+        "height": 64,
+        "frames": 2
+    },
+    "yard_shed": {
+        "width": 64,
+        "height": 64,
+        "frames": 2
+    },
+    "yard_chicken": {
+        "width": 16,
+        "height": 16,
+        "frames": 2
+    },
+    "yard_livestock": {
+        "width": 32,
+        "height": 32,
+        "frames": 4
+    }
+}

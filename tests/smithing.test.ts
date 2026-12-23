@@ -1,0 +1,254 @@
+// Prenesené zo src/tests.cpp (test_smithing) a doplnené o hranice zo zadania.
+import { describe, expect, it } from 'vitest';
+import { balance, products, type Product } from '../src/rules/balance';
+import {
+  Forging, Grinding, Quenching, fx, noControls, pickDirection, qualityOf, totalScore,
+  type Controls, type RandomInt,
+} from '../src/rules/smithing';
+
+const [horseshoe, sword] = products;
+const input = (values: Partial<Controls> = {}): Controls => ({ ...noControls(), ...values });
+
+function seeded(seed = 1): RandomInt {
+  let state = seed;
+  return (limit) => {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    return (state >>> 8) % limit;
+  };
+}
+
+// Rovnaký automatický hráč ako v src/player_input.cpp.
+function playForging(product: Product, sloppy: boolean) {
+  const part = new Forging(product, 1);
+  const random = seeded();
+  const moves = [[1, 0], [0, -1], [0, 1], [-1, 0]];
+  let steps = 0;
+  while (!part.done && ++steps < 60 * 600) {
+    const c = input();
+    if (part.inFire) c.bPressed = part.heat >= (sloppy ? 60 : 110);
+    else if (part.heat < (sloppy ? 30 : 74)) c.bPressed = true;
+    else if (!part.hitsLeft(part.spot)) [c.dx, c.dy] = moves[random(4)];
+    else c.aPressed = !part.pause && part.ring === part.ringTarget + (sloppy ? product.goodWindow + 1 : 0);
+    part.update(c);
+  }
+  expect(part.done).toBe(true);
+  return part.score;
+}
+
+function playQuenching(product: Product, sloppy: boolean) {
+  const part = new Quenching(product, seeded());
+  while (!part.done) {
+    if (!part.dipping) part.update(input({ aPressed: true }));
+    else part.update(input({ aHeld: part.heat > (sloppy ? 0 : part.zoneFrom + product.quenchZone / 2) }));
+  }
+  return part.score;
+}
+
+function playGrinding(product: Product, sloppy: boolean) {
+  const part = new Grinding(product);
+  while (!part.done) {
+    const centre = part.zoneFrom + product.grindZone / 2;
+    part.update(input({ aHeld: !sloppy && part.pressure + part.speed * 12 < centre }));
+  }
+  return part.score;
+}
+
+/** Kov na nákove s teplotou aspoň `heat`. */
+function onAnvil(product: Product, heat: number, level = 1) {
+  const part = new Forging(product, level);
+  while (part.heat < heat) part.update(input());
+  part.update(input({ bPressed: true }));
+  return part;
+}
+
+function strikeAt(part: Forging, ring: number, late = 0) {
+  while (part.ring !== ring || part.pause) part.update(input());
+  return part.update(input({ aPressed: true, late }));
+}
+
+describe('celé kovanie', () => {
+  it.each(products)('$id: pozorný kováč majstrovské dielo, nedbalý zlý kus', (product) => {
+    const score = (sloppy: boolean) =>
+      totalScore(playForging(product, sloppy), playQuenching(product, sloppy), playGrinding(product, sloppy));
+    expect(qualityOf(score(false))).toBe('masterwork');
+    expect(qualityOf(score(true))).toBe('poor');
+  });
+});
+
+describe('úder', () => {
+  it('zručnosť uľahčuje načasovanie', () => {
+    const ring = 40 + horseshoe.goodWindow + 1;
+    expect(strikeAt(onAnvil(horseshoe, 100, 1), ring)).toBe('poor');
+    expect(strikeAt(onAnvil(horseshoe, 100, 2), ring)).toBe('good');
+    expect(strikeAt(onAnvil(horseshoe, 100, 1), 43)).toBe('good');
+    expect(strikeAt(onAnvil(horseshoe, 100, 3), 43)).toBe('perfect');
+  });
+
+  it.each(products)('$id: presné hranice Perfect a Good na oboch stranách', (product) => {
+    const target = Math.trunc((product.ringPeriod * 2) / 3);
+    for (const side of [-1, 1]) {
+      const at = (distance: number) => strikeAt(onAnvil(product, 100), target + side * distance);
+      expect(at(product.perfectWindow)).toBe('perfect');
+      expect(at(product.perfectWindow + 1)).toBe('good');
+      expect(at(product.goodWindow)).toBe('good');
+      expect(at(product.goodWindow + 1)).toBe('poor');
+    }
+  });
+
+  it('teplota znižuje body', () => {
+    const score = (heat: number) => {
+      const part = onAnvil(horseshoe, heat);
+      expect(strikeAt(part, 40)).toBe('perfect');
+      return part.score;
+    };
+    expect(score(100)).toBe(100);
+    expect(score(60)).toBe(70);
+    expect(score(125)).toBe(60);
+  });
+
+  it('studený kov dá 0 bodov a miesto sa nezmení', () => {
+    const part = onAnvil(horseshoe, 30);
+    expect(strikeAt(part, 40)).toBe('cold');
+    expect(part.hitsLeft(0)).toBe(1);
+    expect(part.score).toBe(0);
+  });
+
+  it('hotové miesto dá 0 bodov', () => {
+    const part = onAnvil(horseshoe, 110);
+    strikeAt(part, 40);
+    expect(strikeAt(part, 40)).toBe('overworked');
+    expect(part.score).toBe(50);
+  });
+
+  it('po údere je pauza 18 krokov a kov ďalej chladne', () => {
+    const part = onAnvil(horseshoe, 110);
+    strikeAt(part, 40);
+    const heat = part.heat;
+    for (let i = 0; i < 18; ++i) {
+      expect(part.pause).toBe(18 - i);
+      part.update(input({ aPressed: true }));
+    }
+    expect(part.pause).toBe(0);
+    expect(part.ring).toBe(0);
+    expect(part.heat).toBeLessThan(heat - 1.7);
+  });
+
+  it('oneskorene doručený dotyk sa hodnotí podľa času dotyku', () => {
+    expect(strikeAt(onAnvil(horseshoe, 100), 44, 3)).toBe('perfect');
+    expect(strikeAt(onAnvil(horseshoe, 100), 44, 0)).toBe('good');
+  });
+});
+
+describe('mierenie', () => {
+  it('šípkami sa z každého miesta dá dostať na každé', () => {
+    for (const { spots } of products) {
+      for (let start = 0; start < spots.length; ++start) {
+        const reached = new Set([start]);
+        for (const from of reached)
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) reached.add(pickDirection(spots, from, dx, dy));
+        expect(reached.size).toBe(spots.length);
+      }
+    }
+  });
+
+  it('dotyk vyberie miesto aj počas pauzy', () => {
+    const part = onAnvil(sword, 110);
+    strikeAt(part, 34);
+    part.update(input({ spot: 3 }));
+    expect(part.spot).toBe(3);
+  });
+});
+
+describe('kalenie', () => {
+  const release = (product: Product, distance: number) => {
+    const part = new Quenching(product, seeded(5));
+    const centre = part.zoneFrom + product.quenchZone / 2;
+    part.update(input({ aPressed: true, aHeld: true }));
+    while (part.heat - centre > distance) part.update(input({ aHeld: true }));
+    part.update(input());
+    return part.lastScore;
+  };
+
+  it('stred 100, zóna 75, mimo 25', () => {
+    expect(release(horseshoe, 0)).toBe(100);
+    expect(release(horseshoe, 12)).toBe(75);
+    expect(release(horseshoe, 30)).toBe(25);
+    expect(release(horseshoe, -30)).toBe(25);
+  });
+
+  it('držanie z predošlej časti neplatí', () => {
+    const part = new Quenching(horseshoe, seeded());
+    part.update(input({ aHeld: true }));
+    expect(part.dipping).toBe(false);
+    expect(part.heat).toBe(128);
+  });
+
+  it('zóna je vždy medzi 16 a 80', () => {
+    for (const product of products) {
+      const range = 80 - 16 - product.quenchZone + 1;
+      for (const pick of [0, range - 1]) {
+        const part = new Quenching(product, (limit) => {
+          expect(limit).toBe(range);
+          return pick;
+        });
+        expect(part.zoneFrom).toBeGreaterThanOrEqual(16);
+        expect(part.zoneFrom + product.quenchZone).toBeLessThanOrEqual(80);
+      }
+    }
+  });
+});
+
+describe('brúsenie', () => {
+  it('prvých 90 krokov sa nehodnotí a trvá podľa výrobku', () => {
+    for (const product of products) {
+      const part = new Grinding(product);
+      let steps = 0;
+      while (!part.done) {
+        expect(part.warmingUp).toBe(steps < 90);
+        part.update(input());
+        ++steps;
+      }
+      expect(steps).toBe(90 + product.grindFrames);
+      expect(part.score).toBe(0);
+    }
+  });
+
+  it('rýchlosť má strop a na okraji sa zastaví', () => {
+    const part = new Grinding(horseshoe);
+    let fastest = 0;
+    for (let i = 0; i < 85; ++i) {
+      part.update(input({ aHeld: true }));
+      fastest = Math.max(fastest, part.speed);
+    }
+    expect(fastest).toBeCloseTo(1.6, 3);
+    while (part.pressure < 128) part.update(input({ aHeld: true }));
+    expect(part.speed).toBe(0);
+  });
+
+  it('zóna meča sa hýbe a neutečie z ukazovateľa', () => {
+    const part = new Grinding(sword);
+    const seen: number[] = [];
+    while (!part.done) {
+      part.update(input());
+      seen.push(part.zoneFrom);
+    }
+    expect(Math.max(...seen)).toBeGreaterThan(90);
+    expect(Math.max(...seen)).toBeLessThan(96.5);
+    expect(Math.min(...seen)).toBeGreaterThan(-0.5);
+  });
+});
+
+describe('kvalita a čísla', () => {
+  it('váhy 60 / 20 / 20 a hranice kvality', () => {
+    expect(totalScore(100, 50, 25)).toBe(75);
+    expect([0, 44, 45, 69, 70, 89, 90, 100].map(qualityOf)).toEqual([
+      'poor', 'poor', 'common', 'common', 'fine', 'fine', 'masterwork', 'masterwork',
+    ]);
+  });
+
+  it('desatinné čísla sa orežú rovnako ako na GBA', () => {
+    expect([balance.anvilCooling, balance.quenchSpeed, balance.grindAcceleration, balance.grindMaxSpeed].map(fx)).toEqual([
+      409, 4505, 286, 6553,
+    ]);
+  });
+});

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="sk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <title>Pressburg Smithy</title>
+    <meta name="theme-color" content="#1a1310" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Smithy" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+  </head>
+  <body>
+    <main id="app">
+      <section id="loading">
+        <p id="load-text" data-text="LOADING"></p>
+        <button id="retry" class="main" data-text="TRY_AGAIN" hidden></button>
+      </section>
+
+      <section id="menu" hidden>
+        <header class="cover"><h1 data-text="GAME_TITLE"></h1></header>
+        <h2 data-text="CHOOSE_PRODUCT"></h2>
+        <div class="products">
+          <button id="forge-horseshoe" class="product">
+            <span class="piece" data-product="horseshoe"></span><span data-text="PRODUCT_HORSESHOE"></span>
+          </button>
+          <button id="forge-sword" class="product">
+            <span class="piece" data-product="sword"></span><span data-text="PRODUCT_SWORD"></span>
+          </button>
+        </div>
+        <div class="settings">
+          <button id="sound"></button>
+          <button id="vibration"></button>
+          <button id="language"></button>
+        </div>
+      </section>
+
+      <section id="play" hidden>
+        <h2 id="phase"></h2>
+        <div id="picture">
+          <canvas id="stage" role="img" data-label="PICTURE_LABEL"></canvas>
+          <p id="feedback" aria-live="polite"></p>
+          <div id="paused" hidden>
+            <p data-text="PAUSED"></p>
+            <p id="hold-again" data-text="PAUSED_HOLD"></p>
+            <button id="resume" class="main" data-text="CONTINUE"></button>
+          </div>
+        </div>
+        <p id="hint"></p>
+        <div class="controls">
+          <button id="move"></button>
+          <button id="action" class="main"></button>
+        </div>
+      </section>
+
+      <section id="result" hidden>
+        <h2 id="result-product"></h2>
+        <span id="result-piece" class="piece"></span>
+        <p id="result-quality"></p>
+        <p id="result-total"></p>
+        <dl>
+          <div><dt data-text="RESULT_FORGING"></dt><dd id="score-forging"></dd></div>
+          <div><dt data-text="RESULT_QUENCHING"></dt><dd id="score-quenching"></dd></div>
+          <div><dt data-text="RESULT_GRINDING"></dt><dd id="score-grinding"></dd></div>
+        </dl>
+        <button id="done" class="main" data-text="CONTINUE"></button>
+      </section>
+
+      <div id="update" class="notice" hidden>
+        <span data-text="UPDATE_READY"></span>
+        <button id="update-now" class="main" data-text="UPDATE_NOW"></button>
+      </div>
+      <p id="offline" class="notice" data-text="OFFLINE_READY" hidden></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
