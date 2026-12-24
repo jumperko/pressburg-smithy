@@ -1,7 +1,8 @@
 // Obrázok kovania. Kreslí sa v pôvodných bodoch a zväčší sa bez vyhladzovania, takže zostane ostrý.
 import type { GatheringSession } from '../game/gathering';
+import type { SmeltingSession } from '../game/smelting';
 import type { SmithingSession } from '../game/session';
-import { balance } from '../rules/balance';
+import { balance, smelting } from '../rules/balance';
 import { burst, embers, glow, steam, stream } from './effects';
 import { DENSITY, drawSprite, pictures, type BackgroundName } from './pictures';
 
@@ -75,11 +76,14 @@ export class Stage {
   }
 
   /** time v milisekundách poháňa iba ozdoby. */
-  draw(session: SmithingSession | GatheringSession, time: number) {
+  draw(session: SmithingSession | GatheringSession | SmeltingSession, time: number) {
     const { context } = this;
     context.setTransform(1, 0, 0, 1, this.canvas.width / 2, this.canvas.height / 2);
     const tick = time * 0.06;
-    if ('kind' in session) this.drawGathering(session);
+    if ('kind' in session) {
+      if (session.kind === 'smelt') this.drawSmelting(session, tick);
+      else this.drawGathering(session);
+    }
     else if (session.phase === 'forging') this.drawForging(session, tick);
     else if (session.phase === 'quenching') this.drawQuenching(session, tick);
     else if (session.phase === 'grinding') this.drawGrinding(session);
@@ -98,8 +102,7 @@ export class Stage {
       glow(context, 0, -40, 230, '255, 120, 40', flicker);
       embers(context, tick);
     }
-    // Pomocník stojí v ľavom dolnom rohu, nech je obrázok orezaný akokoľvek.
-    if (session.helper) drawSprite(context, 'people', 22 - this.width / 2, this.height / 2 - 25, session.helper.name);
+    if (session.helper) this.drawHelper(session.helper);
     this.pieceGlow(forging.heat, PIECE_Y);
     this.drawPiece(product.picture, forging.heat, 0, PIECE_Y);
     product.spots.forEach((spot, index) => {
@@ -147,6 +150,24 @@ export class Stage {
     this.drawPiece(product.picture, 0, (Math.trunc(grindFrame / 4) % 9) - 4, LOWERED_PIECE_Y);
     if (grinding.inside && !grinding.warmingUp) stream(this.context, 0, -14, grindFrame);
     this.drawGauge(grinding.pressure, grinding.zoneFrom, product.grindZone);
+  }
+
+  /** Pomocník stojí v ľavom dolnom rohu, nech je obrázok orezaný akokoľvek. */
+  private drawHelper({ name }: { name: number }) {
+    drawSprite(this.context, 'people', 22 - this.width / 2, this.height / 2 - 25, name);
+  }
+
+  private drawSmelting(session: SmeltingSession, tick: number) {
+    const { context } = this;
+    const { part, pumping } = session;
+    this.background('bg_furnace');
+    glow(context, 0, 70, 210, '255, 120, 40', 0.08 + (part.pressure / balance.gaugeMax) * 0.45 + Math.sin(tick / 5) * 0.02);
+    if (part.pressure > part.zoneFrom) embers(context, tick);
+    // Mechy vpravo dole tiež vidno pri každom orezaní.
+    const frame = pumping ? [1, 2, 1, 0][(pumping >> 3) % 4] : 0;
+    drawSprite(context, 'bellows', Math.min(this.width / 2 - 28, 73), Math.min(this.height / 2 - 20, 75), frame);
+    if (session.helper) this.drawHelper(session.helper);
+    this.drawGauge(part.pressure, part.zoneFrom, smelting.grindZone);
   }
 
   private drawGathering(session: GatheringSession) {

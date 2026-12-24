@@ -1,7 +1,8 @@
-// Obrazovka kovania, bane a lesa: kreslenie, ovládanie a prestávka. Pravidlá sú v game/session.ts a game/gathering.ts.
+// Obrazovka kovania, tavenia, bane a lesa: kreslenie, ovládanie a prestávka. Pravidlá sú v game/session.ts, game/smelting.ts a game/gathering.ts.
 import { StepClock } from '../game/clock';
 import { random } from '../game/game';
 import { GatheringSession, type GatheringKind } from '../game/gathering';
+import { SmeltingSession } from '../game/smelting';
 import { SmithingSession, type Feedback, type SoundName } from '../game/session';
 import type { Product } from '../rules/balance';
 import { noControls, type Controls } from '../rules/smithing';
@@ -17,7 +18,7 @@ const feedbackText: Record<Feedback, TextKey> = {
 const stage = new Stage($<HTMLCanvasElement>('stage'));
 let playSound: (name: SoundName, volume?: number) => void = () => {};
 let openScreen = () => {};
-type Session = SmithingSession | GatheringSession;
+type Session = SmithingSession | GatheringSession | SmeltingSession;
 let onFinished = () => {};
 let session: Session | null = null;
 let active = false;
@@ -44,6 +45,11 @@ export function startForging(product: Product, skill: number, helper: Worker | n
 export function startGathering(kind: GatheringKind, finished: (points: number) => void) {
   const next = new GatheringSession(kind, random, playSound);
   start(next, () => finished(next.part.points));
+}
+
+export function startSmelting(helper: Worker | null, finished: (score: number) => void) {
+  const next = new SmeltingSession(playSound, helper);
+  start(next, () => finished(next.part.score));
 }
 
 function start(next: Session, finished: () => void) {
@@ -74,6 +80,16 @@ function frame(now: number) {
 
 function drawControls(current: Session) {
   const button = $<HTMLButtonElement>('action');
+  if ('kind' in current && current.kind === 'smelt') {
+    setText($('phase'), text('PLACE_FURNACE'));
+    setText($('hint'), text('HINT_SMELT'));
+    setText($('feedback'), '');
+    $('move').hidden = true;
+    setText(button, text('BUTTON_SMELT'));
+    button.classList.remove('off');
+    button.setAttribute('aria-disabled', 'false');
+    return;
+  }
   if ('kind' in current) {
     const mining = current.kind === 'mine';
     setText($('phase'), `${text(mining ? 'PLACE_MINE' : 'PLACE_FOREST')}: ${text('STRIKES_LEFT', current.part.strikesLeft)}`);

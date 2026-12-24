@@ -4,17 +4,17 @@ import type { GatheringKind } from './game/gathering';
 import type { SmithingSession } from './game/session';
 import { news } from './news';
 import {
-  animals, balance, buildings, forest, goods, meatOf, mine, nails, products, tasks, upgrades,
+  animals, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, tasks, upgrades,
   type AnimalKind, type Building, type Good, type Product, type Stall, type Task, type Upgrade,
 } from './rules/balance';
 import {
-  buyPrice, buyersLeft, customersLeft, customersToday, plainMeal, sellPrice, supplyLeft,
+  batchesLeft, canSmelt, craftOf, finishSmelting, smeltEnergy, buyPrice, buyersLeft, customersLeft, customersToday, plainMeal, sellPrice, supplyLeft,
   acceptOrder, addTestGoods, animalAge, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
   dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeEnergy, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
   productOf, qualities, rentSoFar, sellGood, sellPiece, setTask,
   skillLevel, slaughter, sleep, slotsOf, unlocked, vegetablesLeft, workerScore,
-  type Animal, type Candidate, type DayReport, type ForgeCheck, type GameState, type Supper, type UpgradeCheck, type Worker, type WorkReport,
+  type Animal, type Candidate, type Craft, type DayReport, type ForgeCheck, type GameState, type SmeltCheck, type Supper, type UpgradeCheck, type Worker, type WorkReport,
 } from './rules/state';
 import { qualityOf } from './rules/smithing';
 import { languages, setLanguage, text, type Language, type TextKey } from './texts';
@@ -22,8 +22,8 @@ import { Audio, canVibrate } from './ui/audio';
 import { readBackup, saveBackup } from './ui/backup';
 import { $, amount, el, icon, piece, setText, type IconName } from './ui/dom';
 import { loadPictures, pictures, spriteInfo } from './ui/pictures';
-import { PICTURE, places, spotLabel, workerNames, type Decor, type PlaceName, type Spot, type Target } from './ui/places';
-import { pause, setupPlay, startForging, startGathering } from './ui/play';
+import { PICTURE, places, spotEnergy, spotLabel, workerNames, type Decor, type PlaceName, type Spot, type Target } from './ui/places';
+import { pause, setupPlay, startForging, startGathering, startSmelting } from './ui/play';
 import { loadSettings, saveSettings } from './ui/settings';
 import { setupTouch } from './ui/touch';
 import { watchUpdates } from './ui/updates';
@@ -33,9 +33,10 @@ const audio = new Audio(settings);
 const game = new Game(() => notice('save-failed'));
 
 const productText: Record<Product['id'], TextKey> = { horseshoe: 'PRODUCT_HORSESHOE', sword: 'PRODUCT_SWORD', nails: 'PRODUCT_NAILS' };
+const craftText: Record<Craft, TextKey> = { ...productText, smelting: 'CRAFT_SMELTING' };
 const goodText: Record<Good, TextKey> = {
   milk: 'GOOD_MILK', eggs: 'GOOD_EGGS', iron: 'GOOD_IRON', wood: 'GOOD_WOOD', food: 'GOOD_FOOD', water: 'GOOD_WATER', copper: 'GOOD_COPPER', meat: 'GOOD_MEAT',
-  nails: 'GOOD_NAILS', seeds: 'GOOD_SEEDS',
+  nails: 'GOOD_NAILS', seeds: 'GOOD_SEEDS', ironOre: 'GOOD_IRON_ORE', copperOre: 'GOOD_COPPER_ORE',
 };
 const animalText: Record<AnimalKind, [young: TextKey, adult: TextKey]> = {
   chicken: ['CHICK', 'HEN'], pig: ['PIGLET', 'PIG'], cow: ['CALF', 'COW'],
@@ -205,7 +206,8 @@ function decorPicture({ sprite, frame, x, y }: Decor) {
 function spotButton(place: PlaceName, spot: Spot, label: string) {
   const waiting = spot.target === 'orders' ? game.state.orders.filter((order) => order.status !== 'empty').length : 0;
   const plot = spot.target.startsWith('plot') ? Number(spot.target.slice(4)) : -1;
-  const sign = el('span', 'sign', waiting ? `${label} (${waiting})` : label);
+  const energy = spotEnergy(game.state, spot);
+  const sign = el('span', plot >= 0 && energy ? 'sign tall' : 'sign', waiting ? `${label} (${waiting})` : label, energy > 0 && amount('energy', energy));
   const button = el('button', 'spot', sign);
   const [left, top, right, bottom] = spot.area;
   button.style.left = percent(left, PICTURE.width);
@@ -233,6 +235,7 @@ function openTarget(place: PlaceName, target: Target) {
     case 'sleep': return askSleep(place);
     case 'bench': return showBench();
     case 'workers': return showWorkers();
+    case 'furnace': return showFurnace();
     case 'inn': return showInn();
     case 'mine':
     case 'forest': return showGathering(target);
@@ -353,9 +356,7 @@ function showResult(finished: SmithingSession) {
   const gained = [text('SKILL_GAINED', points)];
   if (product === nails) gained.unshift(text('FOUND', text('GOOD_NAILS'), state.goods.nails - nailsBefore));
   if (helper) {
-    gained.push(knows(helper, product)
-      ? text('LEARNED', workerName(helper), text(productText[product.id]))
-      : text('LEARNING', workerName(helper), helper.lessons[product.id]!.count, balance.teachPieces));
+    gained.push(lessonNews(helper, product.id));
   }
   if (level !== oldLevel) {
     gained.push(text('NEW_SKILL', level));
@@ -365,6 +366,11 @@ function showResult(finished: SmithingSession) {
   show('result', () => showForge());
   holdBack($<HTMLButtonElement>('done'));
 }
+
+/** Čo sa pomocník práve naučil. */
+const lessonNews = (helper: Worker, craft: Craft) => knows(helper, craft)
+  ? text('LEARNED', workerName(helper), text(craftText[craft]))
+  : text('LEARNING', workerName(helper), helper.lessons[craft]!.count, balance.teachPieces);
 
 /** Ťukanie z minihry nesmie ďalšiu obrazovku hneď preskočiť. */
 function holdBack(button: HTMLButtonElement) {
@@ -410,7 +416,7 @@ function showGathering(kind: GatheringKind, message = '', afterGame = false) {
   showSheet(
     text(mining ? 'PLACE_MINE' : 'PLACE_FOREST'),
     [banner, begin, el('p', 'detail', text(mining ? 'MINE_ABOUT' : 'FOREST_ABOUT'))],
-    [backButton(toMap)], toMap, message, mining ? ['iron', 'copper'] : ['wood'],
+    [backButton(toMap)], toMap, message, mining ? ['ironOre', 'copperOre'] : ['wood'],
   );
 }
 
@@ -422,63 +428,66 @@ function takeWater() {
   const drawn = drawWater(game.state);
   audio.play(drawn ? 'splash' : 'hit_poor');
   if (drawn) game.save();
-  showPlace('well', drawn ? wellMessage() : text('WELL_FULL'));
+  showPlace('well', drawn ? wellMessage() : text(game.state.goods.water < balance.maxWater ? 'NO_ENERGY' : 'WELL_FULL'));
 }
 
 // ---------- Pracovný stôl ----------
 
-const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN' };
+const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN', furnace: 'FURNACE_UPGRADE' };
 const upgradeProblem: Record<Exclude<UpgradeCheck, 'ok'>, TextKey> = {
-  finished: 'UPGRADE_FINISHED', debt: 'DEBT_FIRST', no_reputation: 'NO_NAME', no_money: 'NO_MONEY', no_material: 'NO_MATERIAL',
+  finished: 'UPGRADE_FINISHED', debt: 'DEBT_FIRST', no_reputation: 'NO_NAME', no_money: 'NO_MONEY', no_material: 'NO_MATERIAL', no_energy: 'NO_ENERGY',
 };
 const upgradeEffect = (upgrade: Upgrade, level: number) =>
   upgrade === 'prestige' ? text('PRESTIGE_EFFECT', level * balance.prestigeRewardPercent)
   : upgrade === 'comfort' ? text('COMFORT_EFFECT', level * balance.comfortEnergyPercent, level * balance.comfortSleepEnergy)
-  : text('DESIGN_EFFECT', level * balance.designPricePercent);
+  : upgrade === 'design' ? text('DESIGN_EFFECT', level * balance.designPricePercent)
+  : text('FURNACE_EFFECT', balance.furnaceBatches(level));
+
+function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) => void) {
+  const { state } = game;
+  const level = state.upgrades[upgrade];
+  const cost = upgrades[upgrade][level];
+  const card = el('div', 'order',
+    el('strong', '', text(upgradeText[upgrade])),
+    el('small', '', text('LEVEL', level, upgrades[upgrade].length)),
+    level > 0 && el('span', '', upgradeEffect(upgrade, level)),
+  );
+  if (!cost) {
+    card.append(el('span', 'finished', text('UPGRADE_FINISHED')));
+    return card;
+  }
+  const button = el('button', canUpgrade(state, upgrade) === 'ok' ? 'main' : '', text('UPGRADE'));
+  button.dataset.key = upgrade;
+  button.addEventListener('click', () => {
+    const check = canUpgrade(state, upgrade);
+    if (check !== 'ok') {
+      audio.play('hit_poor');
+      again(text(upgradeProblem[check]));
+      return;
+    }
+    buyUpgrade(state, upgrade);
+    audio.play('finish');
+    game.save();
+    again(text(done));
+  });
+  card.append(
+    el('span', '', text('NEXT_LEVEL', upgradeEffect(upgrade, level + 1))),
+    el('span', 'costs', amount('energy', balance.buildEnergy), amount('money', cost.money), amount('wood', cost.wood), amount('iron', cost.iron), cost.copper > 0 && amount('copper', cost.copper)),
+    ...(cost.reputation ? [el('span', '', text('NAME_NEEDED', cost.reputation))] : []),
+    button,
+  );
+  return card;
+}
 
 function showBench(message = '') {
-  const { state } = game;
-  const cards = (Object.keys(upgrades) as Upgrade[]).map((upgrade) => {
-    const level = state.upgrades[upgrade];
-    const cost = upgrades[upgrade][level];
-    const card = el('div', 'order',
-      el('strong', '', text(upgradeText[upgrade])),
-      el('small', '', text('LEVEL', level, upgrades[upgrade].length)),
-      level > 0 && el('span', '', upgradeEffect(upgrade, level)),
-    );
-    if (!cost) {
-      card.append(el('span', 'finished', text('UPGRADE_FINISHED')));
-      return card;
-    }
-    const button = el('button', canUpgrade(state, upgrade) === 'ok' ? 'main' : '', text('UPGRADE'));
-    button.dataset.key = upgrade;
-    button.addEventListener('click', () => {
-      const check = canUpgrade(state, upgrade);
-      if (check !== 'ok') {
-        audio.play('hit_poor');
-        showBench(text(upgradeProblem[check]));
-        return;
-      }
-      buyUpgrade(state, upgrade);
-      audio.play('finish');
-      game.save();
-      showBench(text('UPGRADE_DONE'));
-    });
-    card.append(
-      el('span', '', text('NEXT_LEVEL', upgradeEffect(upgrade, level + 1))),
-      el('span', 'costs', amount('money', cost.money), amount('wood', cost.wood), amount('iron', cost.iron), cost.copper > 0 && amount('copper', cost.copper)),
-      ...(cost.reputation ? [el('span', '', text('NAME_NEEDED', cost.reputation))] : []),
-      button,
-    );
-    return card;
-  });
+  const cards = (['prestige', 'comfort', 'design'] as const).map((upgrade) => upgradeCard(upgrade, 'UPGRADE_DONE', showBench));
   showSheet(text('UPGRADES'), cards, [backButton(toWorkshop)], toWorkshop, message, ['wood', 'iron', 'copper', 'reputation']);
 }
 
 // ---------- Hostinec a pomocníci ----------
 
 const taskText: Record<Task, TextKey> = {
-  rest: 'TASK_REST', mine: 'TASK_MINE', forest: 'TASK_FOREST', yard: 'TASK_YARD', swords: 'TASK_SWORDS', horseshoes: 'TASK_HORSESHOES', nails: 'TASK_NAILS',
+  rest: 'TASK_REST', smelt: 'TASK_SMELT', mine: 'TASK_MINE', forest: 'TASK_FOREST', yard: 'TASK_YARD', swords: 'TASK_SWORDS', horseshoes: 'TASK_HORSESHOES', nails: 'TASK_NAILS',
   help: 'TASK_HELP', sell: 'TASK_SELL',
 };
 const workerName = ({ name }: { name: number }) => text(workerNames[name]);
@@ -563,11 +572,13 @@ function showWorkers(message = '') {
 
 /** Čo pomocník vie a čo sa práve učí. */
 const lessonLines = (worker: Worker): string[] =>
-  [...products, nails].flatMap((product) => {
-    const lesson = worker.lessons[product.id];
-    const name = text(productText[product.id]);
+  [null, ...products, nails].flatMap((product) => {
+    const craft = product?.id ?? 'smelting';
+    const lesson = worker.lessons[craft];
+    const name = text(craftText[craft]);
     if (!lesson) return [];
-    if (!knows(worker, product)) return [text('LESSON', name, lesson.count, balance.teachPieces)];
+    if (!knows(worker, craft)) return [text('LESSON', name, lesson.count, balance.teachPieces)];
+    if (!product) return [text('LESSON_KNOWN', name)];
     return [text('LESSON_DONE', name, scoreText(workerScore(worker, product)))];
   });
 const scoreText = (score: number) => text('SCORE_QUALITY', score, text(qualityText[qualities.indexOf(qualityOf(score))]));
@@ -576,12 +587,14 @@ const scoreText = (score: number) => text('SCORE_QUALITY', score, text(qualityTe
 function taskEffect(task: Task, worker: Worker): Node {
   const { level } = worker;
   const product = productOf(task);
-  if (product && !knows(worker, product)) {
-    return el('small', '', text('EFFECT_TEACH', worker.lessons[product.id]?.count ?? 0, balance.teachPieces));
+  const craft = craftOf(task);
+  if (craft && !knows(worker, craft)) {
+    return el('small', '', text('EFFECT_TEACH', worker.lessons[craft]?.count ?? 0, balance.teachPieces));
   }
+  if (task === 'smelt') return el('small', '', text('EFFECT_SMELT', balance.workerSmeltBars(level)));
   if (product) return el('small', '', text('EFFECT_FORGE', scoreText(workerScore(worker, product))));
-  const { iron, copper } = minedInDay(level);
-  if (task === 'mine') return el('span', 'costs', amount('iron', `+${iron}`), copper > 0 && amount('copper', `+${copper}`));
+  const { ironOre, copperOre } = minedInDay(level);
+  if (task === 'mine') return el('span', 'costs', amount('ironOre', `+${ironOre}`), copperOre > 0 && amount('copperOre', `+${copperOre}`));
   if (task === 'forest') return el('span', 'costs', amount('wood', `+${cutInDay(level)}`));
   return el('small', '',
     task === 'rest' ? text('EFFECT_REST')
@@ -594,8 +607,8 @@ function showTasks(index: number, back: (message?: string) => void, message = ''
   const { state } = game;
   const worker = state.workers[index]!;
   const rows = tasks.map((task) => {
-    const product = productOf(task);
-    const unknown = product !== null && !knows(worker, product);
+    const craft = craftOf(task);
+    const unknown = craft !== null && !knows(worker, craft);
     const button = el('button', task === worker.task ? 'task main' : unknown ? 'task closed' : 'task', text(taskText[task]), taskEffect(task, worker));
     button.id = `task-${task}`;
     button.addEventListener('click', () => {
@@ -614,7 +627,7 @@ function showTasks(index: number, back: (message?: string) => void, message = ''
 }
 
 const workText: Record<Exclude<Task, 'rest'>, TextKey> = {
-  mine: 'WORK_MINE', forest: 'WORK_FOREST', yard: 'WORK_YARD', swords: 'WORK_SWORDS', horseshoes: 'WORK_HORSESHOES', nails: 'WORK_NAILS', help: 'WORK_HELP', sell: 'WORK_SELL',
+  mine: 'WORK_MINE', smelt: 'WORK_SMELT', forest: 'WORK_FOREST', yard: 'WORK_YARD', swords: 'WORK_SWORDS', horseshoes: 'WORK_HORSESHOES', nails: 'WORK_NAILS', help: 'WORK_HELP', sell: 'WORK_SELL',
 };
 const workProblem: Record<Exclude<WorkReport['result'], 'worked'>, TextKey> = {
   nothing_to_do: 'WORK_NOTHING', not_paid: 'WORK_NOT_PAID', left: 'WORK_LEFT',
@@ -626,7 +639,10 @@ function workLines({ work, wages }: DayReport) {
   const lines = work.flatMap((report) => {
     const name = workerName(report);
     const { result, task, first, second, newLevel } = report;
-    const done = task === 'mine' && !second ? 'WORK_IRON' : workText[task as keyof typeof workText];
+    const done = task === 'mine' && !second ? 'WORK_IRON'
+      : task === 'smelt' && !second ? 'WORK_SMELT_IRON'
+      : task === 'smelt' && !first ? 'WORK_SMELT_COPPER'
+      : workText[task as keyof typeof workText];
     const line = result === 'worked' ? text(done, name, first, task === 'horseshoes' || task === 'swords' ? text(qualityText[second]) : second) : text(workProblem[result], name);
     return newLevel ? [line, text('WORK_LEVEL', name, newLevel)] : [line];
   });
@@ -644,11 +660,12 @@ function usePlot(plot: number) {
   let done = true;
   if (harvest(state, plot)) message = text('HARVESTED', balance.vegetablesFood);
   else if (state.plots[plot]) {
-    message = text('GROWING', vegetablesLeft(state, plot));
+    const left = vegetablesLeft(state, plot);
+    message = left ? text('GROWING', left) : text('NO_ENERGY');
     done = false;
   } else if (plant(state, plot)) message = text('PLANTED', balance.vegetablesDays);
   else {
-    message = text('NO_SEEDS');
+    message = text(state.goods.seeds ? 'NO_ENERGY' : 'NO_SEEDS');
     done = false;
   }
   audio.play(done ? 'chop' : 'hit_poor', 0.6);
@@ -660,11 +677,12 @@ const buildingText = { coop: ['PLACE_COOP', 'BUILD_COOP'], shed: ['PLACE_SHED', 
 
 function showBuild(building: Building, message = '') {
   const { wood, nails: nailsCost } = buildings[building];
-  const button = el('button', 'main begin', text('BUILD'), el('span', 'costs', amount('wood', wood), amount('nails', nailsCost)));
+  const button = el('button', 'main begin', text('BUILD'), el('span', 'costs', amount('energy', balance.buildEnergy), amount('wood', wood), amount('nails', nailsCost)));
   button.addEventListener('click', () => {
     if (!build(game.state, building)) {
       audio.play('hit_poor');
-      showBuild(building, text('NO_MATERIAL'));
+      const { goods: have } = game.state;
+      showBuild(building, text(have.wood < wood || have.nails < nailsCost ? 'NO_MATERIAL' : 'NO_ENERGY'));
       return;
     }
     audio.play('finish');
@@ -683,8 +701,13 @@ function showAnimals(building: Building, message = '') {
     if (!animal) return el('div', 'row', el('span', 'info', text('EMPTY_PLACE'), el('small', '', text('EMPTY_ABOUT'))));
     const meat = meatOf(animal.kind, animalAge(state, animal));
     const { gives, daily } = animals[animal.kind];
-    const button = el('button', 'narrow', text('SLAUGHTER'));
+    const button = el('button', 'narrow', text('SLAUGHTER'), amount('energy', balance.slaughterEnergy));
     button.addEventListener('click', () => {
+      if (state.energy < balance.slaughterEnergy) {
+        audio.play('hit_poor');
+        showAnimals(building, text('NO_ENERGY'));
+        return;
+      }
       audio.play('select');
       ask(text('SLAUGHTER_QUESTION', animalName(animal)), text('SLAUGHTER_DETAIL', meat), 'SLAUGHTER', () => {
         slaughter(state, slot);
@@ -699,6 +722,52 @@ function showAnimals(building: Building, message = '') {
       isAdult(state, animal) && gives !== null && el('small', '', text('ANIMAL_GIVES', text(goodText[gives]), daily))), button);
   });
   showSheet(text(buildingText[building][0]), rows, [backButton(toYard)], toYard, message, ['meat', 'milk', 'eggs']);
+}
+
+// ---------- Pec ----------
+
+const smeltProblem: Record<Exclude<SmeltCheck, 'ok'>, TextKey> = { full: 'SMELT_FULL', no_energy: 'NO_ENERGY', no_ore: 'SMELT_NO_ORE', no_wood: 'SMELT_NO_WOOD' };
+
+function showFurnace(message = '', afterGame = false) {
+  const { state } = game;
+  const free = batchesLeft(state);
+  const cards = metals.map((metal) => {
+    const name = text(goodText[metal]);
+    const ore = oreOf[metal];
+    // Jedna dávka vždy, viac iba keď je na ne miesto aj materiál.
+    const counts = Array.from({ length: Math.max(free, 1) }, (_, index) => index + 1).filter((count) => count === 1 || canSmelt(state, metal, count) === 'ok');
+    const buttons = counts.map((count) => {
+      const button = el('button', canSmelt(state, metal, count) === 'ok' ? 'begin main' : 'begin', text('SMELT_LOAD', count),
+        el('span', 'costs', amount('energy', smeltEnergy(state, count)), amount(ore, count * balance.smeltOre), amount('wood', count * balance.smeltWood)));
+      button.dataset.key = `smelt-${metal}-${count}`;
+      button.addEventListener('click', () => {
+        const check = canSmelt(state, metal, count);
+        audio.play(check === 'ok' ? 'select' : 'hit_poor');
+        if (check !== 'ok') {
+          showFurnace(text(smeltProblem[check]));
+          return;
+        }
+        const helper = helperOf(state);
+        startSmelting(helper, (score) => {
+          const bars = finishSmelting(state, metal, count, score);
+          game.save();
+          showFurnace([text('SMELT_DONE', score, name, bars), ...(helper ? [lessonNews(helper, 'smelting')] : [])].join(' '), true);
+        });
+      });
+      if (afterGame) holdBack(button);
+      return button;
+    });
+    return el('div', 'order', el('strong', '', name), ...buttons);
+  });
+  const inside = metals.filter((metal) => state.furnace[metal]);
+  showSheet(text('PLACE_FURNACE'), [
+    el('p', 'detail', text('SMELT_ABOUT')),
+    el('p', 'detail', text('SMELT_LEFT', free, balance.furnaceBatches(state.upgrades.furnace))),
+    ...inside.map((metal) => el('p', 'detail finished', text('SMELT_INSIDE', text(goodText[metal]), state.furnace[metal]))),
+    ...cards,
+    el('p', 'detail', text('SMELT_BARS', balance.smeltFrom[0], balance.smeltFrom[1])),
+    upgradeCard('furnace', 'FURNACE_DONE', showFurnace),
+  ], [backButton(toYard)], toYard, message, ['ironOre', 'copperOre', 'wood']);
 }
 
 // ---------- Stánky ----------
@@ -885,6 +954,7 @@ function goSleep(place: PlaceName, supper: Supper = plainMeal(game.state)) {
   if (report.drank) lines.push(text('MORNING_DRANK', balance.waterEnergy));
   if (comfort) lines.push(text('MORNING_BED', comfort * balance.comfortSleepEnergy));
   for (const good of ['eggs', 'milk'] as const) if (report[good]) lines.push(text('MORNING_YARD', text(goodText[good]), report[good]));
+  for (const metal of metals) if (report.smelted[metal]) lines.push(text('MORNING_SMELTED', text(goodText[metal]), report.smelted[metal]));
   if (report.vegetables) lines.push(text('MORNING_VEGETABLES'));
   if (report.rent) lines.push(text(report.rentPaid ? 'RENT_PAID' : 'RENT_UNPAID', report.rent));
   if (daysToNewWeek(game.state) === 1) lines.push(text('RENT_TOMORROW', rentSoFar(game.state) + game.state.debt));
@@ -900,7 +970,7 @@ function goSleep(place: PlaceName, supper: Supper = plainMeal(game.state)) {
 
 const goodUse: Record<Good, TextKey> = {
   milk: 'USE_FOOD', eggs: 'USE_FOOD', iron: 'USE_IRON', wood: 'USE_WOOD', food: 'USE_FOOD', water: 'USE_WATER', copper: 'USE_COPPER', meat: 'USE_MEAT',
-  nails: 'USE_NAILS', seeds: 'USE_SEEDS',
+  nails: 'USE_NAILS', seeds: 'USE_SEEDS', ironOre: 'USE_ORE', copperOre: 'USE_ORE',
 };
 
 function stat(name: string, value: string | number, detail = '', image?: IconName) {
@@ -941,7 +1011,7 @@ function showOverview(back: () => void, message = '') {
   rows.push(el('h3', '', text('UPGRADES')));
   for (const upgrade of Object.keys(upgrades) as Upgrade[]) {
     const value = state.upgrades[upgrade];
-    rows.push(stat(text(upgradeText[upgrade]), text('LEVEL', value, upgrades[upgrade].length), value ? upgradeEffect(upgrade, value) : ''));
+    rows.push(stat(text(upgradeText[upgrade]), text('LEVEL', value, upgrades[upgrade].length), value || upgrade === 'furnace' ? upgradeEffect(upgrade, value) : ''));
   }
   const crew = state.workers.filter((worker) => worker !== null);
   if (crew.length) rows.push(el('h3', '', text('PLACE_WORKERS')), ...crew.map((worker) => stat(workerName(worker), text(taskText[worker.task]), text('WORKER_WAGE', worker.wage))));

@@ -233,7 +233,7 @@ export class Grinding {
   private frame = 0;
   private insideFrames = 0;
 
-  constructor(private readonly product: Product) {
+  constructor(private readonly product: Pick<Product, 'grindFrames' | 'grindZone' | 'grindZoneSpeed'>) {
     this.zoneFx = fx((balance.gaugeMax - product.grindZone) / 2);
     this.zoneSpeedFx = fx(product.grindZoneSpeed);
   }

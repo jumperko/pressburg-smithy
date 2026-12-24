@@ -173,7 +173,7 @@ button:focus-visible {
   display: inline-block;
   width: 24px;
   height: 24px;
-  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 384px no-repeat;
+  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 432px no-repeat;
   image-rendering: pixelated;
 }
 .amount {
@@ -232,6 +232,15 @@ button.status.down {
   background-repeat: no-repeat;
   image-rendering: pixelated;
   pointer-events: none;
+}
+.sign .icon {
+  zoom: 0.6667;
+}
+/* Záhony sú vedľa seba, výdaj je preto pod nápisom. */
+.sign.tall {
+  flex-direction: column;
+  gap: 0;
+  line-height: 1;
 }
 .spot,
 .spot.down,
@@ -390,7 +399,7 @@ small {
   justify-content: start;
 }
 .row button {
-  min-width: 142px;
+  min-width: 136px;
   display: flex;
   align-items: center;
   justify-content: space-between;

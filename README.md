@@ -2,7 +2,7 @@
 
 Hra o kováčskej dielni pre mobil (PWA). Pravidlá sú prenesené z verzie pre Game Boy Advance (`C:\gba\pressburg-smithy`), zadanie je v `zadanie-web.md`, rozhodnutia v `docs/rozhodnutia-web.md`.
 
-**Stav:** etapa W5 (verzia 0.6), vyváženie podľa hrania: činža, dva stánky s denným dopytom a zásobou, učenie pomocníkov, pomoc na dvore, mlieko a vajcia, prehľad dielne. Oproti verzii pre GBA sa tým pravidlá zámerne líšia, pozri docs/rozhodnutia-web.md.
+**Stav:** etapa W5 (verzia 0.7), vyváženie podľa hrania: činža, dva stánky s denným dopytom a zásobou, učenie pomocníkov, pomoc na dvore, mlieko a vajcia, tavenie rudy v peci, prehľad dielne. Oproti verzii pre GBA sa tým pravidlá zámerne líšia, pozri docs/rozhodnutia-web.md.
 
 ## Ovládanie
 
@@ -10,12 +10,12 @@ Hra o kováčskej dielni pre mobil (PWA). Pravidlá sú prenesené z verzie pre 
 |---|---|---|
 | Vyhňa a nákova | tlačidlo vľavo | B |
 | Miesto úderu | ťuknutie na obrázok | šípky |
-| Úder, kalenie, brúsenie, ťažba, rúbanie | veľké tlačidlo | medzerník alebo Enter |
+| Úder, kalenie, brúsenie, ťažba, rúbanie, mechy pri peci | veľké tlačidlo | medzerník alebo Enter |
 | Pauza | prepnutie aplikácie, Späť | Esc |
 
 ## Uložená hra
 
-Hra sa ukladá v zariadení po každej zmene (kovanie, ťažba, obchod, zákazka, voda, dvor, vylepšenie, pomocníci, spánok), v dvoch striedaných kópiách s kontrolným súčtom. Zálohu do súboru a jej načítanie nájdeš v hlavnej ponuke. Pri zmene tvaru `GameState` zvýš `SAVE_VERSION` v `src/game/save.ts` a doplň prevod do `upgrades`.
+Hra sa ukladá v zariadení po každej zmene (kovanie, ťažba, tavenie, obchod, zákazka, voda, dvor, vylepšenie, pomocníci, spánok), v dvoch striedaných kópiách s kontrolným súčtom. Zálohu do súboru a jej načítanie nájdeš v hlavnej ponuke. Pri zmene tvaru `GameState` zvýš `SAVE_VERSION` v `src/game/save.ts` a doplň prevod do `upgrades`.
 
 **Skúšobný režim:** pridaj na koniec adresy `?test`. Má vlastnú uloženú hru a tlačidlá na suroviny a preskočenie dňa.
 
@@ -46,7 +46,7 @@ Každé zostavenie má vlastnú verziu. Otvorená hra ju stiahne na pozadí a v 
 ## Kde čo je
 
 - `src/rules/`: hodnoty na ladenie (`balance.ts`), pravidlá kovania a dielne (`state.ts`). Bez grafiky, zvuku a stránky.
-- `src/game/`: pevný krok 60-krát za sekundu priebeh kovania a zberu surovín, uložená hra.
+- `src/game/`: pevný krok 60-krát za sekundu priebeh kovania, tavenia a zberu surovín, uložená hra.
 - `src/ui/`: kreslenie, ozdoby, zvuk, miesta na obrázkoch (`places.ts`), nastavenia, záloha, offline režim.
 - `src/texts.ts`: všetky texty, slovensky a anglicky.
 - `src/assets/grafika/`: nová grafika. `pozadia/` a `obrazky/` sú pôvodné obrázky z GBA pre neskoršie etapy.

@@ -10,6 +10,31 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.7',
+    date: '24. 12. 2026',
+    title: { sk: 'Tavenie rudy', en: 'Smelting ore' },
+    changes: {
+      sk: [
+        'Z bane nosíš železnú a medenú rudu. Na dvore stojí pec, v ktorej ju vytavíš na prúty.',
+        'Žiar držíš mechmi. Čím presnejšie, tým viac prútov: 2 až 4 z jednej dávky. Hotové sú ráno.',
+        'Pec sa dá dvakrát zväčšiť, zvládne potom 2 a 3 dávky za deň.',
+        'Hotové železné prúty predáva aj kováčsky stánok, ale draho: 20 denárov, najviac 8 za deň.',
+        'Pomocník sa tavenie naučí, keď ti pri peci pomôže trikrát. Potom taví sám.',
+        'Energiu berie každá práca: aj tavenie, záhony, voda, stavby a vylepšenia. Obchod je zadarmo.',
+        'Železo a meď, ktoré si už mal, sú odteraz hotové prúty.',
+      ],
+      en: [
+        'You bring iron and copper ore from the mine. Smelt it into bars in the new furnace in the yard.',
+        'Keep the heat with the bellows. The better you do it, the more bars you get: 2 to 4 from a batch. They are ready in the morning.',
+        'The furnace can be made bigger twice, for 2 and 3 batches a day.',
+        'The smith’s stall sells iron bars too, but they are expensive: 20 denars, 8 a day at most.',
+        'A worker learns smelting by helping you at the furnace three times. Then they smelt alone.',
+        'Every kind of work takes energy: smelting, garden plots, water, buildings and improvements too. Trade is free.',
+        'The iron and copper you already had are now finished bars.',
+      ],
+    },
+  },
+  {
     version: '0.6',
     date: '24. 12. 2026',
     title: { sk: 'Dva stánky', en: 'Two stalls' },

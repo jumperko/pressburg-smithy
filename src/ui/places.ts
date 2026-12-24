@@ -7,7 +7,7 @@ import type { PlacePicture, SpriteName } from './pictures';
 
 export type PlaceName = 'map' | 'workshop' | 'town' | 'inn' | 'well' | 'yard';
 export type Target =
-  | PlaceName | 'forge' | 'orders' | 'sleep' | 'smithStall' | 'foodStall' | 'bench' | 'mine' | 'forest' | 'water' | 'workers' | Building | `plot${number}` | `guest${number}`;
+  | PlaceName | 'forge' | 'orders' | 'sleep' | 'smithStall' | 'foodStall' | 'bench' | 'mine' | 'forest' | 'water' | 'workers' | 'furnace' | Building | `plot${number}` | `guest${number}`;
 
 export interface Spot {
   label: TextKey;
@@ -61,6 +61,13 @@ export function spotLabel(state: GameState, { target, label }: Spot) {
   if (!target.startsWith('guest')) return text(label);
   const guest = state.candidates[Number(target.slice(5))];
   return guest && text(workerNames[guest.name]);
+}
+
+/** Koľko energie vezme ťuknutie na miesto, 0 keď nič. */
+export function spotEnergy(state: GameState, { target }: Spot) {
+  if (target === 'water') return balance.drawEnergy;
+  const frame = target.startsWith('plot') ? plotFrame(state, Number(target.slice(4))) : -1;
+  return frame === 0 ? balance.plantEnergy : frame === 3 ? balance.harvestEnergy : 0;
 }
 
 export const places: Record<PlaceName, Place> = {
@@ -131,16 +138,18 @@ export const places: Record<PlaceName, Place> = {
     title: 'PLACE_YARD',
     picture: 'bg_yard',
     back: 'TO_MAP',
-    status: ['food', 'seeds'],
+    status: ['food', 'seeds', 'ironOre'],
     spots: [
       { label: 'PLACE_COOP', target: 'coop', area: [16, 100, 210, 252] },
       { label: 'PLACE_SHED', target: 'shed', area: [236, 90, 464, 270] },
       { label: 'PLOT_PLANT', target: 'plot0', area: [8, 372, 152, 484] },
       { label: 'PLOT_PLANT', target: 'plot1', area: [168, 372, 312, 484] },
       { label: 'PLOT_PLANT', target: 'plot2', area: [328, 372, 472, 484] },
+      { label: 'PLACE_FURNACE', target: 'furnace', area: [8, 492, 164, 622] },
       { label: 'PLACE_GATE', target: 'map', area: [170, 496, 310, 610] },
     ],
     decor: (state) => [
+      { sprite: 'furnace', frame: state.upgrades.furnace * 2 + Number(state.furnace.batches > 0), x: 6, y: 484 },
       ...(['coop', 'shed'] as const).map((sprite) => ({
         sprite, frame: Number(state.buildings[sprite]), x: sprite === 'coop' ? 20 : 238, y: sprite === 'coop' ? 98 : 90,
       })),

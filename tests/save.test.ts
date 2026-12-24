@@ -86,7 +86,7 @@ describe('hra z W3', () => {
         ...JSON.parse(body), workers: [null, null, null],
         candidates: [{ name: 0, level: 1, wage: 5 }, { name: 1, level: 2, wage: 8 }, { name: 2, level: 1, wage: 5 }],
         sold: [0, 0], earned: 0, debt: 0, totals: { since: 10, forged: 0, orders: 0, earned: 0 },
-        ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0 },
+        ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0 }, upgrades: { prestige: 1, comfort: 0, design: 2, furnace: 0 },
       },
     });
     expect([workers.length, candidates.length]).toEqual([3, 3]);
@@ -123,6 +123,34 @@ describe('hra z 0.5', () => {
   });
 });
 
+describe('hra z 0.6', () => {
+  it('dostane pec a rudu, železo a meď sú odteraz prúty', () => {
+    const state = newGame(random);
+    for (let i = 0; i < 9; ++i) sleep(state, random);
+    Object.assign(state.goods, { iron: 31, copper: 7 });
+    const strip = ({ ironOre: _i, copperOre: _c, ...rest }: GameState['goods']) => rest;
+    const { furnace: _f, ...rest } = state;
+    const { furnace: _u, ...upgrades } = state.upgrades;
+    const old = {
+      ...rest, upgrades, goods: strip(state.goods), trends: strip(state.trends),
+      today: { pieces: [2, 1], sold: { ...strip(state.today.sold), iron: 4 }, bought: strip(state.today.bought) },
+    };
+    const body = JSON.stringify(old);
+    let hash = 0x811c9dc5;
+    for (const char of `5 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const file = JSON.stringify({ format: 'pressburg-smithy', version: 5, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
+    const none = { ironOre: 0, copperOre: 0 };
+    expect(decode(file)).toEqual({
+      ok: true, serial: 4,
+      state: {
+        ...old, goods: { ...old.goods, ...none }, trends: { ...old.trends, ...none },
+        today: { pieces: [2, 1], sold: { ...old.today.sold, ...none }, bought: { ...old.today.bought, ...none } },
+        upgrades: { ...upgrades, furnace: 0 }, furnace: { batches: 0, iron: 0, copper: 0 },
+      },
+    });
+  });
+});
+
 describe('záloha', () => {
   it('cudzí, poškodený a novší súbor sa odmietne', () => {
     const good = encode(withMoney(5));
@@ -140,6 +168,7 @@ describe('záloha', () => {
       { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [9, 0, 0] },
       { ...base, animals: [{ kind: 'cow', boughtDay: 1 }, null, null, null, null] }, { ...base, buildings: {} },
       { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] }, { ...base, today: {} }, { ...base, trends: { ...base.trends, iron: 90 } },
+      { ...base, furnace: { batches: 2, iron: 0, copper: 0 } },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'rest', unpaid: 0, busy: false, lessons: { zvon: { count: 1, best: 5 } } }, null, null] }, { ...base, candidates: [{ name: 8, level: 1, wage: 5 }, null, null] },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'spi', unpaid: 0, busy: false, lessons: {} }, null, null] },
       { ...base, orders: base.orders.map((order) => ({ ...order, product: 7 })) },

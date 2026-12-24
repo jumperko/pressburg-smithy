@@ -2,7 +2,7 @@
   "icons": {
     "width": 24,
     "height": 24,
-    "frames": 16
+    "frames": 18
   },
   "workpieces": {
     "width": 256,
@@ -28,6 +28,16 @@
     "width": 228,
     "height": 180,
     "frames": 2
+  },
+  "furnace": {
+    "width": 156,
+    "height": 138,
+    "frames": 6
+  },
+  "bellows": {
+    "width": 180,
+    "height": 120,
+    "frames": 3
   },
   "animals": {
     "width": 96,

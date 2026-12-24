@@ -125,6 +125,51 @@ export function fire() {
   return a;
 }
 
+/** Šachtová pec zblízka, mechy sa kreslia zvlášť vpravo dole. */
+export function furnace() {
+  const a = new Art(S, S);
+  // Večerný dvor za pecou
+  for (let y = 0; y < S; ++y) for (let x = 0; x < S; ++x) a.px(x, y, 'pine', 0.3 + (fbm(x / 26, y / 20, 480) - 0.5) * 0.5 - (y < 120 ? 0.08 : 0));
+  for (const [x, y, s, k] of [[30, 210, 60, 'pine'], [440, 200, 62, 'leaf'], [100, 190, 48, 'leaf'], [380, 186, 46, 'pine']]) tree(a, x, y, s, 481 + x, k);
+  for (let y = 214; y < S; ++y) for (let x = 0; x < S; ++x) if (y > 226 + (noise(x / 16, 1, 482) - 0.5) * 18) {
+    const c = cells(x, y, 34, 19, 483, 0.9);
+    a.px(x, y, c.edge < 0.07 ? 'coal' : 'dirt', c.edge < 0.07 ? 0.4 : 0.42 + (fbm(x / 13, y / 9, 484) - 0.5) * 0.4 + (c.id - 0.5) * 0.08);
+  }
+  a.shadow(240, 440, 220, 40, 0.6);
+  const side = (y) => 118 + 50 * smooth(0, 440, y);
+  a.shape(60, -4, 420, 446, (x, y) => Math.abs(x - 240) <= side(y) + (noise(x / 9, y / 9, 485) - 0.5) * 5 && y <= 440, 'cliff', (x, y) => {
+    const u = (x - 240) / side(y), c = cells(x, y, 46, 29, 486, 0.75);
+    if (c.edge < 0.08) return ['coal', 0.22 + noise(x / 4, y / 4, 487) * 0.15];
+    return ['stone', 0.5 + (c.id - 0.5) * 0.18 + (c.edge < 0.2 ? (-c.dx - c.dy * 1.3) * 0.35 : 0) + (fbm(x / 9, y / 8, 488) - 0.5) * 0.2 - Math.abs(u) ** 3 * 0.2];
+  }, 0.03);
+  for (const y0 of [96, 408]) for (let x = Math.ceil(240 - side(y0)); x < 240 + side(y0); ++x) for (let k = 0; k < 15; ++k) a.px(x, y0 + k, 'iron', k < 2 ? 0.85 : k > 12 ? 0.15 : 0.5 + (noise(x / 7, k / 3, 489) - 0.5) * 0.2);
+  for (const y0 of [96, 408]) for (let x = 130; x < 360; x += 44) rivet(a, x, y0 + 7, 3);
+  // Hlinený oblúk a žeravé ústie
+  const mouth = (r, h) => (x, y) => Math.abs(x - 240) <= r && y <= 372 && (y >= h || Math.hypot(x - 240, y - h) <= r);
+  a.shape(130, 130, 350, 380, mouth(102, 262), 'dirt', (x, y) => {
+    const angle = y < 262 ? Math.atan2(y - 262, x - 240) * 9 : y / 17;
+    return angle - Math.floor(angle) < 0.09 ? 0.12 : 0.62 + (hash(Math.floor(angle), x < 240 ? 1 : 2, 490) - 0.5) * 0.25 + (noise(x / 5, y / 5, 491) - 0.5) * 0.14;
+  });
+  const hole = mouth(76, 262);
+  a.shape(160, 180, 320, 376, hole, 'coal', (x, y) => {
+    if (y < 288 + (noise(x / 13, 2, 492) - 0.5) * 24) {
+      const flame = 0.86 - (288 - y) / 125 + (noise(x / 11, y / 26, 493) - 0.5) * 1.1 - Math.abs(x - 240) / 260;
+      return flame > 0.2 ? ['fire', flame] : ['coal', 0.12];
+    }
+    const c = cells(x, y, 19, 14, 494, 0.9);
+    return c.edge < 0.2 ? ['fire', 0.92 - c.edge * 2 - Math.abs(x - 240) / 300] : ['coal', 0.24 + (c.id - 0.5) * 0.3 - c.dy * 0.3];
+  });
+  for (let y = 180; y < 372; ++y) for (let x = 160; x < 320; ++x) if (hole(x, y)) a.glow[y * S + x] = 1;
+  // Hromada rudy a drevené uhlie
+  for (const [cx, ramp, metal, seed] of [[52, 'cliff', 'roof', 495]]) for (let i = 0; i < 46; ++i) {
+    const x = cx + (hash(i, 1, seed) - 0.5) * 110, y = 448 - hash(i, 2, seed) * 52 * Math.max(0, 1 - Math.abs(x - cx) / 58), s = 7 + hash(i, 3, seed) * 6;
+    a.shape(x - s, y - s, x + s, y + s, (u, v) => Math.abs(u - x) * 0.8 + Math.abs(v - y) + (noise(u / 3, v / 3, seed + i) - 0.5) * 5 < s, i % 3 ? ramp : i % 2 ? metal : 'steel', (u, v) => 0.6 - (u - x + v - y) / s * 0.18);
+  }
+  a.ambient = [0.56, 0.55, 0.68];
+  a.light(240, 300, 330, WARM, 1.15);
+  return a;
+}
+
 export function bucket() {
   const a = room(13);
   toolRack(a, 20, 120, 36, 14);

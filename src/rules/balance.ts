@@ -80,6 +80,14 @@ export const balance = {
   waterEnergy: 10,
   daysPerWeek: 7,
 
+  // Výdaj ostatných prác. Kovanie, baňa a les ho majú pri sebe, obchod a zákazky sú zadarmo.
+  smeltEnergy: 10, // za dávku
+  plantEnergy: 4,
+  harvestEnergy: 4,
+  drawEnergy: 2,
+  buildEnergy: 20, // aj vylepšenie
+  slaughterEnergy: 5,
+
   // Zručnosť: body za kus podľa kvality a body potrebné na úroveň
   skillPoints: [1, 2, 3, 4],
   skillLevelPoints: [0, 20, 50, 90, 140],
@@ -114,9 +122,17 @@ export const balance = {
   gatheringPause: 36,
   gatheringPerfectPoints: 2,
   gatheringGoodPoints: 1,
-  minedIron: (points: number) => 1 + Math.trunc(points / 4),
-  minedCopper: (points: number) => Math.trunc(points / 5),
+  minedIronOre: (points: number) => 2 * (1 + Math.trunc(points / 4)),
+  minedCopperOre: (points: number) => 2 * Math.trunc(points / 5),
   cutWood: (points: number) => 2 + Math.trunc((points * 6) / 10),
+
+  // Tavenie: dávka je ruda jedného kovu a drevo, prúty sú hotové ráno
+  smeltOre: 6,
+  smeltWood: 2,
+  smeltFrom: [50, 80], // percentá času v správnom žiari na 3 a 4 prúty
+  smeltBars: (score: number): number => 2 + balance.smeltFrom.filter((from) => score >= from).length,
+  workerSmeltBars: (level: number) => 2 + Math.trunc((level - 1) / 2),
+  furnaceBatches: (level: number) => 1 + level, // za deň
 
   // Vylepšenia dielne
   prestigeGapMin: [2, 2, 1, 1], // dni medzi ponukami podľa úrovne
@@ -168,11 +184,13 @@ const ware = (stall: Stall | null, start: number, buy = 0, supply = 0, sell = 0,
 
 /** Kde sa tovar kupuje a predáva, zásoba na začiatku, nákupná cena a denná zásoba stánku, predajná cena a denný počet kupcov. */
 export const goods = {
-  iron: ware('smith', 5, 10, 15, 6, 10),
+  iron: ware('smith', 5, 20, 8, 8, 10), // prúty
+  ironOre: ware('smith', 0, 0, 0, 2, 12),
   wood: ware('smith', 5, 2, 20, 1, 20),
   food: ware('food', 2, 5, 8, 3, 8),
   water: ware(null, 2),
-  copper: ware('smith', 0, 25, 3, 12, 4),
+  copper: ware('smith', 0, 25, 3, 12, 4), // prúty
+  copperOre: ware('smith', 0, 0, 0, 4, 6),
   meat: ware('food', 0, 0, 0, 8, 6),
   nails: ware(null, 0),
   seeds: ware('food', 0, 2, 9),
@@ -182,7 +200,7 @@ export const goods = {
 export type Good = keyof typeof goods;
 
 /** Práca sa cez noc vyhodnotí v tomto poradí, kováč tak použije železo z toho istého dňa. */
-export const tasks = ['rest', 'mine', 'forest', 'yard', 'help', 'horseshoes', 'swords', 'nails', 'sell'] as const;
+export const tasks = ['rest', 'mine', 'forest', 'yard', 'smelt', 'help', 'horseshoes', 'swords', 'nails', 'sell'] as const;
 export type Task = (typeof tasks)[number];
 
 export interface GatheringPlace {
@@ -193,6 +211,12 @@ export interface GatheringPlace {
   speed: number;
 }
 export const mine: GatheringPlace = { energy: 15, strikes: 5, zone: 24, perfectMargin: 4, speed: 1.9 };
+/** Mechy pri peci: ako brúska, treba držať žiar v zóne. */
+export const smelting = { grindFrames: 360, grindZone: 40, grindZoneSpeed: 0.25 };
+export const metals = ['iron', 'copper'] as const;
+export type Metal = (typeof metals)[number];
+export const oreOf = { iron: 'ironOre', copper: 'copperOre' } as const;
+
 export const forest: GatheringPlace = { energy: 10, strikes: 5, zone: 32, perfectMargin: 5, speed: 1.6 };
 
 export interface UpgradeCost {
@@ -209,6 +233,7 @@ export const upgrades = {
   prestige: [cost(80, 10, 2, 2, 2), cost(200, 20, 5, 6, 8), cost(450, 25, 10, 12, 18)],
   comfort: [cost(60, 15, 2, 0), cost(160, 25, 6, 4), cost(350, 40, 10, 10)],
   design: [cost(100, 10, 3, 4), cost(250, 20, 6, 8), cost(500, 30, 10, 15)],
+  furnace: [cost(150, 15, 4, 0), cost(350, 25, 8, 6)],
 } as const;
 export type Upgrade = keyof typeof upgrades;
 

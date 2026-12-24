@@ -62,6 +62,18 @@ Dva stánky, dohodnuté s hráčom 24. 12. 2026 (verzia 0.6):
 - Uloženie má verziu 5.
 - Simulácia, dobrá práca s pomocníkmi, 70 dní: asi 10 700 denárov, vo verzii 0.5 asi 10 500.
 
+Tavenie rudy, dohodnuté s hráčom 24. 12. 2026 (verzia 0.7):
+
+- Z bane sa nosí železná a medená ruda, dvakrát viac kusov než predtým železa a medi. Kuje sa a stavia z prútov.
+- Dávka je 6 kusov rudy a 2 drevá. Mechmi sa drží žiar v zóne: pod 50 % času 2 prúty, od 50 % 3, od 80 % 4. Hranice som určil sám. Prúty sú hotové ráno.
+- Malá pec stojí na dvore od začiatku, jedna dávka denne. Väčšia zvládne 2 a 3. Cenu (150 a 350 denárov s materiálom) som určil sám.
+- Železný prút stojí v kováčskom stánku 20 denárov, 8 denne. Medený zostal za 25, 3 denne.
+- Ruda sa dá lacno predať (železná 2, medená 4), kúpiť nie. Železný prút sa vykupuje za 8. Určil som sám.
+- Pomocník sa tavenie naučí, keď pri peci pomôže trikrát (úloha Pomoc pri nákove a peci). Potom naplní dávky, ktoré hráč nechal voľné, a začne kovom, ktorého rudy je viac. Dávka mu dá 2 až 4 prúty podľa úrovne.
+- Každá práca berie energiu: dávka v peci 10, zasadenie 4, zber 4, voda 2, stavba aj vylepšenie 20, zabitie zvieraťa 5. Nákup, predaj, zákazky a najímanie sú zadarmo. Pomocník pri nákove a peci šetrí rovnaké percento pri kovaní aj tavení, vylepšenie Komfort iba pri kovaní. Práca pomocníkov kováčovi energiu neberie.
+- Uloženie má verziu 6. Železo a meď zo staršej hry sú prúty, nič sa nestratí.
+- Simulácia, dobrá práca s vylepšeniami, 70 dní: sám asi 6 100 denárov, s pomocníkmi asi 7 800. Verzia 0.6 mala asi 6 300 a 10 700. Prvý týždeň je pomalší, asi 290 až 420 denárov namiesto 550.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

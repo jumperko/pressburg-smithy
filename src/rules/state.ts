@@ -1,7 +1,7 @@
 // Pravidlá dielne: peniaze, energia, zručnosť, trh, zákazky, vylepšenia, dvor a zamestnanci. Prenesené zo src/game_state.cpp.
 import {
-  ANIMAL_SLOTS, animals, balance, buildings, forest, goods, meatOf, mine, nails, products, tasks, upgrades,
-  type AnimalKind, type Building, type Good, type Product, type Task, type Upgrade,
+  ANIMAL_SLOTS, animals, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, tasks, upgrades,
+  type AnimalKind, type Building, type Good, type Metal, type Product, type Task, type Upgrade,
 } from './balance';
 import { qualityOf, type Quality, type RandomInt } from './smithing';
 
@@ -30,18 +30,20 @@ export interface Candidate {
   wage: number;
 }
 
-/** Čo sa pomocník naučil pri výrobku. */
+/** Čo sa dá naučiť: výrobok alebo tavenie. */
+export type Craft = Product['id'] | 'smelting';
+/** Čo sa pomocník naučil pri výrobku alebo pri peci. */
 export interface Lesson {
   count: number; // pri koľkých kusoch asistoval, najviac balance.teachPieces
   best: number; // body najlepšieho z nich
 }
 
 export interface Worker extends Candidate {
-  lessons: Partial<Record<Product['id'], Lesson>>;
+  lessons: Partial<Record<Craft, Lesson>>;
   days: number; // odpracované od poslednej úrovne
   task: Task;
   unpaid: number; // nezaplatené dni
-  busy: boolean; // dnes pomohol pri nákove, úlohu zmení až zajtra
+  busy: boolean; // dnes pomohol pri nákove alebo peci, úlohu zmení až zajtra
 }
 
 /** Iba čísla a texty, ukladá sa ako JSON. Pri zmene tvaru zvýš SAVE_VERSION v save.ts. */
@@ -58,6 +60,7 @@ export interface GameState {
   nextOfferDay: number;
   upgrades: Record<Upgrade, number>; // úrovne
   buildings: Record<Building, boolean>;
+  furnace: Record<'batches' | Metal, number>; // čo je dnes v peci: dávky a prúty, ktoré z nich ráno budú
   plots: number[]; // deň zasadenia, 0 je prázdny záhon
   animals: (Animal | null)[];
   workers: (Worker | null)[];
@@ -84,8 +87,8 @@ export interface WorkReport {
   result: 'worked' | 'nothing_to_do' | 'not_paid' | 'left';
   name: number;
   task: Task;
-  first: number; // železo, drevo, výrobky, klince, jedlo alebo predané kusy
-  second: number; // meď, voda, zarobené peniaze alebo kvalita výrobku
+  first: number; // železná ruda alebo prúty, drevo, výrobky, klince, jedlo alebo predané kusy
+  second: number; // medená ruda alebo prúty, voda, zarobené peniaze alebo kvalita výrobku
   newLevel: number; // 0, ak sa nezlepšil
 }
 
@@ -97,6 +100,7 @@ export interface DayReport {
   ate: boolean;
   drank: boolean;
   mealEnergy: number;
+  smelted: Record<Metal, number>; // prúty z pece, ktorú naložil hráč
   eggs: number; // z dvora
   milk: number;
   vegetables: boolean; // niektorá zelenina práve dorástla
@@ -123,9 +127,11 @@ const newToday = (): Today => ({ pieces: products.map(() => 0), sold: forGoods((
 /** Bežné ceny a nedotknutý trh, platí v prvom týždni a po prevode staršej hry. */
 export const newTrade = () => ({ trends: forGoods(() => 0), today: newToday() });
 
+const emptyFurnace = () => ({ batches: 0, iron: 0, copper: 0 });
 /** Dielňa bez vylepšení a prázdny dvor. */
 export const emptySurroundings = () => ({
-  upgrades: { prestige: 0, comfort: 0, design: 0 },
+  upgrades: { prestige: 0, comfort: 0, design: 0, furnace: 0 },
+  furnace: emptyFurnace(),
   buildings: { coop: false, shed: false },
   plots: Array<number>(balance.plots).fill(0),
   animals: Array<Animal | null>(ANIMAL_SLOTS).fill(null),
@@ -175,9 +181,20 @@ export const skillLevel = (state: GameState) =>
 
 export const unlocked = (state: GameState, product: Product) => skillLevel(state) >= product.skillLevel;
 
-export function forgeEnergy(state: GameState, product: Product) {
+function helperSaves(state: GameState) {
   const helper = helperOf(state);
-  const saved = state.upgrades.comfort * balance.comfortEnergyPercent + (helper ? balance.helperEnergyPercent(helper.level) : 0);
+  return helper ? balance.helperEnergyPercent(helper.level) : 0;
+}
+
+/** Minie energiu na prácu, ak jej je dosť. */
+function spend(state: GameState, energy: number) {
+  if (state.energy < energy) return false;
+  state.energy -= energy;
+  return true;
+}
+
+export function forgeEnergy(state: GameState, product: Product) {
+  const saved = state.upgrades.comfort * balance.comfortEnergyPercent + helperSaves(state);
   return Math.trunc((product.energy * (100 - saved)) / 100);
 }
 
@@ -194,17 +211,19 @@ export function canForge(state: GameState, product: Product): ForgeCheck {
   return state.goods.wood < product.wood ? 'no_wood' : 'ok';
 }
 
+function teach(helper: Worker, craft: Craft, score: number) {
+  const { count, best } = helper.lessons[craft] ?? { count: 0, best: 0 };
+  helper.lessons[craft] = { count: Math.min(count + 1, balance.teachPieces), best: Math.max(best, score) };
+  helper.busy = true;
+}
+
 /** Minie energiu a materiál, uloží kus alebo klince, naučí pomocníka a vráti získané body zručnosti. */
 export function finishForging(state: GameState, product: Product, score: number) {
   const quality = qualities.indexOf(qualityOf(score));
   let points: number = balance.skillPoints[quality];
   state.energy -= forgeEnergy(state, product);
   const helper = helperOf(state);
-  if (helper) {
-    helper.busy = true;
-    const { count, best } = helper.lessons[product.id] ?? { count: 0, best: 0 };
-    helper.lessons[product.id] = { count: Math.min(count + 1, balance.teachPieces), best: Math.max(best, score) };
-  }
+  if (helper) teach(helper, product.id, score);
   ++state.totals.forged;
   state.goods.iron -= product.iron;
   state.goods.wood -= product.wood;
@@ -334,10 +353,10 @@ function addOffer(state: GameState, random: RandomInt) {
 
 /** Minú energiu a uložia, čo sa našlo. */
 export function finishMining(state: GameState, points: number) {
-  const found = { iron: balance.minedIron(points), copper: balance.minedCopper(points) };
+  const found = { ironOre: balance.minedIronOre(points), copperOre: balance.minedCopperOre(points) };
   state.energy -= mine.energy;
-  addGood(state, 'iron', found.iron);
-  addGood(state, 'copper', found.copper);
+  addGood(state, 'ironOre', found.ironOre);
+  addGood(state, 'copperOre', found.copperOre);
   return found;
 }
 
@@ -349,14 +368,53 @@ export function finishCutting(state: GameState, points: number) {
 }
 
 export function drawWater(state: GameState) {
-  if (state.goods.water >= balance.maxWater) return false;
+  if (state.goods.water >= balance.maxWater || !spend(state, balance.drawEnergy)) return false;
   ++state.goods.water;
   return true;
 }
 
+// ---------- Pec ----------
+
+export const batchesLeft = (state: GameState) => Math.max(balance.furnaceBatches(state.upgrades.furnace) - state.furnace.batches, 0);
+
+export const smeltEnergy = (state: GameState, batches: number) => Math.trunc((batches * balance.smeltEnergy * (100 - helperSaves(state))) / 100);
+
+export type SmeltCheck = 'ok' | 'full' | 'no_energy' | 'no_ore' | 'no_wood';
+/** Či je na dávky miesto a materiál, energiu pomocníka netreba rátať. */
+function canLoad(state: GameState, metal: Metal, batches = 1) {
+  if (batchesLeft(state) < batches) return 'full';
+  if (state.goods[oreOf[metal]] < batches * balance.smeltOre) return 'no_ore';
+  return state.goods.wood < batches * balance.smeltWood ? 'no_wood' : 'ok';
+}
+
+export function canSmelt(state: GameState, metal: Metal, batches = 1): SmeltCheck {
+  const check = canLoad(state, metal, batches);
+  return check === 'ok' && state.energy < smeltEnergy(state, batches) ? 'no_energy' : check;
+}
+
+function load(state: GameState, metal: Metal, batches: number, bars: number) {
+  state.goods[oreOf[metal]] -= batches * balance.smeltOre;
+  state.goods.wood -= batches * balance.smeltWood;
+  state.furnace.batches += batches;
+  state.furnace[metal] += batches * bars;
+  return batches * bars;
+}
+
+/** Minie energiu, naloží pec a naučí pomocníka. Vráti, koľko prútov bude ráno hotových. */
+export function finishSmelting(state: GameState, metal: Metal, batches: number, score: number) {
+  const helper = helperOf(state);
+  state.energy -= smeltEnergy(state, batches);
+  if (helper) teach(helper, 'smelting', score);
+  return load(state, metal, batches, balance.smeltBars(score));
+}
+
+/** Kov, ktorý pomocník taví ďalší: ten, ktorého rudy je viac. */
+const nextMetal = (state: GameState) =>
+  [...metals].sort((a, b) => state.goods[oreOf[b]] - state.goods[oreOf[a]]).find((metal) => canLoad(state, metal) === 'ok');
+
 // ---------- Vylepšenia ----------
 
-export type UpgradeCheck = 'ok' | 'finished' | 'debt' | 'no_reputation' | 'no_money' | 'no_material';
+export type UpgradeCheck = 'ok' | 'finished' | 'debt' | 'no_reputation' | 'no_money' | 'no_material' | 'no_energy';
 
 export function canUpgrade(state: GameState, upgrade: Upgrade): UpgradeCheck {
   const cost = upgrades[upgrade][state.upgrades[upgrade]];
@@ -365,12 +423,13 @@ export function canUpgrade(state: GameState, upgrade: Upgrade): UpgradeCheck {
   if (state.reputation < cost.reputation) return 'no_reputation';
   if (state.money < cost.money) return 'no_money';
   const { wood, iron, copper } = state.goods;
-  return wood < cost.wood || iron < cost.iron || copper < cost.copper ? 'no_material' : 'ok';
+  return wood < cost.wood || iron < cost.iron || copper < cost.copper ? 'no_material' : state.energy < balance.buildEnergy ? 'no_energy' : 'ok';
 }
 
 export function buyUpgrade(state: GameState, upgrade: Upgrade) {
   if (canUpgrade(state, upgrade) !== 'ok') return false;
   const cost = upgrades[upgrade][state.upgrades[upgrade]];
+  state.energy -= balance.buildEnergy;
   state.money -= cost.money;
   state.goods.wood -= cost.wood;
   state.goods.iron -= cost.iron;
@@ -385,15 +444,16 @@ export function buyUpgrade(state: GameState, upgrade: Upgrade) {
 export const vegetablesLeft = (state: GameState, plot: number) =>
   Math.max(state.plots[plot] + balance.vegetablesDays - state.day, 0);
 
-export function plant(state: GameState, plot: number) {
-  if (state.plots[plot] || !state.goods.seeds) return false;
+/** Pomocník na dvore neberie energiu kováčovi. */
+export function plant(state: GameState, plot: number, energy: number = balance.plantEnergy) {
+  if (state.plots[plot] || !state.goods.seeds || !spend(state, energy)) return false;
   --state.goods.seeds;
   state.plots[plot] = state.day;
   return true;
 }
 
-export function harvest(state: GameState, plot: number) {
-  if (!state.plots[plot] || vegetablesLeft(state, plot)) return false;
+export function harvest(state: GameState, plot: number, energy: number = balance.harvestEnergy) {
+  if (!state.plots[plot] || vegetablesLeft(state, plot) || !spend(state, energy)) return false;
   state.plots[plot] = 0;
   addGood(state, 'food', balance.vegetablesFood);
   return true;
@@ -401,7 +461,7 @@ export function harvest(state: GameState, plot: number) {
 
 export function build(state: GameState, building: Building) {
   const cost = buildings[building];
-  if (state.buildings[building] || state.goods.wood < cost.wood || state.goods.nails < cost.nails) return false;
+  if (state.buildings[building] || state.goods.wood < cost.wood || state.goods.nails < cost.nails || !spend(state, balance.buildEnergy)) return false;
   state.goods.wood -= cost.wood;
   state.goods.nails -= cost.nails;
   state.buildings[building] = true;
@@ -427,7 +487,7 @@ export function buyAnimal(state: GameState, kind: AnimalKind) {
 /** Vráti množstvo mäsa. */
 export function slaughter(state: GameState, slot: number) {
   const animal = state.animals[slot];
-  if (!animal) return 0;
+  if (!animal || !spend(state, balance.slaughterEnergy)) return 0;
   const meat = meatOf(animal.kind, animalAge(state, animal));
   addGood(state, 'meat', meat);
   state.animals[slot] = null;
@@ -456,17 +516,20 @@ export function hire(state: GameState, index: number) {
 export const productOf = (task: Task): Product | null =>
   task === 'horseshoes' ? products[0] : task === 'swords' ? products[1] : task === 'nails' ? nails : null;
 
-export const knows = (worker: Worker, product: Product) => (worker.lessons[product.id]?.count ?? 0) >= balance.teachPieces;
+/** Čo musí pomocník na úlohu vedieť. */
+export const craftOf = (task: Task): Craft | null => (task === 'smelt' ? 'smelting' : (productOf(task)?.id ?? null));
+
+export const knows = (worker: Worker, craft: Craft) => (worker.lessons[craft]?.count ?? 0) >= balance.teachPieces;
 
 /** Body kusa, ktorý pomocník vyrobí sám. */
 export const workerScore = (worker: Worker, product: Product) =>
   Math.max((worker.lessons[product.id]?.best ?? 0) - balance.taughtBelowBest - (balance.maxWorkerLevel - worker.level) * balance.taughtPerLevel, 0);
 
-/** Kto dnes pomohol pri nákove, úlohu nezmení. Sám vyrába iba to, čo sa naučil. */
+/** Kto dnes pomohol, úlohu nezmení. Sám robí iba to, čo sa naučil. */
 export function setTask(state: GameState, index: number, task: Task) {
   const worker = state.workers[index];
-  const product = productOf(task);
-  if (!worker || worker.busy || (product && !knows(worker, product))) return false;
+  const craft = craftOf(task);
+  if (!worker || worker.busy || (craft && !knows(worker, craft))) return false;
   worker.task = task;
   return true;
 }
@@ -526,14 +589,15 @@ const hasYard = (state: GameState) => state.plots.some(Boolean) || state.animals
 function hasWork(state: GameState, task: Task) {
   const product = productOf(task);
   if (product) return state.goods.iron >= product.iron && state.goods.wood >= product.wood;
+  if (task === 'smelt') return nextMetal(state) !== undefined;
   if (task === 'yard') return hasYard(state) || state.goods.seeds > 0 || state.goods.water < balance.maxWater;
   return task !== 'sell' || products.some((_, product) => customersLeft(state, product) > 0 && freePieces(state, product).some((count) => count > 0));
 }
 
 /** Čo donesie deň v bani alebo v lese. */
 export const minedInDay = (level: number) => ({
-  iron: balance.minedIron(balance.workerPoints(level)) * balance.workerMineTrips,
-  copper: balance.minedCopper(balance.workerPoints(level)) * balance.workerMineTrips,
+  ironOre: balance.minedIronOre(balance.workerPoints(level)) * balance.workerMineTrips,
+  copperOre: balance.minedCopperOre(balance.workerPoints(level)) * balance.workerMineTrips,
 });
 export const cutInDay = (level: number) => balance.cutWood(balance.workerPoints(level)) * balance.workerForestTrips;
 
@@ -541,8 +605,8 @@ export const cutInDay = (level: number) => balance.cutWood(balance.workerPoints(
 function workInYard(state: GameState, level: number) {
   const before = state.goods.food;
   state.plots.forEach((_, plot) => {
-    harvest(state, plot);
-    plant(state, plot);
+    harvest(state, plot, 0);
+    plant(state, plot, 0);
   });
   if (hasYard(state)) addGood(state, 'food', balance.yardCareFood(level));
   const water = balance.maxWater - state.goods.water;
@@ -554,10 +618,14 @@ function doWork(state: GameState, worker: Worker, report: WorkReport) {
   const { task, level } = worker;
   const product = productOf(task);
   if (task === 'mine') {
-    const { iron, copper } = minedInDay(level);
-    addGood(state, 'iron', iron);
-    addGood(state, 'copper', copper);
-    Object.assign(report, { first: iron, second: copper });
+    const { ironOre, copperOre } = minedInDay(level);
+    addGood(state, 'ironOre', ironOre);
+    addGood(state, 'copperOre', copperOre);
+    Object.assign(report, { first: ironOre, second: copperOre });
+  } else if (task === 'smelt') {
+    for (let metal = nextMetal(state); metal; metal = nextMetal(state)) {
+      report[metal === 'iron' ? 'first' : 'second'] += load(state, metal, 1, balance.workerSmeltBars(level));
+    }
   } else if (task === 'forest') {
     report.first = cutInDay(level);
     addGood(state, 'wood', report.first);
@@ -644,9 +712,11 @@ export const plainMeal = (state: GameState): Supper => plainMeals.find((meal) =>
 export function sleep(state: GameState, random: RandomInt, supper: Supper = plainMeal(state)): DayReport {
   const report: DayReport = {
     newWeek: false, newOffer: false, offerExpired: false, orderFailed: false,
-    ate: false, drank: false, mealEnergy: 0, eggs: 0, milk: 0, vegetables: false, wages: 0, work: [], rent: 0, rentPaid: false,
+    ate: false, drank: false, mealEnergy: 0, smelted: { iron: state.furnace.iron, copper: state.furnace.copper }, eggs: 0, milk: 0, vegetables: false, wages: 0, work: [], rent: 0, rentPaid: false,
   };
   workDay(state, report);
+  for (const metal of metals) addGood(state, metal, state.furnace[metal]);
+  state.furnace = emptyFurnace();
   ++state.day;
   state.today = newToday();
   state.energy = balance.energyMax + state.upgrades.comfort * balance.comfortSleepEnergy;

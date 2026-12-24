@@ -261,7 +261,7 @@ function bed(a, frame) {
   if (frame > 1) for (const x0 of [0, 116]) a.shape(x0, 10, x0 + 17, 150, (x, y) => box(x0, 11, x0 + 16, 140 + Math.sin(x / 2) * 5)(x, y), 'roof', (x) => 0.42 + Math.sin((x - x0) / 1.8) * 0.16);
 }
 
-/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok, jedlo, voda, meď, mäso, klince, semená. */
+/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok, jedlo, voda, meď, mäso, klince, semená, mlieko, vajcia, železná a medená ruda. */
 function icon(a, frame) {
   const disc = (cx, cy, r, ramp, paint) => a.shape(cx - r, cy - r, cx + r, cy + r, (x, y) => Math.hypot(x - cx, y - cy) <= r + 0.2, ramp, paint, 0.05);
   const poly = (points, ramp, paint) => a.shape(0, 0, 23, 23, (x, y) => {
@@ -307,22 +307,69 @@ function icon(a, frame) {
     a.shape(15, 6, 23, 18, (x, y) => { const d = Math.hypot(x - 17, y - 12); return d <= 5.5 && d > 3 && x >= 16; }, 'leather', () => 0.75, 0.05);
     a.shape(3, 3, 18, 23, (x, y) => y >= 3 && y <= 22 && Math.abs(x - 10.5) <= (y < 8 ? 4.5 : Math.min(4.5 + (y - 8) * 0.8, 7)), 'leather', (x, y) => (y < 6 ? ['plaster', 1] : 0.85 - (x - 10) * 0.035));
   } else if (frame === 15) for (const [x, y] of [[7, 9], [16, 8], [11, 16]]) a.shape(x - 6, y - 7, x + 6, y + 7, (px, py) => Math.hypot((px - x) / (py < y ? 4.4 : 5.2), (py - y) / 6.4) <= 1, 'plaster', (px, py) => 0.92 - (px - x + py - y) * 0.03, 0.15);
-  else {
+  else if (frame === 16 || frame === 17) {
+    // Kus skaly so žilou kovu
+    const metal = frame === 16 ? 'steel' : 'roof';
+    poly([[2, 14], [5, 6], [12, 2], [19, 5], [22, 13], [19, 21], [9, 22]], 'cliff', (x, y) => 0.55 - (x + y - 24) * 0.02 + (x + y < 15 ? 0.15 : 0));
+    for (const [x, y, r] of [[8, 9, 3], [15, 8, 2.4], [16, 16, 3.2], [9, 17, 2.2]]) a.shape(x - r, y - r, x + r, y + r, (px, py) => Math.hypot(px - x, py - y) <= r, metal, (px, py) => (px + py < x + y ? 0.95 : 0.7), null);
+  } else {
     a.shape(5, 1, 19, 12, (x, y) => { const d = Math.hypot(x - 11.5, (y - 8) * 0.95); return d <= 6.5 && d > 3.2 && y < 11; }, 'steel', () => 0.7, 0.05);
     a.shape(3, 10, 20, 22, (x, y) => x >= 3 && x <= 20 && y >= 10 && y <= 22, 'brass', (x, y) => (Math.hypot(x - 11.5, y - 15) < 2 || (Math.abs(x - 11.5) < 1 && y > 15 && y < 19) ? ['coal', 0] : lit(x, y) - 0.1), 0.05);
   }
+}
+
+/** Pec na dvore: tri veľkosti, každá studená a zapálená. */
+function furnace(a, frame) {
+  const size = frame >> 1, lit = frame % 2 === 1;
+  const W = 156, BASE = 134, CX = 66 + size * 4, half = [36, 44, 52][size], top = [58, 40, 24][size];
+  a.shadow(CX + 10, BASE - 2, half * 1.6, 12, 0.5);
+  const side = (y) => half * (0.62 + 0.38 * smooth(top, BASE, y));
+  // Kamenná pec zúžená ku komínu
+  a.shape(CX - half, top, CX + half, BASE, (x, y) => y >= top && y <= BASE - Math.abs(x - CX) * 0.06 && Math.abs(x - CX) <= side(y), 'stone', (x, y) => {
+    const u = (x - CX) / side(y), c = cells(x, y, 17, 11, 460 + size, 0.7);
+    if (c.edge < 0.12) return ['coal', 0.25];
+    return ['cliff', 0.52 + (c.id - 0.5) * 0.22 - u * 0.2 - c.dy * 0.25];
+  });
+  a.shape(CX - half, top - 9, CX + half, top + 7, (x, y) => Math.abs(x - CX) <= side(top) + 5 && y >= top - 6 && y <= top + 6, 'dirt', (x, y) => 0.62 - (x - CX) / half * 0.2 - (y - top) * 0.03);
+  a.shape(CX - half, top - 12, CX + half, top, (x, y) => Math.hypot((x - CX) / (side(top) - 2), (y - top + 6) / 4.5) <= 1, lit ? 'fire' : 'coal', (x) => (lit ? 0.85 - Math.abs(x - CX) / half * 0.5 : 0.2));
+  if (size) for (const y of [top + 24, ...(size > 1 ? [top + 54] : [])]) for (let x = Math.ceil(CX - side(y)); x <= CX + side(y); ++x) for (let k = 0; k < 4; ++k) a.px(x, y + k, 'iron', 0.72 - k * 0.14 - (x - CX) / half * 0.15);
+  // Ústie pece
+  const mouth = (r, h) => (x, y) => Math.abs(x - CX) <= r && y <= BASE - 6 && (y >= BASE - h || Math.hypot(x - CX, y - BASE + h) <= r);
+  a.shape(CX - 24, BASE - 50, CX + 24, BASE, mouth(19, 22), 'dirt', (x, y) => 0.6 - (x - CX) * 0.008 + (hash(x >> 3, y >> 2, 463) - 0.5) * 0.2);
+  a.shape(CX - 16, BASE - 42, CX + 16, BASE, mouth(13, 20), lit ? 'fire' : 'coal', (x, y) => (lit ? 0.98 - Math.hypot(x - CX, y - BASE + 14) / 34 + (noise(x / 4, y / 4, 464) - 0.5) * 0.3 : 0.12 + noise(x / 4, y / 3, 464) * 0.25));
+  if (lit) {
+    for (let y = 0; y < a.h; ++y) for (let x = 0; x < W; ++x) if (mouth(12, 20)(x, y) || Math.hypot((x - CX) / (side(top) - 3), (y - top + 6) / 3.5) <= 1) a.glow[y * W + x] = 1;
+    for (let i = 0; i < 9; ++i) { const h = 5 + hash(i, 1, 465) * 9, x0 = CX - 12 + i * 3; for (let k = 0; k < h; ++k) a.px(x0 + Math.sin(k / 3 + i) * 1.5, top - 7 - k, 'fire', 0.9 - k / h * 0.5, 1); }
+  }
+  // Mechy vpravo
+  const bx = CX + half + 4, by = BASE - 16;
+  for (let x = CX + 18; x < bx + 6; ++x) for (let k = 0; k < 4; ++k) a.px(x, by + k, 'iron', 0.65 - k * 0.12);
+  a.shape(bx, by - 18, bx + 34, by + 18, (x, y) => x >= bx + 2 && x <= bx + 32 && Math.abs(y - by - 1) <= 3 + (x - bx) * 0.38, 'leather', (x, y) => ((x - bx) % 7 < 2 ? 0.3 : 0.62) - (y - by) * 0.012);
+  for (const s of [-1, 1]) for (let x = bx; x < bx + 40; ++x) for (let k = 0; k < 3; ++k) a.px(x, by + s * (3 + (x - bx) * 0.38) + k, 'wood', 0.75 - k * 0.2);
+}
+
+/** Mechy v minihre: roztiahnuté, napoly a stlačené. */
+function bellows(a, frame) {
+  const CY = 60, open = [0.3, 0.2, 0.1][frame];
+  a.shape(0, 40, 40, 80, (x, y) => x <= 34 && Math.abs(y - CY) <= 4 + x * 0.12, 'iron', (x, y) => 0.7 - (y - CY) * 0.05);
+  const gap = (x) => 7 + (x - 30) * open;
+  a.shape(28, 0, 170, 120, (x, y) => x >= 32 && x <= 142 && Math.abs(y - CY) <= gap(x), 'leather', (x, y) => ((x + Math.abs(y - CY) * 0.2) % 15 < 3 ? 0.28 : 0.66) - (y - CY) / 160 + (noise(x / 6, y / 5, 470) - 0.5) * 0.14);
+  for (const s of [-1, 1]) a.shape(26, 0, 179, 119, (x, y) => { const d = y - CY - s * (gap(Math.min(x, 150)) + 3); return x >= 30 && x <= (x > 146 ? 176 : 146) && Math.abs(d) <= (x > 146 ? 3.4 : 5); }, 'wood', (x, y) => grain(x, y * 2, 471 + s) + 0.1 - s * 0.06);
+  for (const s of [-1, 1]) for (const x of [44, 84, 124]) rivet(a, x, CY + s * (gap(x) + 3), 2);
 }
 
 /** Prítmie dielne, aby ozdoby zapadli do obrázka. */
 const dim = (art) => Object.assign(art, { ambient: [0.86, 0.76, 0.74] });
 
 export const sprites = {
-  icons: () => sheet(24, 24, 16, icon),
+  icons: () => sheet(24, 24, 18, icon),
   workpieces: () => sheet(256, 128, 3, (a, frame) => [horseshoe, sword, nailPieces][frame](a)),
   tools: () => sheet(64, 64, 2, tool),
   plot: () => sheet(128, 100, 4, plot),
   coop: () => sheet(188, 152, 2, coop),
   shed: () => sheet(228, 180, 2, shed),
+  furnace: () => sheet(156, 138, 6, furnace),
+  bellows: () => Object.assign(sheet(180, 120, 3, bellows), { ambient: [0.95, 0.85, 0.78] }),
   animals: () => sheet(96, 72, 6, animal),
   banner: () => dim(sheet(80, 112, 3, banner)),
   shelf: () => dim(sheet(62, 56, 3, shelf)),

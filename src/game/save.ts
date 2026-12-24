@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
-import { ANIMAL_SLOTS, animals, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
+import { ANIMAL_SLOTS, animals, balance, buildings, goods, metals, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
 import { QUALITIES, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Candidate, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -29,6 +29,20 @@ const upgrades: Record<number, (state: Json) => Json> = {
   }),
   // 0.6: dva stánky s denným dopytom a zásobou, mlieko a vajcia
   4: (state) => ({ ...state, goods: { ...(state.goods as Json), milk: 0, eggs: 0 }, ...newTrade() }),
+  // 0.7: pec a ruda. Doterajšie železo a meď sú odteraz prúty.
+  5: (state) => {
+    const { trends, today } = newTrade();
+    const old = state.today as Record<'pieces' | 'sold' | 'bought', Json>;
+    const { furnace, upgrades } = emptySurroundings();
+    return {
+      ...state,
+      goods: { ironOre: 0, copperOre: 0, ...(state.goods as Json) },
+      trends: { ...trends, ...(state.trends as Json) },
+      today: { pieces: old.pieces, sold: { ...today.sold, ...old.sold }, bought: { ...today.bought, ...old.bought } },
+      upgrades: { ...upgrades, ...(state.upgrades as Json) },
+      furnace,
+    };
+  },
 };
 
 export interface SaveStorage {
@@ -85,9 +99,9 @@ function fits(kind: keyof typeof animals, slot: number) {
 const isPerson = (person: Candidate) =>
   whole(person.name, 0, balance.workerNames - 1) && whole(person.level, 1, balance.maxWorkerLevel) && whole(person.wage);
 
-const productIds: string[] = [...products, nails].map((product) => product.id);
+const crafts: string[] = ['smelting', ...[...products, nails].map((product) => product.id)];
 const areLessons = (lessons: Worker['lessons']) =>
-  Object.entries(lessons).every(([id, lesson]) => productIds.includes(id) && whole(lesson.count, 0, balance.teachPieces) && whole(lesson.best, 0, 100));
+  Object.entries(lessons).every(([id, lesson]) => crafts.includes(id) && whole(lesson.count, 0, balance.teachPieces) && whole(lesson.best, 0, 100));
 
 const forEveryGood = (values: Record<Good, number>, min = 0, max?: number) => (Object.keys(goods) as Good[]).every((good) => whole(values[good], min, max));
 
@@ -117,6 +131,8 @@ function isValid(value: Json) {
       whole(state.upgrades[name as keyof typeof workshopUpgrades], 0, levels.length),
     ) &&
     Object.keys(buildings).every((name) => typeof state.buildings[name as keyof typeof buildings] === 'boolean') &&
+    whole(state.furnace.batches, 0, balance.furnaceBatches(state.upgrades.furnace)) &&
+    metals.every((metal) => whole(state.furnace[metal], 0, balance.maxGoods)) &&
     state.plots.length === balance.plots &&
     state.plots.every((planted) => whole(planted, 0, state.day)) &&
     state.animals.length === ANIMAL_SLOTS &&
