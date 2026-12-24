@@ -19,6 +19,13 @@ export interface Product {
   grindFrames: number;
   grindZone: number;
   grindZoneSpeed: number;
+  skillLevel: number; // potrebná na kovanie
+  energy: number;
+  iron: number;
+  wood: number;
+  basePrice: number;
+  orderMin: number; // kusov v zákazke
+  orderMax: number;
 }
 
 export const balance = {
@@ -64,7 +71,48 @@ export const balance = {
   commonFrom: 45,
   fineFrom: 70,
   masterworkFrom: 90,
+
+  // Deň a energia
+  energyMax: 100,
+  daysPerWeek: 7,
+
+  // Zručnosť: body za kus podľa kvality a body potrebné na úroveň
+  skillPoints: [1, 2, 3, 4],
+  skillLevelPoints: [0, 20, 50, 90, 140],
+
+  // Trh
+  maxGoods: 99,
+  qualityPercent: [75, 100, 130, 170],
+  demandMin: -30,
+  demandMax: 40,
+  demandStep: 10,
+
+  // Zákazky
+  maxOrders: 3,
+  firstOfferDay: 2,
+  offerGapMin: 2, // dni medzi ponukami
+  offerGapMax: 4,
+  offerDays: 3, // neprijatá ponuka zmizne bez trestu
+  orderDaysMin: 4,
+  orderDaysMax: 7,
+  orderRewardPercent: 150, // z bežnej ceny
+  masterworkOrdersLevel: 3,
+  reputationDone: 2,
+  reputationFailed: 2,
+
+  // Skúšobný režim: čo pridá jedno ťuknutie
+  testMoney: 500,
+  testGoods: 30,
+  testSkill: 20,
+  testReputation: 5,
 } as const;
+
+/** Suroviny, ktoré hra už používa. Ďalšie pribudnú v neskorších etapách. */
+export const goods = {
+  iron: { start: 5, buy: 10, sell: 6 },
+  wood: { start: 5, buy: 2, sell: 1 },
+} as const;
+export type Good = keyof typeof goods;
 
 export const products: readonly Product[] = [
   {
@@ -86,6 +134,13 @@ export const products: readonly Product[] = [
     grindFrames: 180,
     grindZone: 48,
     grindZoneSpeed: 0,
+    skillLevel: 1,
+    energy: 20,
+    iron: 1,
+    wood: 1,
+    basePrice: 24,
+    orderMin: 2,
+    orderMax: 5,
   },
   {
     id: 'sword',
@@ -105,5 +160,12 @@ export const products: readonly Product[] = [
     grindFrames: 420,
     grindZone: 32,
     grindZoneSpeed: 0.35,
+    skillLevel: 2,
+    energy: 40,
+    iron: 3,
+    wood: 2,
+    basePrice: 90,
+    orderMin: 1,
+    orderMax: 2,
   },
 ];

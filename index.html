@@ -20,22 +20,41 @@
         <button id="retry" class="main" data-text="TRY_AGAIN" hidden></button>
       </section>
 
-      <section id="menu" hidden>
+      <section id="title" hidden>
         <header class="cover"><h1 data-text="GAME_TITLE"></h1></header>
-        <h2 data-text="CHOOSE_PRODUCT"></h2>
-        <div class="products">
-          <button id="forge-horseshoe" class="product">
-            <span class="piece" data-product="horseshoe"></span><span data-text="PRODUCT_HORSESHOE"></span>
-          </button>
-          <button id="forge-sword" class="product">
-            <span class="piece" data-product="sword"></span><span data-text="PRODUCT_SWORD"></span>
-          </button>
+        <p id="test-note" data-text="TEST_MODE" hidden></p>
+        <div class="choices">
+          <button id="continue" class="main" data-text="TITLE_CONTINUE"></button>
+          <button id="new-game" data-text="TITLE_NEW_GAME"></button>
         </div>
         <div class="settings">
           <button id="sound"></button>
           <button id="vibration"></button>
           <button id="language"></button>
+          <button id="backup" data-text="BACKUP"></button>
         </div>
+      </section>
+
+      <section id="place" hidden>
+        <div class="status"></div>
+        <div id="scene"><div id="view"></div></div>
+        <div class="foot">
+          <h2 id="place-name"></h2>
+          <p id="place-message" aria-live="polite"></p>
+          <div id="test-tools" hidden>
+            <button id="test-goods" data-text="TEST_GOODS"></button>
+            <button id="test-day" data-text="TEST_DAY"></button>
+          </div>
+          <button id="place-back"></button>
+        </div>
+      </section>
+
+      <section id="sheet" hidden>
+        <div class="status"></div>
+        <h2 id="sheet-title"></h2>
+        <div id="list"></div>
+        <p id="sheet-message" aria-live="polite"></p>
+        <div id="sheet-buttons"></div>
       </section>
 
       <section id="play" hidden>
@@ -66,6 +85,7 @@
           <div><dt data-text="RESULT_QUENCHING"></dt><dd id="score-quenching"></dd></div>
           <div><dt data-text="RESULT_GRINDING"></dt><dd id="score-grinding"></dd></div>
         </dl>
+        <div id="result-news"></div>
         <button id="done" class="main" data-text="CONTINUE"></button>
       </section>
 
@@ -73,6 +93,7 @@
         <span data-text="UPDATE_READY"></span>
         <button id="update-now" class="main" data-text="UPDATE_NOW"></button>
       </div>
+      <p id="save-failed" class="notice" data-text="SAVE_FAILED" hidden></p>
       <p id="offline" class="notice" data-text="OFFLINE_READY" hidden></p>
     </main>
     <script type="module" src="/src/main.ts"></script>

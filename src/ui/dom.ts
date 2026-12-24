@@ -1,0 +1,39 @@
+import { text, type TextKey } from '../texts';
+
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export function setText(element: HTMLElement, value: string) {
+  if (element.textContent !== value) element.textContent = value;
+}
+
+type Child = Node | string | null | false;
+
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', ...children: Child[]) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  element.append(...children.filter((child) => child !== null && child !== false));
+  return element;
+}
+
+const icons = {
+  day: 'STATUS_DAY', energy: 'STATUS_ENERGY', money: 'STATUS_MONEY', iron: 'GOOD_IRON', wood: 'GOOD_WOOD',
+  skill: 'STATUS_SKILL', reputation: 'STATUS_NAME', lock: 'CLOSED',
+} satisfies Record<string, TextKey>;
+export type IconName = keyof typeof icons;
+
+export function icon(name: IconName) {
+  const element = el('span', 'icon');
+  element.style.setProperty('--frame', String(Object.keys(icons).indexOf(name)));
+  element.setAttribute('role', 'img');
+  element.setAttribute('aria-label', text(icons[name]));
+  return element;
+}
+
+/** Ikona s hodnotou, napríklad energia 80. */
+export const amount = (name: IconName, value: string | number) => el('span', 'amount', icon(name), String(value));
+
+export function piece(product: string) {
+  const element = el('span', 'piece');
+  element.dataset.product = product;
+  return element;
+}

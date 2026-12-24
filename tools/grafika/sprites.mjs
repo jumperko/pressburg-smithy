@@ -115,7 +115,43 @@ function pointer(a) {
   }
 }
 
+/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok. */
+function icon(a, frame) {
+  const disc = (cx, cy, r, ramp, paint) => a.shape(cx - r, cy - r, cx + r, cy + r, (x, y) => Math.hypot(x - cx, y - cy) <= r + 0.2, ramp, paint, 0.05);
+  const poly = (points, ramp, paint) => a.shape(0, 0, 23, 23, (x, y) => {
+    let inside = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const [xi, yi] = points[i], [xj, yj] = points[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }, ramp, paint, 0.03);
+  const lit = (x, y) => 0.75 - (x + y - 23) * 0.022;
+  if (frame === 0) {
+    for (let i = 0; i < 8; ++i) for (let k = 8; k < 11; ++k) for (const w of [0, 1]) a.px(11.5 + Math.cos((i * Math.PI) / 4) * k + w * 0.8, 11.5 + Math.sin((i * Math.PI) / 4) * k, 'fire', 0.75);
+    disc(11.5, 11.5, 6, 'fire', (x, y) => 0.88 - (x + y - 23) * 0.02);
+  } else if (frame === 1) poly([[13, 1], [4, 13], [10, 13.5], [8, 23], [20, 9.5], [13.5, 9], [17, 1]], 'fire', (x, y) => 0.95 - y * 0.016);
+  else if (frame === 2) disc(11.5, 11.5, 9, 'brass', (x, y) => { const d = Math.hypot(x - 11.5, y - 11.5); return d > 6 && d < 7.2 ? 0.35 : Math.abs(x - 11.5) < 1.6 || Math.abs(y - 11.5) < 1.6 ? (d < 5 ? 0.4 : lit(x, y)) : lit(x, y); });
+  else if (frame === 3) {
+    poly([[1, 20], [5, 10], [19, 10], [23, 20]], 'steel', (x, y) => 0.5 - (x - 12) * 0.02 - (y - 14) * 0.01);
+    poly([[4.5, 11], [7, 5], [17, 5], [19.5, 11]], 'steel', () => 0.85);
+  } else if (frame === 4) {
+    for (const [y, x] of [[15, 1], [6, 3]]) {
+      a.shape(x, y - 1, x + 17, y + 7, (px, py) => px >= x + 1 && px <= x + 17 && py >= y && py <= y + 7, 'wood', (px, py) => 0.55 - (py - y) * 0.05 + ((px + py * 3) % 7 < 1 ? -0.2 : 0));
+      disc(x + 16, y + 3.5, 4, 'wood', (px, py) => (Math.hypot(px - x - 16, py - y - 3.5) % 2.2 < 1 ? 0.65 : 0.9));
+    }
+  } else if (frame === 5) {
+    poly([[9, 9], [12, 7], [22, 20], [19, 23]], 'wood', (x) => 0.7 - (x - 12) * 0.02);
+    poly([[1, 10], [10, 1], [16, 6], [7, 15]], 'steel', (x, y) => 0.8 - (x + y - 14) * 0.04);
+  } else if (frame === 6) poly([[3, 2], [20.5, 2], [20.5, 12], [12, 23], [3, 12]], 'cloth', (x, y) => (Math.abs(x - 11.5) < 2 || Math.abs(y - 9) < 2 ? ['brass', 0.8 - y * 0.015] : 0.7 - (x - 11) * 0.02));
+  else {
+    a.shape(5, 1, 19, 12, (x, y) => { const d = Math.hypot(x - 11.5, (y - 8) * 0.95); return d <= 6.5 && d > 3.2 && y < 11; }, 'steel', () => 0.7, 0.05);
+    a.shape(3, 10, 20, 22, (x, y) => x >= 3 && x <= 20 && y >= 10 && y <= 22, 'brass', (x, y) => (Math.hypot(x - 11.5, y - 15) < 2 || (Math.abs(x - 11.5) < 1 && y > 15 && y < 19) ? ['coal', 0] : lit(x, y) - 0.1), 0.05);
+  }
+}
+
 export const sprites = {
+  icons: () => sheet(24, 24, 8, icon),
   workpieces: () => sheet(256, 128, 2, (a, frame) => (frame ? sword(a) : horseshoe(a))),
   hammer: () => sheet(64, 64, 1, hammer),
   mark: () => sheet(32, 32, 4, mark),

@@ -1,4 +1,9 @@
 {
+  "icons": {
+    "width": 24,
+    "height": 24,
+    "frames": 8
+  },
   "workpieces": {
     "width": 256,
     "height": 128,

@@ -1,0 +1,202 @@
+// Obrazovka kovania: kreslenie, ovládanie a prestávka. Pravidlá sú v game/session.ts.
+import { StepClock } from '../game/clock';
+import { random } from '../game/game';
+import { SmithingSession, type Feedback, type SoundName } from '../game/session';
+import type { Product } from '../rules/balance';
+import { noControls, type Controls } from '../rules/smithing';
+import { text, type TextKey } from '../texts';
+import { $, setText } from './dom';
+import { Stage } from './stage';
+
+const feedbackText: Record<Feedback, TextKey> = {
+  perfect: 'HIT_PERFECT', good: 'HIT_GOOD', poor: 'HIT_POOR', cold: 'HIT_COLD', overworked: 'HIT_OVERWORKED',
+};
+
+const stage = new Stage($<HTMLCanvasElement>('stage'));
+let playSound: (name: SoundName, volume?: number) => void = () => {};
+let openScreen = () => {};
+let onFinished: (session: SmithingSession) => void = () => {};
+let session: SmithingSession | null = null;
+let active = false;
+let held = false;
+let paused = false;
+let pending: Partial<Controls> = {};
+
+export function setupForging(options: { play: typeof playSound; open: () => void; finished: typeof onFinished }) {
+  playSound = options.play;
+  openScreen = options.open;
+  onFinished = options.finished;
+}
+
+const clock = new StepClock((withInput, late) => {
+  if (!session) return;
+  session.step({ ...noControls(), aHeld: held, ...(withInput ? pending : null), late });
+  if (session.phase === 'result') clock.stop();
+});
+
+export function startForging(product: Product, skill: number) {
+  session = new SmithingSession(product, skill, random, playSound);
+  if (import.meta.env.DEV) Object.assign(window, { session });
+  held = false;
+  setPaused(false);
+  active = true;
+  openScreen();
+  layout();
+  clock.start(performance.now());
+  requestAnimationFrame(frame);
+}
+
+function frame(now: number) {
+  if (!active || !session) return;
+  if (!paused) clock.advance(now);
+  if (session.phase === 'result') {
+    active = false;
+    onFinished(session);
+    return;
+  }
+  stage.draw(session, now);
+  drawControls(session);
+  requestAnimationFrame(frame);
+}
+
+function drawControls(current: SmithingSession) {
+  const { phase, forging, feedback } = current;
+  const inFire = phase === 'forging' && forging.inFire;
+  setText($('phase'), text(
+    phase === 'quenching' ? 'PHASE_QUENCH' : phase === 'grinding' ? 'PHASE_GRIND' : inFire ? 'PHASE_FIRE' : 'PHASE_ANVIL',
+  ));
+  setText($('hint'), text(
+    phase === 'quenching' ? 'HINT_QUENCH' : phase === 'grinding' ? 'HINT_GRIND' : inFire ? 'HINT_FIRE' : 'HINT_ANVIL',
+  ));
+  setText($('feedback'), feedback ? text(feedbackText[feedback]) : '');
+  $('feedback').dataset.kind = feedback ?? '';
+
+  const move = $<HTMLButtonElement>('move');
+  move.hidden = phase !== 'forging';
+  setText(move, text(inFire ? 'BUTTON_TO_ANVIL' : 'BUTTON_TO_FIRE'));
+  move.classList.toggle('main', inFire);
+  const action = $<HTMLButtonElement>('action');
+  setText(action, text(
+    phase === 'quenching' ? 'BUTTON_QUENCH' : phase === 'grinding' ? 'BUTTON_GRIND' : 'BUTTON_STRIKE',
+  ));
+  action.classList.toggle('off', inFire);
+  action.setAttribute('aria-disabled', String(inFire));
+}
+
+/** Čas dotyku je v rovnakých hodinách ako performance.now(). */
+function eventTime(event: Event) {
+  const now = performance.now();
+  return Math.abs(now - event.timeStamp) < 1000 ? Math.min(event.timeStamp, now) : now;
+}
+
+function send(event: Event, values: Partial<Controls>) {
+  if (!active || paused) return;
+  pending = values;
+  clock.input(eventTime(event));
+}
+
+function pressAction(event: Event) {
+  if (!active) return;
+  if (paused) {
+    // Kto pred prestávkou držal, pokračuje opätovným podržaním.
+    if (held) resume();
+    return;
+  }
+  held = true;
+  send(event, { aPressed: true });
+}
+
+function releaseAction(event: Event) {
+  if (paused || !held) return;
+  held = false;
+  send(event, {});
+}
+
+function setPaused(value: boolean) {
+  paused = value;
+  $('paused').hidden = !value;
+  $('resume').hidden = held;
+  $('hold-again').hidden = !held;
+}
+
+export function pause() {
+  if (!active || paused || session?.phase === 'result') return;
+  clock.stop();
+  setPaused(true);
+}
+
+function resume() {
+  if (!paused) return;
+  setPaused(false);
+  clock.start(performance.now());
+}
+
+// ---------- Vstup ----------
+
+const action = $('action');
+let actionPointer: number | null = null;
+action.addEventListener('pointerdown', (event) => {
+  if (actionPointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  actionPointer = event.pointerId;
+  action.setPointerCapture(event.pointerId);
+  action.classList.add('down');
+  pressAction(event);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+  action.addEventListener(type, (event) => {
+    if (event.pointerId !== actionPointer) return;
+    actionPointer = null;
+    action.classList.remove('down');
+    releaseAction(event);
+  });
+}
+
+$('move').addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  if (session?.phase === 'forging') send(event, { bPressed: true });
+});
+
+stage.canvas.addEventListener('pointerdown', (event) => {
+  if (session?.phase === 'forging' && !session.forging.inFire) {
+    send(event, { spot: stage.spotAt(session, event.clientX, event.clientY) });
+  }
+});
+
+const arrows: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+};
+const isAction = (event: KeyboardEvent) => event.code === 'Space' || event.code === 'Enter';
+
+addEventListener('keydown', (event) => {
+  if (!active || event.ctrlKey || event.metaKey || event.altKey) return;
+  const arrow = arrows[event.code];
+  if (!arrow && !isAction(event) && event.code !== 'KeyB' && event.code !== 'Escape') return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (event.code === 'Escape') {
+    pause();
+  } else if (isAction(event)) {
+    if (paused && !held) resume();
+    else pressAction(event);
+  } else if (session?.phase === 'forging') {
+    send(event, arrow ? { dx: arrow[0], dy: arrow[1] } : { bPressed: true });
+  }
+});
+addEventListener('keyup', (event) => {
+  if (active && isAction(event)) {
+    event.preventDefault();
+    releaseAction(event);
+  }
+});
+
+$('resume').addEventListener('click', resume);
+document.addEventListener('visibilitychange', () => document.hidden && pause());
+addEventListener('pagehide', pause);
+
+function layout() {
+  const box = $('picture').getBoundingClientRect();
+  if (!active || !box.width || !box.height) return;
+  stage.resize(box.width, box.height);
+  if (session) stage.draw(session, performance.now());
+}
+new ResizeObserver(layout).observe($('picture'));

@@ -9,7 +9,8 @@ const urls = import.meta.glob<string>(
 );
 
 export type SpriteName = keyof typeof info;
-export type BackgroundName = 'bg_fire' | 'bg_anvil' | 'bg_bucket' | 'bg_wheel' | 'bg_title';
+export type PlacePicture = 'bg_map' | 'bg_workshop' | 'bg_town';
+export type BackgroundName = 'bg_fire' | 'bg_anvil' | 'bg_bucket' | 'bg_wheel' | 'bg_title' | PlacePicture;
 
 export const pictures = {} as Record<SpriteName | BackgroundName, HTMLImageElement>;
 
