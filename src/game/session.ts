@@ -5,8 +5,8 @@ import {
   Forging,
   Grinding,
   Quenching,
+  pieceScore,
   qualityOf,
-  totalScore,
   type Controls,
   type RandomInt,
   type StrikeResult,
@@ -14,7 +14,7 @@ import {
 
 export type Phase = 'forging' | 'quenching' | 'grinding' | 'result';
 export type Feedback = Exclude<StrikeResult, 'none'>;
-export type SoundName = 'hit_perfect' | 'hit_good' | 'hit_poor' | 'hiss' | 'grind' | 'finish' | 'select';
+export type SoundName = 'hit_perfect' | 'hit_good' | 'hit_poor' | 'hiss' | 'grind' | 'finish' | 'select' | 'chop' | 'splash';
 
 const FEEDBACK_STEPS = 40;
 const ENDING_STEPS = 50;
@@ -50,7 +50,7 @@ export class SmithingSession {
     return this.waiting > 0;
   }
   get total() {
-    return totalScore(this.forging.score, this.quenching.score, this.grinding.score);
+    return pieceScore(this.product, this.forging.score, this.quenching.score, this.grinding.score);
   }
   get quality() {
     return qualityOf(this.total);
@@ -71,8 +71,9 @@ export class SmithingSession {
 
   private afterWait() {
     if (this.phase === 'forging') {
-      this.phase = 'quenching';
       this.feedback = null;
+      if (this.product.quenchDips) this.phase = 'quenching';
+      else this.finish();
     } else if (this.phase === 'quenching') {
       this.held = null;
       if (this.quenching.done) {
@@ -118,8 +119,12 @@ export class SmithingSession {
     this.grinding.update(input);
     ++this.grindFrame;
     if (this.grinding.done) {
-      this.phase = 'result';
-      this.onSound('finish');
+      this.finish();
     }
+  }
+
+  private finish() {
+    this.phase = 'result';
+    this.onSound('finish');
   }
 }

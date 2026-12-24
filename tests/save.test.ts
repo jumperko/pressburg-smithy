@@ -49,6 +49,28 @@ describe('ukladanie', () => {
   });
 });
 
+describe('hra z W2', () => {
+  // Skutočný tvar uloženej hry verzie 1 aj s jej kontrolným súčtom.
+  const body = '{"day":9,"energy":40,"money":321,"goods":{"iron":7,"wood":3},"skillPoints":25,"reputation":4,"stock":[[1,2,0,0],[0,1,0,0]],"demand":[10,-20],"orders":[{"status":"accepted","product":0,"count":2,"minQuality":1,"days":5,"lastDay":12,"reward":72},{"status":"empty","product":0,"count":0,"minQuality":0,"days":0,"lastDay":0,"reward":0},{"status":"empty","product":0,"count":0,"minQuality":0,"days":0,"lastDay":0,"reward":0}],"nextOfferDay":11}';
+  const sum = (text: string) => {
+    let hash = 0x811c9dc5;
+    for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    return (hash >>> 0).toString(16).padStart(8, '0');
+  };
+  const old = JSON.stringify({ format: 'pressburg-smithy', version: 1, serial: 6, checksum: sum(`1 6 ${body}`), state: body });
+
+  it('pokračuje bez straty a dostane nové veci', () => {
+    const { data, slots } = setup();
+    data.set('hra.0', old);
+    const state = slots.load()!;
+    expect(state).toMatchObject({ ...JSON.parse(body), goods: { iron: 7, wood: 3, food: 2, water: 2, copper: 0, seeds: 0 } });
+    expect(state).toMatchObject({ upgrades: { prestige: 0, comfort: 0, design: 0 }, plots: [0, 0, 0], animals: [null, null, null, null, null] });
+    slots.save(state);
+    expect(slots.load()).toEqual(state);
+    expect(data.get('hra.0')).toBe(old);
+  });
+});
+
 describe('záloha', () => {
   it('cudzí, poškodený a novší súbor sa odmietne', () => {
     const good = encode(withMoney(5));
@@ -61,8 +83,10 @@ describe('záloha', () => {
   it('odmietne nezmyselné hodnoty aj so správnym súčtom', () => {
     const base = newGame(random);
     const broken = [
-      { ...base, money: -1 }, { ...base, day: 0 }, { ...base, energy: 1.5 }, { ...base, goods: { iron: 100, wood: 0 } },
+      { ...base, money: -1 }, { ...base, day: 0 }, { ...base, energy: 1.5 }, { ...base, goods: { ...base.goods, iron: 100 } },
       { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: [0, 90] },
+      { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [9, 0, 0] },
+      { ...base, animals: [{ kind: 'cow', boughtDay: 1 }, null, null, null, null] }, { ...base, buildings: {} },
       { ...base, orders: base.orders.map((order) => ({ ...order, product: 7 })) },
     ];
     for (const state of broken) expect(decode(encode(state as GameState))).toEqual({ ok: false, reason: 'damaged' });

@@ -3,11 +3,11 @@ import { Art } from './art.mjs';
 import { barrel, beam, bush, cells, clamp, fbm, floor, grain, hash, noise, randoms, rivet, smooth, toolRack, tree, wall } from './parts.mjs';
 
 const W = 480, H = 640;
-const WARM = [1.0, 0.55, 0.22];
-const box = (x0, y0, x1, y1) => (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+export const WARM = [1.0, 0.55, 0.22];
+export const box = (x0, y0, x1, y1) => (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
 
 /** Lúka s cestami; path(x, y) vráti true na ceste. */
-function meadow(a, y0, y1, path, seed) {
+export function meadow(a, y0, y1, path, seed) {
   for (let y = y0; y < y1; ++y) for (let x = 0; x < W; ++x) {
     const patch = fbm(x / 46, y / 34, seed), fine = noise(x / 2.4, y / 3.4, seed + 1);
     if (path(x, y)) {
@@ -29,7 +29,7 @@ function meadow(a, y0, y1, path, seed) {
   }
 }
 
-function water(a, inside, seed) {
+export function water(a, inside, seed) {
   for (let y = 0; y < H; ++y) for (let x = 0; x < W; ++x) {
     if (!inside(x, y)) continue;
     const flow = noise(x / 24 + noise(x / 40, y / 14, seed) * 3, y / 3.2, seed + 1);
@@ -39,7 +39,7 @@ function water(a, inside, seed) {
   }
 }
 
-function rocks(a, x0, y0, x1, y1, inside, seed, size = 19) {
+export function rocks(a, x0, y0, x1, y1, inside, seed, size = 19) {
   a.shape(x0, y0, x1, y1, (x, y) => inside(x, y), 'cliff', (x, y) => {
     const c = cells(x, y, size, size * 0.9, seed, 0.9);
     if (c.edge < 0.08) return 0.1;
@@ -48,7 +48,7 @@ function rocks(a, x0, y0, x1, y1, inside, seed, size = 19) {
   }, 0.06);
 }
 
-function smoke(a, x0, y0, count, size) {
+export function smoke(a, x0, y0, count, size) {
   for (let i = 0; i < count; ++i) {
     const cx = x0 + i * size * 1.1 + Math.sin(i * 1.3) * size * 0.7, cy = y0 - i * size * 1.6, rad = size + i * size * 0.22;
     for (let y = cy - rad; y < cy + rad; ++y) for (let x = cx - rad; x < cx + rad; ++x) {
@@ -59,7 +59,7 @@ function smoke(a, x0, y0, count, size) {
 }
 
 /** Dom so sedlovou strechou pri pohľade spredu a zhora. */
-function house(a, { x0, x1, ridge, eave, base, seed, roof = 'roof', walls = 'stone', tile = 7, over = 7, chimney = null, windows = [], door = null }) {
+export function house(a, { x0, x1, ridge, eave, base, seed, roof = 'roof', walls = 'stone', tile = 7, over = 7, chimney = null, windows = [], door = null }) {
   a.shadow((x0 + x1) / 2 + 6, base + 1, (x1 - x0) * 0.66, 13, 0.5);
   if (walls === 'stone') wall(a, x0, eave - 4, x1, base, seed, 0.55, 11);
   else for (let y = eave - 4; y < base; ++y) for (let x = x0; x < x1; ++x) a.px(x, y, 'plaster', 0.72 + (fbm(x / 9, y / 7, seed) - 0.5) * 0.3 - (base - y < 5 ? 0.25 : 0));
@@ -104,7 +104,7 @@ function house(a, { x0, x1, ridge, eave, base, seed, roof = 'roof', walls = 'sto
   }
 }
 
-function person(a, x, y, seed, shirt = 'cloth', apron = 'leather') {
+export function person(a, x, y, seed, shirt = 'cloth', apron = 'leather') {
   a.shadow(x + 1, y, 12, 5, 0.5);
   const part = (x0, y0, x1, y1, ramp, v) => a.shape(x + x0, y + y0, x + x1, y + y1, box(x + x0, y + y0, x + x1, y + y1), ramp, (px) => v - ((px - x - x0) / (x1 - x0 + 1)) * 0.2, 0.03);
   part(-6, -13, -1, 0, 'leather', 0.45); part(1, -13, 6, 0, 'leather', 0.4);
@@ -116,7 +116,7 @@ function person(a, x, y, seed, shirt = 'cloth', apron = 'leather') {
   a.px(x - 3, y - 37, 'coal', 0); a.px(x + 3, y - 37, 'coal', 0);
 }
 
-function fence(a, x0, x1, y) {
+export function fence(a, x0, x1, y) {
   for (let x = x0; x <= x1; x += 13) { a.shadow(x + 3, y + 1, 7, 3, 0.35); beam(a, x, y - 14, x + 4, y + 1, 500 + x, 0.08); }
   beam(a, x0 - 3, y - 11, x1 + 7, y - 8, 501, 0.1); beam(a, x0 - 3, y - 5, x1 + 7, y - 2, 502, 0.02);
 }

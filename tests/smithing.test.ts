@@ -1,8 +1,8 @@
 // Prenesené zo src/tests.cpp (test_smithing) a doplnené o hranice zo zadania.
 import { describe, expect, it } from 'vitest';
-import { balance, products, type Product } from '../src/rules/balance';
+import { balance, forest, mine, nails, products, type GatheringPlace, type Product } from '../src/rules/balance';
 import {
-  Forging, Grinding, Quenching, fx, noControls, pickDirection, qualityOf, totalScore,
+  Forging, Gathering, Grinding, Quenching, fx, noControls, pickDirection, pieceScore, qualityOf, totalScore,
   type Controls, type RandomInt,
 } from '../src/rules/smithing';
 
@@ -251,4 +251,40 @@ describe('kvalita a čísla', () => {
       409, 4505, 286, 6553,
     ]);
   });
+});
+
+describe('baňa a les', () => {
+  function play(place: GatheringPlace, sloppy: boolean) {
+    const part = new Gathering(place, seeded());
+    for (let step = 0; step < 6000 && !part.done; ++step) {
+      const distance = Math.abs(part.pointer - part.zoneFrom - place.zone / 2);
+      part.update(input({ aPressed: !part.pause && (sloppy ? distance > place.zone / 2 + 2 : distance <= 1) }));
+    }
+    expect(part.done).toBe(true);
+    return part.points;
+  }
+  it('presný hráč získa 10 bodov, nepresný 0', () => {
+    for (const place of [mine, forest]) expect([play(place, false), play(place, true)]).toEqual([10, 0]);
+  });
+  it('zóna je vždy celá na stupnici a nie na začiatku', () => {
+    for (const place of [mine, forest]) {
+      const zones = Array.from({ length: 500 }, (_, seed) => new Gathering(place, seeded(seed)).zoneFrom);
+      expect(Math.min(...zones)).toBe(24);
+      expect(Math.max(...zones)).toBe(128 - place.zone);
+    }
+  });
+  it('oneskorený dotyk sa hodnotí podľa času dotyku', () => {
+    const strike = (steps: number, late: number) => {
+      const part = new Gathering(mine, () => 0);
+      for (let i = 0; i < steps; ++i) part.update(input());
+      return part.update(input({ aPressed: true, late }));
+    };
+    expect([strike(19, 0), strike(25, 0), strike(25, 6)]).toEqual(['perfect', 'good', 'perfect']);
+  });
+});
+
+it('klince majú iba časť na nákove', () => {
+  expect(playForging(nails, false)).toBe(100);
+  expect(pieceScore(nails, 80, 0, 0)).toBe(80);
+  expect(pieceScore(horseshoe, 80, 0, 0)).toBe(48);
 });

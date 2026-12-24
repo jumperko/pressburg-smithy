@@ -1,6 +1,7 @@
 // Pohyblivé obrázky, snímky pod sebou. Rozmery číta hra z grafika.json.
 import { Art, clamp, fbm, noise, smooth } from './art.mjs';
-import { grain, hash } from './parts.mjs';
+import { beam, cells, grain, hash, randoms, rivet } from './parts.mjs';
+import { box, house } from './places.mjs';
 
 function sheet(width, height, frames, draw) {
   const all = new Art(width, height * frames);
@@ -115,7 +116,151 @@ function pointer(a) {
   }
 }
 
-/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok. */
+function nailPieces(a) {
+  for (const cx of [72, 128, 184]) {
+    a.shape(cx - 16, 26, cx + 16, 116, (x, y) => (y >= 28 && y <= 41 && Math.abs(x - cx) <= 13 - Math.abs(y - 34) * 0.35) || (y > 41 && y <= 114 && Math.abs(x - cx) <= 6.5 * Math.min(1, (115 - y) / 26)), 'steel',
+      (x, y) => (y <= 41 ? 0.76 - (y - 28) * 0.022 : 0.62) - (x - cx) * 0.03 + steel(x, y, 341), 0.02);
+  }
+}
+
+/** Čakan a sekera, hlava vľavo hore ako pri kladive. */
+function tool(a, frame) {
+  a.shape(12, 12, 63, 63, (x, y) => { const along = (x + y) / 2, across = (x - y) / 2; return along > 15 && along < 58 && Math.abs(across) <= 2.4 + (along > 52 ? 0.8 : 0); }, 'wood', (x, y) => 0.66 + (grain(x + y, x - y, 351) - 0.46) * 0.5 + (x - y) * 0.06, 0.03);
+  const inside = frame
+    ? (x, y) => { const along = (x + y) / 2 - 18, across = (y - x) / 2; return across >= -5 && across <= 14 && Math.abs(along) <= 5 + Math.max(0, across) * 0.55; }
+    : (x, y) => { const along = (x + y) / 2 - 17 - ((y - x) / 2) ** 2 * 0.022, across = Math.abs(y - x) / 2; return across <= 21 && Math.abs(along) <= 4.6 - across * 0.17; };
+  a.shape(0, 0, 60, 60, inside, 'steel', (x, y) => { const along = (x + y) / 2 - 17, across = (y - x) / 2; return 0.6 - along * 0.05 + steel(x, y, 352) + (frame ? (across > 11 ? 0.32 : 0) : Math.abs(across) > 14 ? 0.2 : 0); }, 0.02);
+}
+
+/** Záhon: prázdny, zasiaty, rastie, zrelý. */
+function plot(a, frame) {
+  a.shape(0, 14, 127, 99, (x, y) => { const e = Math.min(x, 127 - x) + Math.min(y - 14, 99 - y); return e >= 5; }, 'dirt', (x, y) => {
+    const furrow = (y - 16) % 20;
+    return (furrow < 5 ? 0.12 : furrow < 9 ? 0.5 : 0.36) + (fbm(x / 6, y / 4, 361) - 0.5) * 0.24;
+  }, 0.05);
+  const r = randoms(362);
+  for (let row = 0; row < 4; ++row) for (let i = 0; i < 6; ++i) {
+    const cx = 13 + i * 20 + (row % 2) * 4, cy = 30 + row * 20;
+    if (frame === 1) { a.shape(cx - 3, cy - 3, cx + 3, cy + 2, (x, y) => Math.hypot((x - cx) / 3, (y - cy) / 2) <= 1, 'dirt', () => 0.75, 0.2); a.px(cx, cy - 3, 'leaf', 0.85); a.px(cx + 1, cy - 4, 'leaf', 0.95); }
+    if (frame === 2) for (let k = 0; k < 62; ++k) { const u = r(-7, 7); a.px(cx + u, cy - r(0, 9) + Math.abs(u) * 0.5, 'leaf', r(0.4, 0.9)); }
+    if (frame === 3) {
+      const cabbage = (row + i) % 3;
+      for (let k = 0; k < 70; ++k) { const u = r(-9, 9); a.px(cx + u, cy + 2 - r(0, 13) + Math.abs(u) * 0.5, 'leaf', r(0.35, 0.8)); }
+      if (cabbage) a.shape(cx - 7, cy - 9, cx + 7, cy + 4, (x, y) => Math.hypot(x - cx, (y - cy + 3) * 1.15) <= 6.5, cabbage === 1 ? 'leaf' : 'roof', (x, y) => 0.82 - (x - cx + y - cy) * 0.035 - ((x + y) % 5 < 1 ? 0.15 : 0), 0.12);
+    }
+  }
+}
+
+/** Základy stavby s kolíkmi, alebo hotová stavba. */
+function site(a, x0, y0, x1, y1) {
+  a.shape(x0, y0, x1, y1, box(x0, y0, x1, y1), 'dirt', (x, y) => 0.36 + (fbm(x / 7, y / 5, 371) - 0.5) * 0.3, 0.12);
+  for (const x of [x0, x1 - 7]) for (const y of [y0 - 14, y1 - 20]) beam(a, x, y, x + 7, y + 22, 372 + x + y, 0.1);
+  for (const y of [y0 - 6, y1 - 12]) for (let x = x0 + 8; x < x1 - 7; ++x) a.px(x, y + Math.sin(((x - x0) / (x1 - x0)) * Math.PI) * 3, 'plaster', 0.8);
+  const cx = (x0 + x1) / 2;
+  for (let i = 0; i < 4; ++i) beam(a, cx - 34 + (i % 2) * 6, (y0 + y1) / 2 - 12 + i * 7, cx + 30 + (i % 2) * 6, (y0 + y1) / 2 - 6 + i * 7, 380 + i, 0.05);
+}
+function coop(a, frame) {
+  if (!frame) return site(a, 22, 84, 166, 142);
+  for (const x of [34, 144]) beam(a, x, 122, x + 9, 146, 390 + x, -0.05);
+  house(a, { x0: 26, x1: 162, ridge: 22, eave: 68, base: 128, seed: 391, walls: 'plaster', tile: 7, over: 10 });
+  for (let y = 72; y < 128; ++y) for (let x = 27; x < 162; ++x) a.px(x, y, 'wood', grain(x, y, 392) + 0.06 - ((y - 72) % 11 < 1 ? 0.3 : 0) - (y < 78 ? 0.2 : 0));
+  a.shape(42, 86, 72, 128, (x, y) => Math.abs(x - 57) <= 13 && y >= 100 - Math.sqrt(Math.max(0, 169 - (x - 57) ** 2)) && y <= 128, 'coal', () => 0.1);
+  beam(a, 38, 126, 76, 131, 393, 0.1);
+  for (let i = 0; i < 20; ++i) for (let k = 0; k < 24; ++k) a.px(44 + k - i * 0.5, 130 + i, 'wood', i % 5 === 0 ? 0.85 : 0.45);
+  for (const x of [92, 126]) a.shape(x, 88, x + 24, 108, box(x, 88, x + 24, 108), 'wood', (px, py) => (px - x < 3 || x + 24 - px < 3 || py < 91 || py > 105 ? 0.75 : (px + py) % 6 < 1 || (px - py + 90) % 6 < 1 ? ['steel', 0.6] : ['coal', 0.12]));
+}
+function shed(a, frame) {
+  if (!frame) return site(a, 16, 102, 212, 176);
+  house(a, { x0: 18, x1: 210, ridge: 22, eave: 82, base: 174, seed: 401, walls: 'stone', tile: 8, over: 12 });
+  a.shape(60, 100, 168, 175, (x, y) => box(62, 102, 166, 174)(x, y), 'coal', (x, y) => (x < 68 || x > 160 || y < 108 ? ['wood', 0.6] : y > 156 ? ['brass', 0.5 + (noise(x / 7, y / 1.6, 402) - 0.5) * 0.5] : 0.14));
+  for (const y of [138, 154]) beam(a, 68, y, 160, y + 6, 403 + y, 0.05);
+  a.shape(98, 40, 130, 70, (x, y) => Math.hypot(x - 114, y - 55) <= 12, 'wood', (x, y) => (Math.hypot(x - 114, y - 55) > 9 ? 0.7 : ['coal', 0.1]));
+  for (const x of [28, 176]) a.shape(x, 112, x + 24, 134, box(x, 112, x + 24, 134), 'wood', (px, py) => (px - x < 3 || x + 24 - px < 3 || py < 115 || py > 131 || Math.abs(px - x - 12) < 1 ? 0.65 : ['coal', 0.15]));
+}
+
+/** Kuriatko, sliepka, prasiatko, prasa, teľa, krava. */
+function animal(a, frame) {
+  const oval = (cx, cy, rx, ry, ramp, paint) => a.shape(cx - rx, cy - ry, cx + rx, cy + ry, (x, y) => Math.hypot((x - cx) / rx, (y - cy) / ry) <= 1, ramp, paint ?? ((x, y) => 0.82 - ((x - cx) / rx) * 0.1 - ((y - cy) / ry) * 0.22), 0.1);
+  const leg = (x, y0, y1, w, ramp, v) => a.shape(x, y0, x + w, y1, box(x, y0, x + w, y1), ramp, () => v, 0.1);
+  const BASE = 68;
+  if (frame < 2) {
+    const s = frame ? 1 : 0.55, ramp = frame ? 'plaster' : 'brass', X = 48;
+    for (const dx of [-3, 4]) leg(X + dx * s, BASE - 9 * s, BASE, 1, 'fire', 0.65);
+    if (frame) a.shape(18, 28, 40, 58, (x, y) => { const t = (40 - x) / 20; return t >= 0 && t <= 1 && Math.abs(y - 48 + t * 13) <= 9 - t * 3; }, ramp, (x, y) => 0.66 - (y % 4 < 1 ? 0.2 : 0));
+    oval(X, BASE - 18 * s, 17 * s, 12 * s, ramp, (x, y) => 0.9 - ((y - BASE + 18 * s) / (12 * s)) * 0.24 - (frame && x < X + 6 && Math.abs(y - BASE + 17) < 5 && (x + y) % 5 < 2 ? 0.2 : 0));
+    oval(X + 15 * s, BASE - 33 * s, 7.5 * s, 8 * s, ramp);
+    if (frame) { oval(X + 13, BASE - 42, 5, 3.5, 'roof', () => 0.55); oval(X + 20, BASE - 26, 2.5, 4, 'roof', () => 0.5); }
+    for (let k = 0; k < 6 * s; ++k) for (let w = 0; w <= 2 * s; ++w) a.px(X + 22 * s + k, BASE - 33 * s + w + k * 0.3, 'fire', 0.7);
+    a.px(X + 17 * s, BASE - 35 * s, 'coal', 0); a.px(X + 17 * s, BASE - 34 * s, 'coal', 0);
+    return;
+  }
+  const young = frame % 2 === 0, cow = frame > 3, s = young ? 0.62 : 1, X = 44;
+  const patch = (x, y) => cow && noise(x / 9, y / 8, 420) > 0.56;
+  const ramp = cow ? 'plaster' : 'cloth', base = cow ? 0.9 : 0.93;
+  const body = cow ? { rx: 28, ry: 15, y: 30 } : { rx: 25, ry: 15, y: 23 };
+  const skin = (cy, ry) => (x, y) => (patch(x, y) ? ['wood', 0.42 - ((y - cy) / ry) * 0.14] : base - ((y - cy) / ry) * 0.2);
+  for (const dx of [-21, -12, 9, 18]) leg(X + dx * s, BASE - (body.y - 6) * s, BASE, 5 * s, dx % 2 ? ramp : ramp, dx === -12 || dx === 9 ? 0.55 : 0.75);
+  const cy = BASE - body.y * s;
+  oval(X, cy, body.rx * s, body.ry * s, ramp, skin(cy, body.ry * s));
+  if (cow) {
+    if (!young) oval(X - 10, cy + 14, 7, 5, 'cloth', () => 0.85);
+    for (let k = 0; k < 22 * s; ++k) for (let w = 0; w < 2; ++w) a.px(X - (body.rx + 1) * s + w - Math.sin(k / 6), cy - 8 * s + k, 'wood', 0.4);
+  } else for (let k = 0; k < 12; ++k) a.px(X - (26 + Math.sin(k / 1.7) * 2.6) * s - 1, cy - 8 * s + k * s, 'cloth', 0.75);
+  const hx = X + (cow ? 34 : 27) * s, hy = cy - (cow ? 10 : 3) * s;
+  oval(hx - 5 * s, hy - 7 * s, 4 * s, 4 * s, cow ? 'wood' : 'cloth', () => (cow ? 0.4 : 0.65));
+  oval(hx, hy, 10.5 * s, (cow ? 9 : 10) * s, ramp, skin(hy, 9 * s));
+  oval(hx + 8 * s, hy + 3 * s, (cow ? 6 : 4.5) * s, 5 * s, 'cloth', () => 0.8);
+  a.px(hx + 9 * s, hy + 2 * s, 'coal', 0); a.px(hx + 9 * s, hy + 5 * s, 'coal', 0);
+  for (const y of [0, 1]) a.px(hx + 2 * s, hy - 2 * s + y, 'coal', 0);
+  if (cow && !young) for (const dx of [-2, 5]) for (let k = 0; k < 7; ++k) { a.px(hx + dx, hy - 9 - k, 'plaster', 0.95 - k * 0.04); a.px(hx + dx + 1, hy - 9 - k, 'plaster', 0.6); }
+}
+
+/** Prestíž: zástava s erbom, ktorá rastie a bohatne. */
+function banner(a, frame) {
+  const h = [62, 82, 100][frame], w = [24, 29, 34][frame], CX = 40;
+  beam(a, CX - w - 4, 4, CX + w + 4, 9, 431, 0.1);
+  if (frame) for (const x of [CX - w - 5, CX + w + 5]) a.shape(x - 4, 2, x + 4, 11, (px, py) => Math.hypot(px - x, py - 6.5) <= 4, 'brass', () => 0.7);
+  a.shape(CX - w, 9, CX + w, 9 + h, (x, y) => Math.abs(x - CX) <= w && y >= 9 && y <= 9 + h - Math.abs(Math.abs(x - CX) - w * 0.5) * 0.7, 'roof', (x, y) => {
+    const edge = w - Math.abs(x - CX);
+    if (frame && edge > 2 && edge < 5 + frame) return ['brass', 0.68];
+    return (x < CX ? 0.42 : 0.3) + Math.sin(x / 5) * 0.06 + (fbm(x / 7, y / 9, 432) - 0.5) * 0.14;
+  });
+  // Zlatá podkova, od 2. úrovne koruna
+  const cy = 9 + h * 0.46;
+  for (let y = -13; y <= 13; ++y) for (let x = -12; x <= 12; ++x) { const d = Math.hypot(x, y); if (d <= 12 && d >= 6.5 && !(y > 5 && Math.abs(x) < 6)) a.px(CX + x, cy + y, 'brass', 0.8 - (x + y) * 0.015); }
+  if (frame) for (let x = -10; x <= 10; ++x) for (let y = 0; y < 8; ++y) if (y > 4 || (x + 10) % 5 < 5 - y * 0 - (4 - y)) a.px(CX + x, cy - 25 + y, 'brass', 0.92 - y * 0.04);
+}
+
+/** Dizajn: polička so vzorkami nad oknom. */
+function shelf(a, frame) {
+  const steelPx = (x, y, v) => a.px(x, y, 'steel', v);
+  beam(a, 0, 40, 61, 46, 441, 0.12);
+  for (const x of [6, 50]) beam(a, x, 46, x + 4, 53, 442 + x, 0);
+  for (let y = -10; y <= 10; ++y) for (let x = -10; x <= 10; ++x) { const d = Math.hypot(x, y); if (d <= 10 && d >= 5.5 && !(y > 4 && Math.abs(x) < 5)) steelPx(12 + x, 30 + y, 0.75 - (x + y) * 0.02); }
+  if (frame > 0) { a.shape(24, 18, 40, 40, (x, y) => y >= 20 && y <= 39 && Math.abs(x - 32) <= 5 + (y > 28 ? 1.5 : 0) - (y < 24 ? 1 : 0), 'brass', (x, y) => 0.75 - (x - 32) * 0.05 - (y === 28 ? 0.25 : 0)); }
+  if (frame > 1) {
+    a.shape(42, 14, 61, 40, (x, y) => { const u = (x - 51.5) / 9; return Math.abs(u) <= 1 && y >= 16 && y <= 28 + 11 * Math.sqrt(1 - u * u); }, 'cloth', (x, y) => (Math.abs(x - 51.5) < 1.5 || Math.abs(y - 25) < 1.5 ? ['brass', 0.8] : 0.5 - (x - 51) * 0.02));
+    for (let x = 6; x < 56; ++x) for (let w = 0; w < 3; ++w) steelPx(x, 6 + w, x > 42 ? 0.5 : 0.85 - w * 0.2);
+    for (let y = 1; y < 14; ++y) for (let w = 0; w < 3; ++w) a.px(42 + w, y, 'brass', 0.7);
+  }
+}
+
+/** Komfort: posteľ s hrubšou prikrývkou, kožušinou a baldachýnom. Kreslí sa cez posteľ v dielni. */
+function bed(a, frame) {
+  const W = 133, inBed = box(8, 30, 126, 172);
+  if (frame > 1) { beam(a, 0, 0, W, 12, 451, 0.12); for (const x of [2, 63, 124]) a.shape(x, 0, x + 8, 10, (px, py) => Math.hypot(px - x - 4, py - 5) <= 4.5, 'brass', () => 0.75); }
+  a.shape(8, 30, 126, 172, inBed, 'cloth', (x, y) => {
+    if (y < 68) { const u = Math.abs(x - 67) < 2 ? 0.55 : 0.93; return x < 16 || x > 118 || y < 36 ? ['plaster', 0.66] : ['plaster', u + (noise(x / 11, y / 7, 452) - 0.5) * 0.18]; }
+    if (frame && y < 92) return ['plaster', 0.86 + (noise(x / 2.4, y / 3, 453) - 0.5) * 0.4]; // kožušina
+    if (y < 78) return ['plaster', 0.8];
+    const ramp = frame > 1 ? 'roof' : frame ? 'water' : 'cloth', lx = (x - 8) % 30, ly = (y - 78) % 30, d = Math.abs(lx - 15) + Math.abs(ly - 15);
+    if (d < 4 || (frame > 1 && Math.abs(d - 13) < 1.6)) return ['brass', 0.75];
+    return [ramp, 0.5 + (d < 13 ? 0.12 : 0) + (fbm(x / 13, y / 11, 454) - 0.5) * 0.3 - (x - 67) / 460];
+  });
+  if (frame > 1) for (const x0 of [0, 116]) a.shape(x0, 10, x0 + 17, 150, (x, y) => box(x0, 11, x0 + 16, 140 + Math.sin(x / 2) * 5)(x, y), 'roof', (x) => 0.42 + Math.sin((x - x0) / 1.8) * 0.16);
+}
+
+/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok, jedlo, voda, meď, mäso, klince, semená. */
 function icon(a, frame) {
   const disc = (cx, cy, r, ramp, paint) => a.shape(cx - r, cy - r, cx + r, cy + r, (x, y) => Math.hypot(x - cx, y - cy) <= r + 0.2, ramp, paint, 0.05);
   const poly = (points, ramp, paint) => a.shape(0, 0, 23, 23, (x, y) => {
@@ -144,15 +289,38 @@ function icon(a, frame) {
     poly([[9, 9], [12, 7], [22, 20], [19, 23]], 'wood', (x) => 0.7 - (x - 12) * 0.02);
     poly([[1, 10], [10, 1], [16, 6], [7, 15]], 'steel', (x, y) => 0.8 - (x + y - 14) * 0.04);
   } else if (frame === 6) poly([[3, 2], [20.5, 2], [20.5, 12], [12, 23], [3, 12]], 'cloth', (x, y) => (Math.abs(x - 11.5) < 2 || Math.abs(y - 9) < 2 ? ['brass', 0.8 - y * 0.015] : 0.7 - (x - 11) * 0.02));
+  else if (frame === 8) {
+    disc(11.5, 13, 9, 'dirt', (x, y) => 0.95 - (x + y - 24) * 0.02 - ((x - y + 40) % 7 < 1.3 && y < 18 ? 0.35 : 0));
+  } else if (frame === 9) poly([[11.5, 0], [19, 12], [19, 17], [15, 22], [8, 22], [4, 17], [4, 12]], 'water', (x, y) => (x < 9 && y > 11 && y < 18 ? 0.98 : 0.82 - y * 0.014));
+  else if (frame === 10) {
+    poly([[1, 20], [5, 10], [19, 10], [23, 20]], 'roof', (x, y) => 0.6 - (x - 12) * 0.02 - (y - 14) * 0.01);
+    poly([[4.5, 11], [7, 5], [17, 5], [19.5, 11]], 'roof', () => 0.92);
+  } else if (frame === 11) {
+    poly([[13, 12], [16, 15], [21, 19], [22, 22], [19, 22], [10, 16]], 'plaster', () => 0.92);
+    disc(9, 9, 8, 'roof', (x, y) => 0.62 - (x + y - 18) * 0.025 + (Math.hypot(x - 7, y - 7) < 2.5 ? 0.25 : 0));
+  } else if (frame === 12) for (const x of [6, 16]) {
+    a.shape(x - 5, 2, x + 5, 22, (px, py) => (py >= 2 && py <= 5 && Math.abs(px - x) <= 4) || (py > 5 && Math.abs(px - x) <= 2 * Math.min(1, (23 - py) / 7)), 'steel', (px) => 0.8 - (px - x) * 0.07, 0.1);
+  } else if (frame === 13) for (const [x, y] of [[7, 7], [16, 9], [9, 17], [18, 18]]) a.shape(x - 4, y - 5, x + 4, y + 5, (px, py) => Math.hypot((px - x) / 3.4, (py - y) / 4.6) <= 1, 'brass', (px, py) => 0.72 - (px - x + py - y) * 0.05, 0.12);
   else {
     a.shape(5, 1, 19, 12, (x, y) => { const d = Math.hypot(x - 11.5, (y - 8) * 0.95); return d <= 6.5 && d > 3.2 && y < 11; }, 'steel', () => 0.7, 0.05);
     a.shape(3, 10, 20, 22, (x, y) => x >= 3 && x <= 20 && y >= 10 && y <= 22, 'brass', (x, y) => (Math.hypot(x - 11.5, y - 15) < 2 || (Math.abs(x - 11.5) < 1 && y > 15 && y < 19) ? ['coal', 0] : lit(x, y) - 0.1), 0.05);
   }
 }
 
+/** Prítmie dielne, aby ozdoby zapadli do obrázka. */
+const dim = (art) => Object.assign(art, { ambient: [0.86, 0.76, 0.74] });
+
 export const sprites = {
-  icons: () => sheet(24, 24, 8, icon),
-  workpieces: () => sheet(256, 128, 2, (a, frame) => (frame ? sword(a) : horseshoe(a))),
+  icons: () => sheet(24, 24, 14, icon),
+  workpieces: () => sheet(256, 128, 3, (a, frame) => [horseshoe, sword, nailPieces][frame](a)),
+  tools: () => sheet(64, 64, 2, tool),
+  plot: () => sheet(128, 100, 4, plot),
+  coop: () => sheet(188, 152, 2, coop),
+  shed: () => sheet(228, 180, 2, shed),
+  animals: () => sheet(96, 72, 6, animal),
+  banner: () => dim(sheet(80, 112, 3, banner)),
+  shelf: () => dim(sheet(62, 56, 3, shelf)),
+  bed: () => dim(sheet(134, 176, 3, bed)),
   hammer: () => sheet(64, 64, 1, hammer),
   mark: () => sheet(32, 32, 4, mark),
   ring: () => sheet(64, 64, 25, (a, frame) => circle(a, 29 - frame, 3, 'plaster', 1)),

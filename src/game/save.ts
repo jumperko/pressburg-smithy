@@ -1,14 +1,21 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
-import { balance, goods, products, type Good } from '../rules/balance';
-import { QUALITIES, type GameState } from '../rules/state';
+import { ANIMAL_SLOTS, animals, balance, buildings, goods, products, upgrades as workshopUpgrades, type Good } from '../rules/balance';
+import { QUALITIES, emptySurroundings, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
 /** upgrades[n] prevedie stav z verzie n na n + 1. */
-const upgrades: Record<number, (state: Json) => Json> = {};
+const upgrades: Record<number, (state: Json) => Json> = {
+  // W3: jedlo, voda a ďalšie suroviny, vylepšenia, dvor
+  1: (state) => ({
+    ...state,
+    goods: { food: 2, water: 2, copper: 0, meat: 0, nails: 0, seeds: 0, ...(state.goods as Json) },
+    ...emptySurroundings(),
+  }),
+};
 
 export interface SaveStorage {
   getItem(key: string): string | null;
@@ -56,6 +63,11 @@ export function decode(text: string): DecodeResult {
 const whole = (value: unknown, min = 0, max = 1e9): value is number =>
   Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
 
+function fits(kind: keyof typeof animals, slot: number) {
+  const { firstSlot, slots } = buildings[animals[kind].building];
+  return slot >= firstSlot && slot < firstSlot + slots;
+}
+
 function isValid(value: Json) {
   const state = value as unknown as GameState;
   return (
@@ -65,7 +77,7 @@ function isValid(value: Json) {
     whole(state.skillPoints) &&
     whole(state.reputation, -1e9) &&
     whole(state.nextOfferDay) &&
-    (Object.keys(goods) as Good[]).every((good) => whole(state.goods[good], 0, balance.maxGoods)) &&
+    (Object.keys(goods) as Good[]).every((good) => whole(state.goods[good], 0, good === 'water' ? balance.maxWater : balance.maxGoods)) &&
     state.stock.length === products.length &&
     state.stock.every((row) => row.length === QUALITIES && row.every((count) => whole(count))) &&
     state.demand.length === products.length &&
@@ -77,6 +89,16 @@ function isValid(value: Json) {
         whole(order.product, 0, products.length - 1) &&
         whole(order.minQuality, 0, QUALITIES - 1) &&
         [order.count, order.days, order.lastDay, order.reward].every((number) => whole(number)),
+    ) &&
+    Object.entries(workshopUpgrades).every(([name, levels]) =>
+      whole(state.upgrades[name as keyof typeof workshopUpgrades], 0, levels.length),
+    ) &&
+    Object.keys(buildings).every((name) => typeof state.buildings[name as keyof typeof buildings] === 'boolean') &&
+    state.plots.length === balance.plots &&
+    state.plots.every((planted) => whole(planted, 0, state.day)) &&
+    state.animals.length === ANIMAL_SLOTS &&
+    state.animals.every(
+      (animal, slot) => animal === null || (Object.hasOwn(animals, animal.kind) && fits(animal.kind, slot) && whole(animal.boughtDay, 1, state.day)),
     )
   );
 }

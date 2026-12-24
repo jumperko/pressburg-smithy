@@ -8,9 +8,10 @@ const urls = import.meta.glob<string>(
   { eager: true, query: '?url', import: 'default' },
 );
 
+export { info as spriteInfo };
 export type SpriteName = keyof typeof info;
-export type PlacePicture = 'bg_map' | 'bg_workshop' | 'bg_town';
-export type BackgroundName = 'bg_fire' | 'bg_anvil' | 'bg_bucket' | 'bg_wheel' | 'bg_title' | PlacePicture;
+export type PlacePicture = 'bg_map' | 'bg_workshop' | 'bg_town' | 'bg_well' | 'bg_yard';
+export type BackgroundName = 'bg_fire' | 'bg_anvil' | 'bg_bucket' | 'bg_wheel' | 'bg_title' | 'bg_mine' | 'bg_forest' | PlacePicture;
 
 export const pictures = {} as Record<SpriteName | BackgroundName, HTMLImageElement>;
 

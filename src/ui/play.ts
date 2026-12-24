@@ -1,6 +1,7 @@
-// Obrazovka kovania: kreslenie, ovládanie a prestávka. Pravidlá sú v game/session.ts.
+// Obrazovka kovania, bane a lesa: kreslenie, ovládanie a prestávka. Pravidlá sú v game/session.ts a game/gathering.ts.
 import { StepClock } from '../game/clock';
 import { random } from '../game/game';
+import { GatheringSession, type GatheringKind } from '../game/gathering';
 import { SmithingSession, type Feedback, type SoundName } from '../game/session';
 import type { Product } from '../rules/balance';
 import { noControls, type Controls } from '../rules/smithing';
@@ -15,17 +16,17 @@ const feedbackText: Record<Feedback, TextKey> = {
 const stage = new Stage($<HTMLCanvasElement>('stage'));
 let playSound: (name: SoundName, volume?: number) => void = () => {};
 let openScreen = () => {};
-let onFinished: (session: SmithingSession) => void = () => {};
-let session: SmithingSession | null = null;
+type Session = SmithingSession | GatheringSession;
+let onFinished = () => {};
+let session: Session | null = null;
 let active = false;
 let held = false;
 let paused = false;
 let pending: Partial<Controls> = {};
 
-export function setupForging(options: { play: typeof playSound; open: () => void; finished: typeof onFinished }) {
+export function setupPlay(options: { play: typeof playSound; open: () => void }) {
   playSound = options.play;
   openScreen = options.open;
-  onFinished = options.finished;
 }
 
 const clock = new StepClock((withInput, late) => {
@@ -34,8 +35,19 @@ const clock = new StepClock((withInput, late) => {
   if (session.phase === 'result') clock.stop();
 });
 
-export function startForging(product: Product, skill: number) {
-  session = new SmithingSession(product, skill, random, playSound);
+export function startForging(product: Product, skill: number, finished: (session: SmithingSession) => void) {
+  const next = new SmithingSession(product, skill, random, playSound);
+  start(next, () => finished(next));
+}
+
+export function startGathering(kind: GatheringKind, finished: (points: number) => void) {
+  const next = new GatheringSession(kind, random, playSound);
+  start(next, () => finished(next.part.points));
+}
+
+function start(next: Session, finished: () => void) {
+  session = next;
+  onFinished = finished;
   if (import.meta.env.DEV) Object.assign(window, { session });
   held = false;
   setPaused(false);
@@ -51,7 +63,7 @@ function frame(now: number) {
   if (!paused) clock.advance(now);
   if (session.phase === 'result') {
     active = false;
-    onFinished(session);
+    onFinished();
     return;
   }
   stage.draw(session, now);
@@ -59,7 +71,20 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
-function drawControls(current: SmithingSession) {
+function drawControls(current: Session) {
+  const button = $<HTMLButtonElement>('action');
+  if ('kind' in current) {
+    const mining = current.kind === 'mine';
+    setText($('phase'), `${text(mining ? 'PLACE_MINE' : 'PLACE_FOREST')}: ${text('STRIKES_LEFT', current.part.strikesLeft)}`);
+    setText($('hint'), text('HINT_GATHER'));
+    setText($('feedback'), current.feedback ? text(current.feedback === 'poor' ? 'HIT_MISS' : feedbackText[current.feedback]) : '');
+    $('feedback').dataset.kind = current.feedback ?? '';
+    $('move').hidden = true;
+    setText(button, text(mining ? 'BUTTON_MINE' : 'BUTTON_CHOP'));
+    button.classList.remove('off');
+    button.setAttribute('aria-disabled', 'false');
+    return;
+  }
   const { phase, forging, feedback } = current;
   const inFire = phase === 'forging' && forging.inFire;
   setText($('phase'), text(
@@ -75,12 +100,11 @@ function drawControls(current: SmithingSession) {
   move.hidden = phase !== 'forging';
   setText(move, text(inFire ? 'BUTTON_TO_ANVIL' : 'BUTTON_TO_FIRE'));
   move.classList.toggle('main', inFire);
-  const action = $<HTMLButtonElement>('action');
-  setText(action, text(
+  setText(button, text(
     phase === 'quenching' ? 'BUTTON_QUENCH' : phase === 'grinding' ? 'BUTTON_GRIND' : 'BUTTON_STRIKE',
   ));
-  action.classList.toggle('off', inFire);
-  action.setAttribute('aria-disabled', String(inFire));
+  button.classList.toggle('off', inFire);
+  button.setAttribute('aria-disabled', String(inFire));
 }
 
 /** Čas dotyku je v rovnakých hodinách ako performance.now(). */

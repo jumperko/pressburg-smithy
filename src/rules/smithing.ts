@@ -1,5 +1,5 @@
 // Čisté pravidlá kovania: bez grafiky, zvuku a stránky. Prenesené zo src/smithing.cpp.
-import { balance, type Product } from './balance';
+import { balance, type GatheringPlace, type Product } from './balance';
 
 // Rovnaká aritmetika ako bn::fixed: celé čísla s 12 desatinnými bitmi, orezané k nule.
 const SCALE = 4096;
@@ -282,11 +282,81 @@ export class Grinding {
   }
 }
 
+/** Baňa a les: ukazovateľ behá po stupnici, treba ho zastaviť v zelenej zóne. */
+export class Gathering {
+  private pointerFx = 0;
+  private speedFx: number;
+  zoneFrom = 0;
+  pause = 0;
+  strikesLeft: number;
+  points = 0;
+
+  constructor(
+    readonly place: GatheringPlace,
+    private readonly random: RandomInt,
+  ) {
+    this.speedFx = fx(place.speed);
+    this.strikesLeft = place.strikes;
+    this.placeZone();
+  }
+
+  get pointer() {
+    return this.pointerFx / SCALE;
+  }
+  get done() {
+    return !this.strikesLeft && !this.pause;
+  }
+
+  private placeZone() {
+    // Nie hneď na začiatku, aby mal hráč čas zareagovať.
+    this.zoneFrom = 24 + this.random(balance.gaugeMax - this.place.zone + 1 - 24);
+  }
+
+  update(input: Controls): StrikeResult {
+    if (this.pause) {
+      if (--this.pause === 0 && this.strikesLeft) {
+        this.pointerFx = 0;
+        this.speedFx = fx(this.place.speed);
+        this.placeZone();
+      }
+      return 'none';
+    }
+    if (!this.strikesLeft) return 'none';
+
+    if (!input.aPressed) {
+      this.pointerFx += this.speedFx;
+      if (this.pointerFx <= 0 || this.pointerFx >= fx(balance.gaugeMax)) {
+        this.pointerFx = clamp(this.pointerFx, 0, fx(balance.gaugeMax));
+        this.speedFx = -this.speedFx;
+      }
+      return 'none';
+    }
+
+    --this.strikesLeft;
+    this.pause = balance.gatheringPause;
+    const struck = this.pointerFx - this.speedFx * (balance.inputLagFrames + input.late);
+    const distance = Math.abs(struck - fx(this.zoneFrom + this.place.zone / 2));
+    if (distance <= fx(this.place.perfectMargin)) {
+      this.points += balance.gatheringPerfectPoints;
+      return 'perfect';
+    }
+    if (distance <= fx(this.place.zone / 2)) {
+      this.points += balance.gatheringGoodPoints;
+      return 'good';
+    }
+    return 'poor';
+  }
+}
+
 export function totalScore(forging: number, quenching: number, grinding: number) {
   return Math.trunc(
     (forging * balance.forgingWeight + quenching * balance.quenchingWeight + grinding * balance.grindingWeight) / 100,
   );
 }
+
+/** Klince majú iba časť na nákove. */
+export const pieceScore = (product: Product, forging: number, quenching: number, grinding: number) =>
+  product.quenchDips ? totalScore(forging, quenching, grinding) : forging;
 
 export function qualityOf(score: number): Quality {
   if (score >= balance.masterworkFrom) return 'masterwork';

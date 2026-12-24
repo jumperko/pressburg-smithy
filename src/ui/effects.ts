@@ -7,6 +7,8 @@ const hash = (a: number, b: number) => {
 };
 const SPARK_COLORS = ['#fff4b8', '#ffcf58', '#ff9a2c', '#ea6318', '#bb3512'];
 const STONE_COLORS = ['#c2b69f', '#a0948a', '#7f7473'];
+const WOOD_COLORS = ['#e4c795', '#cca46d', '#8e6039'];
+export type Debris = 'sparks' | 'stone' | 'wood';
 
 /** Kruhová žiara, ktorá zosvetlí okolie. */
 export function glow(context: Context, x: number, y: number, radius: number, color: string, strength: number) {
@@ -22,8 +24,9 @@ export function glow(context: Context, x: number, y: number, radius: number, col
 }
 
 /** Rozprsknutie po údere, age sú kroky od úderu. */
-export function burst(context: Context, x: number, y: number, age: number, count: number, hot: boolean, seed: number) {
-  const colors = hot ? SPARK_COLORS : STONE_COLORS;
+export function burst(context: Context, x: number, y: number, age: number, count: number, debris: Debris, seed: number) {
+  const hot = debris === 'sparks';
+  const colors = hot ? SPARK_COLORS : debris === 'wood' ? WOOD_COLORS : STONE_COLORS;
   for (let i = 0; i < count; ++i) {
     const life = 12 + hash(i, seed) * 16;
     if (age > life) continue;

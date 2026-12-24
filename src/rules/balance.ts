@@ -8,13 +8,13 @@ export interface Spot {
 }
 
 export interface Product {
-  id: 'horseshoe' | 'sword';
+  id: 'horseshoe' | 'sword' | 'nails';
   picture: number; // snímka vo workpieces.png
   spots: readonly Spot[];
   ringPeriod: number; // kruh sa stretne s cieľom po 2/3 periódy
   perfectWindow: number; // ± kroky
   goodWindow: number;
-  quenchDips: number;
+  quenchDips: number; // 0: hotové na nákove, bez kalenia a brúsenia
   quenchZone: number;
   grindFrames: number;
   grindZone: number;
@@ -72,8 +72,11 @@ export const balance = {
   fineFrom: 70,
   masterworkFrom: 90,
 
-  // Deň a energia
+  // Deň a energia. Jedlo a voda sú iba bonus na ďalší deň.
   energyMax: 100,
+  foodEnergy: 20,
+  meatEnergy: 40,
+  waterEnergy: 10,
   daysPerWeek: 7,
 
   // Zručnosť: body za kus podľa kvality a body potrebné na úroveň
@@ -81,7 +84,8 @@ export const balance = {
   skillLevelPoints: [0, 20, 50, 90, 140],
 
   // Trh
-  maxGoods: 99,
+  maxGoods: 99, // z každého druhu
+  maxWater: 5,
   qualityPercent: [75, 100, 130, 170],
   demandMin: -30,
   demandMax: 40,
@@ -90,8 +94,6 @@ export const balance = {
   // Zákazky
   maxOrders: 3,
   firstOfferDay: 2,
-  offerGapMin: 2, // dni medzi ponukami
-  offerGapMax: 4,
   offerDays: 3, // neprijatá ponuka zmizne bez trestu
   orderDaysMin: 4,
   orderDaysMax: 7,
@@ -100,6 +102,30 @@ export const balance = {
   reputationDone: 2,
   reputationFailed: 2,
 
+  // Baňa a les
+  gatheringPause: 36,
+  gatheringPerfectPoints: 2,
+  gatheringGoodPoints: 1,
+  minedIron: (points: number) => 1 + Math.trunc(points / 4),
+  minedCopper: (points: number) => Math.trunc(points / 5),
+  cutWood: (points: number) => 2 + Math.trunc((points * 6) / 10),
+
+  // Vylepšenia dielne
+  prestigeGapMin: [2, 2, 1, 1], // dni medzi ponukami podľa úrovne
+  prestigeGapMax: [4, 3, 3, 2],
+  prestigeRewardPercent: 10,
+  comfortEnergyPercent: 10, // o koľko menej energie stojí kovanie
+  comfortSleepEnergy: 5,
+  designPricePercent: 5,
+
+  // Dvor
+  plots: 3,
+  vegetablesDays: 3,
+  vegetablesFood: 3,
+  adultDays: 5,
+
+  nailsMade: [6, 8, 10, 12], // podľa kvality
+
   // Skúšobný režim: čo pridá jedno ťuknutie
   testMoney: 500,
   testGoods: 30,
@@ -107,13 +133,65 @@ export const balance = {
   testReputation: 5,
 } as const;
 
-/** Suroviny, ktoré hra už používa. Ďalšie pribudnú v neskorších etapách. */
+/** Cena 0: na trhu sa nekupuje alebo nepredáva. */
 export const goods = {
   iron: { start: 5, buy: 10, sell: 6 },
   wood: { start: 5, buy: 2, sell: 1 },
+  food: { start: 2, buy: 5, sell: 3 },
+  water: { start: 2, buy: 0, sell: 0 },
+  copper: { start: 0, buy: 0, sell: 12 },
+  meat: { start: 0, buy: 0, sell: 8 },
+  nails: { start: 0, buy: 0, sell: 0 },
+  seeds: { start: 0, buy: 2, sell: 0 },
 } as const;
 export type Good = keyof typeof goods;
 
+export interface GatheringPlace {
+  energy: number;
+  strikes: number;
+  zone: number;
+  perfectMargin: number; // od stredu zóny
+  speed: number;
+}
+export const mine: GatheringPlace = { energy: 15, strikes: 5, zone: 24, perfectMargin: 4, speed: 1.9 };
+export const forest: GatheringPlace = { energy: 10, strikes: 5, zone: 32, perfectMargin: 5, speed: 1.6 };
+
+export interface UpgradeCost {
+  money: number;
+  wood: number;
+  iron: number;
+  copper: number;
+  reputation: number; // stačí mať, neminie sa
+}
+const cost = (money: number, wood: number, iron: number, copper: number, reputation = 0): UpgradeCost => ({
+  money, wood, iron, copper, reputation,
+});
+export const upgrades = {
+  prestige: [cost(80, 10, 2, 2, 2), cost(200, 20, 5, 6, 8), cost(450, 25, 10, 12, 18)],
+  comfort: [cost(60, 15, 2, 0), cost(160, 25, 6, 4), cost(350, 40, 10, 10)],
+  design: [cost(100, 10, 3, 4), cost(250, 20, 6, 8), cost(500, 30, 10, 15)],
+} as const;
+export type Upgrade = keyof typeof upgrades;
+
+/** Miesta stavby v GameState.animals: slots od firstSlot. */
+export const buildings = {
+  coop: { wood: 15, nails: 10, firstSlot: 0, slots: 3 },
+  shed: { wood: 30, nails: 20, firstSlot: 3, slots: 2 },
+} as const;
+export type Building = keyof typeof buildings;
+export const ANIMAL_SLOTS = 5;
+
+export const animals = {
+  chicken: { price: 15, adultMeat: 3, dailyFood: 1, building: 'coop' },
+  pig: { price: 60, adultMeat: 12, dailyFood: 0, building: 'shed' },
+  cow: { price: 120, adultMeat: 15, dailyFood: 2, building: 'shed' },
+} as const;
+export type AnimalKind = keyof typeof animals;
+
+export const meatOf = (kind: AnimalKind, age: number) =>
+  1 + Math.trunc(((animals[kind].adultMeat - 1) * Math.min(age, balance.adultDays)) / balance.adultDays);
+
+/** Výrobky, ktoré majú kvalitu, predávajú sa a chcú ich zákazníci. */
 export const products: readonly Product[] = [
   {
     id: 'horseshoe',
@@ -169,3 +247,29 @@ export const products: readonly Product[] = [
     orderMax: 2,
   },
 ];
+
+/** Klince sú materiál, nie tovar: nemajú kvalitu ani cenu. */
+export const nails: Product = {
+  id: 'nails',
+  picture: 2,
+  spots: [
+    { x: -28, y: -14, hits: 1 },
+    { x: 0, y: -14, hits: 1 },
+    { x: 28, y: -14, hits: 1 },
+  ],
+  ringPeriod: 60,
+  perfectWindow: 2,
+  goodWindow: 7,
+  quenchDips: 0,
+  quenchZone: 0,
+  grindFrames: 0,
+  grindZone: 0,
+  grindZoneSpeed: 0,
+  skillLevel: 1,
+  energy: 10,
+  iron: 1,
+  wood: 1,
+  basePrice: 0,
+  orderMin: 0,
+  orderMax: 0,
+};

@@ -1,7 +1,7 @@
 import type { SoundName } from '../game/session';
 import type { Settings } from './settings';
 
-const urls = import.meta.glob<string>('../assets/zvuky/{hit_perfect,hit_good,hit_poor,hiss,grind,finish,select}.wav', {
+const urls = import.meta.glob<string>('../assets/zvuky/{hit_perfect,hit_good,hit_poor,hiss,grind,finish,select,chop,splash}.wav', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -12,6 +12,7 @@ const vibrations: Partial<Record<SoundName, number | number[]>> = {
   hit_good: 20,
   hit_poor: [10, 40, 10],
   finish: 60,
+  chop: 30,
 };
 
 export const canVibrate = typeof navigator.vibrate === 'function';

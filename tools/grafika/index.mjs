@@ -1,16 +1,17 @@
 // Vytvorí grafiku do src/assets/grafika: node tools/grafika/index.mjs [názov]
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import * as places from './places.mjs';
+import { map, town, workshop } from './places.mjs';
 import * as scenes from './scenes.mjs';
 import { sprites } from './sprites.mjs';
+import * as surroundings from './surroundings.mjs';
 import { writePng } from './png.mjs';
 
 const only = process.argv[2];
 const target = (name) => fileURLToPath(new URL(`../../src/assets/grafika/${name}`, import.meta.url));
 const save = (name, art) => writePng(target(`${name}.png`), art.w, art.h, art.render());
 
-for (const [name, draw] of Object.entries({ ...scenes, ...places })) if (!only || only === name) save(`bg_${name}`, draw());
+for (const [name, draw] of Object.entries({ ...scenes, map, workshop, town, ...surroundings })) if (!only || only === name) save(`bg_${name}`, draw());
 
 const info = {};
 for (const [name, draw] of Object.entries(sprites)) {

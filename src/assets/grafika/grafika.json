@@ -2,12 +2,52 @@
   "icons": {
     "width": 24,
     "height": 24,
-    "frames": 8
+    "frames": 14
   },
   "workpieces": {
     "width": 256,
     "height": 128,
+    "frames": 3
+  },
+  "tools": {
+    "width": 64,
+    "height": 64,
     "frames": 2
+  },
+  "plot": {
+    "width": 128,
+    "height": 100,
+    "frames": 4
+  },
+  "coop": {
+    "width": 188,
+    "height": 152,
+    "frames": 2
+  },
+  "shed": {
+    "width": 228,
+    "height": 180,
+    "frames": 2
+  },
+  "animals": {
+    "width": 96,
+    "height": 72,
+    "frames": 6
+  },
+  "banner": {
+    "width": 80,
+    "height": 112,
+    "frames": 3
+  },
+  "shelf": {
+    "width": 62,
+    "height": 56,
+    "frames": 3
+  },
+  "bed": {
+    "width": 134,
+    "height": 176,
+    "frames": 3
   },
   "hammer": {
     "width": 64,

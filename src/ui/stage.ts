@@ -1,4 +1,5 @@
 // Obrázok kovania. Kreslí sa v pôvodných bodoch a zväčší sa bez vyhladzovania, takže zostane ostrý.
+import type { GatheringSession } from '../game/gathering';
 import type { SmithingSession } from '../game/session';
 import { balance } from '../rules/balance';
 import { burst, embers, glow, steam, stream } from './effects';
@@ -12,6 +13,9 @@ const GAUGE_LEFT = -balance.gaugeMax / 2;
 const MIN_WIDTH = 140;
 const MIN_HEIGHT = 136;
 const SCENE = 240;
+// Kam dopadá čakan a sekera
+const GATHER_X = -10;
+const GATHER_Y = 8;
 
 type Color = [number, number, number];
 const GLOW_COLD: Color = [175, 38, 22];
@@ -71,11 +75,12 @@ export class Stage {
   }
 
   /** time v milisekundách poháňa iba ozdoby. */
-  draw(session: SmithingSession, time: number) {
+  draw(session: SmithingSession | GatheringSession, time: number) {
     const { context } = this;
     context.setTransform(1, 0, 0, 1, this.canvas.width / 2, this.canvas.height / 2);
     const tick = time * 0.06;
-    if (session.phase === 'forging') this.drawForging(session, tick);
+    if ('kind' in session) this.drawGathering(session);
+    else if (session.phase === 'forging') this.drawForging(session, tick);
     else if (session.phase === 'quenching') this.drawQuenching(session, tick);
     else if (session.phase === 'grinding') this.drawGrinding(session);
   }
@@ -115,7 +120,7 @@ export class Stage {
         const struck = product.spots[session.struckSpot];
         const count = session.feedback === 'perfect' ? 44 : session.feedback === 'good' ? 24 : 9;
         const hot = session.feedback !== 'cold';
-        burst(context, struck.x * DENSITY, (PIECE_Y + struck.y) * DENSITY, session.sinceStrike, count, hot, session.struckSpot + 1);
+        burst(context, struck.x * DENSITY, (PIECE_Y + struck.y) * DENSITY, session.sinceStrike, count, hot ? 'sparks' : 'stone', session.struckSpot + 1);
       }
     }
 
@@ -140,6 +145,22 @@ export class Stage {
     this.drawPiece(product.picture, 0, (Math.trunc(grindFrame / 4) % 9) - 4, LOWERED_PIECE_Y);
     if (grinding.inside && !grinding.warmingUp) stream(this.context, 0, -14, grindFrame);
     this.drawGauge(grinding.pressure, grinding.zoneFrom, product.grindZone);
+  }
+
+  private drawGathering(session: GatheringSession) {
+    const { part, kind, sinceStrike } = session;
+    this.background(kind === 'mine' ? 'bg_mine' : 'bg_forest');
+    // Po údere je náradie dole, potom sa zdvihne.
+    const raised = part.pause > balance.gatheringPause - 10 ? 8 : 22;
+    drawSprite(this.context, 'tools', GATHER_X + raised, GATHER_Y - raised + 6, kind === 'mine' ? 0 : 1);
+    if (sinceStrike < 28) {
+      const x = GATHER_X * DENSITY;
+      const y = GATHER_Y * DENSITY;
+      const count = session.feedback === 'perfect' ? 40 : session.feedback === 'good' ? 22 : 7;
+      burst(this.context, x, y, sinceStrike, count, kind === 'mine' ? 'stone' : 'wood', part.strikesLeft + 1);
+      if (kind === 'mine' && session.feedback === 'perfect') burst(this.context, x, y, sinceStrike, 14, 'sparks', part.strikesLeft + 9);
+    }
+    this.drawGauge(part.pointer, part.zoneFrom, part.place.zone);
   }
 
   private drawGauge(value: number, zoneFrom: number, zoneWidth: number, coldWidth = 0) {
