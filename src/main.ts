@@ -175,11 +175,19 @@ function showPlace(name: PlaceName, message = placeHint(name)) {
   );
   setText($('place-name'), text(place.title));
   setText($('place-message'), message);
-  setText($('place-back'), text(place.back));
-  $('place-back').onclick = () => {
+  const goBack = () => {
     audio.play('select');
     back();
   };
+  $('place-back').hidden = !place.back;
+  if (place.back) setText($('place-back'), text(place.back));
+  else {
+    const button = el('button', 'corner', icon('settings'));
+    button.id = 'open-settings';
+    button.addEventListener('click', goBack);
+    view.append(button);
+  }
+  $('place-back').onclick = goBack;
   $('test-tools').hidden = !testMode;
   showStatus(place.status);
   show('place', back);
@@ -323,7 +331,7 @@ function showForge(message = '') {
     button.addEventListener('click', () => {
       const check = canForge(state, product);
       audio.play(check === 'ok' ? 'select' : 'hit_poor');
-      if (check === 'ok') startForging(product, skillLevel(state), helperOf(state), showResult);
+      if (check === 'ok') startForging(product, skillLevel(state), helperOf(state), state.upgrades.anvil, showResult);
       else showForge(check === 'locked' ? text('NEEDS_SKILL', product.skillLevel) : text(forgeProblem[check]));
     });
     return button;
@@ -433,7 +441,8 @@ function takeWater() {
 
 // ---------- Pracovný stôl ----------
 
-const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN', furnace: 'FURNACE_UPGRADE' };
+const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN', furnace: 'FURNACE_UPGRADE', anvil: 'ANVIL_UPGRADE' };
+const strikes = (product: Product, level: number) => product.spots.reduce((sum, { hits }) => sum + balance.anvilHits(hits, level), 0);
 const upgradeProblem: Record<Exclude<UpgradeCheck, 'ok'>, TextKey> = {
   finished: 'UPGRADE_FINISHED', debt: 'DEBT_FIRST', no_reputation: 'NO_NAME', no_money: 'NO_MONEY', no_material: 'NO_MATERIAL', no_energy: 'NO_ENERGY',
 };
@@ -441,6 +450,7 @@ const upgradeEffect = (upgrade: Upgrade, level: number) =>
   upgrade === 'prestige' ? text('PRESTIGE_EFFECT', level * balance.prestigeRewardPercent)
   : upgrade === 'comfort' ? text('COMFORT_EFFECT', level * balance.comfortEnergyPercent, level * balance.comfortSleepEnergy)
   : upgrade === 'design' ? text('DESIGN_EFFECT', level * balance.designPricePercent)
+  : upgrade === 'anvil' ? text('ANVIL_EFFECT', strikes(products[0], level), strikes(products[1], level))
   : text('FURNACE_EFFECT', balance.furnaceBatches(level));
 
 function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) => void) {
@@ -472,7 +482,7 @@ function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) =
   });
   card.append(
     el('span', '', text('NEXT_LEVEL', upgradeEffect(upgrade, level + 1))),
-    el('span', 'costs', amount('energy', balance.buildEnergy), amount('money', cost.money), amount('wood', cost.wood), amount('iron', cost.iron), cost.copper > 0 && amount('copper', cost.copper)),
+    el('span', 'costs', amount('energy', balance.buildEnergy), amount('money', cost.money), cost.wood > 0 && amount('wood', cost.wood), amount('iron', cost.iron), cost.copper > 0 && amount('copper', cost.copper)),
     ...(cost.reputation ? [el('span', '', text('NAME_NEEDED', cost.reputation))] : []),
     button,
   );
@@ -480,7 +490,7 @@ function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) =
 }
 
 function showBench(message = '') {
-  const cards = (['prestige', 'comfort', 'design'] as const).map((upgrade) => upgradeCard(upgrade, 'UPGRADE_DONE', showBench));
+  const cards = (['anvil', 'prestige', 'comfort', 'design'] as const).map((upgrade) => upgradeCard(upgrade, 'UPGRADE_DONE', showBench));
   showSheet(text('UPGRADES'), cards, [backButton(toWorkshop)], toWorkshop, message, ['wood', 'iron', 'copper', 'reputation']);
 }
 

@@ -13,10 +13,6 @@ export interface Controls {
   aPressed: boolean;
   aHeld: boolean;
   bPressed: boolean;
-  dx: number;
-  dy: number;
-  /** Dotyk vyberie miesto priamo. */
-  spot?: number;
   /** O koľko krokov je udalosť staršia než tento krok (prehliadač ju doručil neskoro). */
   late: number;
 }
@@ -25,35 +21,18 @@ export const noControls = (): Controls => ({
   aPressed: false,
   aHeld: false,
   bPressed: false,
-  dx: 0,
-  dy: 0,
   late: 0,
 });
 
 export type StrikeResult = 'none' | 'perfect' | 'good' | 'poor' | 'cold' | 'overworked';
 export type Quality = 'poor' | 'common' | 'fine' | 'masterwork';
 
-/** Najbližší bod v danom smere, alebo súčasný, ak tam žiadny nie je. */
-export function pickDirection(points: readonly { x: number; y: number }[], current: number, dx: number, dy: number) {
-  let best = current;
-  let bestCost = 0;
-  points.forEach((point, index) => {
-    const x = point.x - points[current].x;
-    const y = point.y - points[current].y;
-    const forward = x * dx + y * dy;
-    const cost = forward + Math.abs(x * dy - y * dx) * 2;
-    if (forward > 0 && (best === current || cost < bestCost)) {
-      best = index;
-      bestCost = cost;
-    }
-  });
-  return best;
-}
-
+/** Kladivo chodí z miesta na miesto samo, aj cez hotové. Hráč určuje iba chvíľu úderu. */
 export class Forging {
   private readonly perfectWindow: number;
   private readonly goodWindow: number;
   private readonly hits: number[];
+  private readonly spoiled: boolean[];
   private readonly coolingFx: number;
   private heatFx = 0;
   private scoreSum = 0;
@@ -67,11 +46,13 @@ export class Forging {
     private readonly product: Product,
     skillLevel: number,
     coolingPercent = 100,
+    anvilLevel = 0,
   ) {
     this.coolingFx = Math.trunc((fx(balance.anvilCooling) * coolingPercent) / 100);
     this.perfectWindow = product.perfectWindow + balance.skillPerfectBonus(skillLevel);
     this.goodWindow = product.goodWindow + balance.skillGoodBonus(skillLevel);
-    this.hits = product.spots.map((spot) => spot.hits);
+    this.hits = product.spots.map((spot) => balance.anvilHits(spot.hits, anvilLevel));
+    this.spoiled = this.hits.map(() => false);
   }
 
   get heat() {
@@ -90,9 +71,21 @@ export class Forging {
     return this.hits[spot];
   }
 
+  /** Hráč udrel do hotového miesta. */
+  isSpoiled(spot: number) {
+    return this.spoiled[spot];
+  }
+
+  private next() {
+    this.spot = (this.spot + 1) % this.hits.length;
+  }
+
   update(input: Controls): StrikeResult {
     if (input.bPressed) {
+      if (this.pause) this.next();
       this.inFire = !this.inFire;
+      // Od vyhne sa pokračuje na najbližšom nehotovom mieste.
+      while (!this.inFire && !this.done && !this.hits[this.spot]) this.next();
       this.ring = 0;
       this.pause = 0;
       return 'none';
@@ -105,22 +98,18 @@ export class Forging {
 
     this.heatFx = Math.max(this.heatFx - this.coolingFx, 0);
 
-    if (input.spot !== undefined) {
-      this.spot = clamp(input.spot, 0, this.hits.length - 1);
-    } else if (input.dx || input.dy) {
-      this.spot = pickDirection(this.product.spots, this.spot, input.dx, input.dy);
-    }
-
     if (this.pause) {
-      --this.pause;
+      if (--this.pause === 0) this.next();
       return 'none';
     }
 
-    if (input.aPressed) {
+    // Dotyk spred príchodu na toto miesto neplatí, patril ešte predošlému.
+    if (input.aPressed && this.ring >= input.late) {
       return this.strike(input.late);
     }
 
     this.ring = (this.ring + 1) % this.product.ringPeriod;
+    if (this.ring === 0) this.next();
     return 'none';
   }
 
@@ -134,6 +123,7 @@ export class Forging {
       return 'cold';
     }
     if (!this.hits[this.spot]) {
+      this.spoiled[this.spot] = true;
       return 'overworked';
     }
     --this.hits[this.spot];

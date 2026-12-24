@@ -37,8 +37,8 @@ const clock = new StepClock((withInput, late) => {
   if (session.phase === 'result') clock.stop();
 });
 
-export function startForging(product: Product, skill: number, helper: Worker | null, finished: (session: SmithingSession) => void) {
-  const next = new SmithingSession(product, skill, random, playSound, helper && { name: helper.name, level: helper.level });
+export function startForging(product: Product, skill: number, helper: Worker | null, anvilLevel: number, finished: (session: SmithingSession) => void) {
+  const next = new SmithingSession(product, skill, random, playSound, helper && { name: helper.name, level: helper.level }, anvilLevel);
   start(next, () => finished(next));
 }
 
@@ -197,21 +197,11 @@ $('move').addEventListener('pointerdown', (event) => {
   if (session?.phase === 'forging') send(event, { bPressed: true });
 });
 
-stage.canvas.addEventListener('pointerdown', (event) => {
-  if (session?.phase === 'forging' && !session.forging.inFire) {
-    send(event, { spot: stage.spotAt(session, event.clientX, event.clientY) });
-  }
-});
-
-const arrows: Record<string, [number, number]> = {
-  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
-};
 const isAction = (event: KeyboardEvent) => event.code === 'Space' || event.code === 'Enter';
 
 addEventListener('keydown', (event) => {
   if (!active || event.ctrlKey || event.metaKey || event.altKey) return;
-  const arrow = arrows[event.code];
-  if (!arrow && !isAction(event) && event.code !== 'KeyB' && event.code !== 'Escape') return;
+  if (!isAction(event) && event.code !== 'KeyB' && event.code !== 'Escape') return;
   event.preventDefault();
   if (event.repeat) return;
   if (event.code === 'Escape') {
@@ -220,7 +210,7 @@ addEventListener('keydown', (event) => {
     if (paused && !held) resume();
     else pressAction(event);
   } else if (session?.phase === 'forging') {
-    send(event, arrow ? { dx: arrow[0], dy: arrow[1] } : { bPressed: true });
+    send(event, { bPressed: true });
   }
 });
 addEventListener('keyup', (event) => {

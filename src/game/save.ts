@@ -3,7 +3,7 @@ import { ANIMAL_SLOTS, animals, balance, buildings, goods, metals, nails, produc
 import { QUALITIES, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Candidate, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -33,16 +33,18 @@ const upgrades: Record<number, (state: Json) => Json> = {
   5: (state) => {
     const { trends, today } = newTrade();
     const old = state.today as Record<'pieces' | 'sold' | 'bought', Json>;
-    const { furnace, upgrades } = emptySurroundings();
+    const { furnace } = emptySurroundings();
     return {
       ...state,
       goods: { ironOre: 0, copperOre: 0, ...(state.goods as Json) },
       trends: { ...trends, ...(state.trends as Json) },
       today: { pieces: old.pieces, sold: { ...today.sold, ...old.sold }, bought: { ...today.bought, ...old.bought } },
-      upgrades: { ...upgrades, ...(state.upgrades as Json) },
+      upgrades: { furnace: 0, ...(state.upgrades as Json) },
       furnace,
     };
   },
+  // 0.8: lepšia nákova
+  6: (state) => ({ ...state, upgrades: { anvil: 0, ...(state.upgrades as Json) } }),
 };
 
 export interface SaveStorage {

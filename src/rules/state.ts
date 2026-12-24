@@ -130,7 +130,7 @@ export const newTrade = () => ({ trends: forGoods(() => 0), today: newToday() })
 const emptyFurnace = () => ({ batches: 0, iron: 0, copper: 0 });
 /** Dielňa bez vylepšení a prázdny dvor. */
 export const emptySurroundings = () => ({
-  upgrades: { prestige: 0, comfort: 0, design: 0, furnace: 0 },
+  upgrades: { prestige: 0, comfort: 0, design: 0, furnace: 0, anvil: 0 },
   furnace: emptyFurnace(),
   buildings: { coop: false, shed: false },
   plots: Array<number>(balance.plots).fill(0),

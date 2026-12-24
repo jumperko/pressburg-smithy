@@ -26,7 +26,8 @@ export interface Decor {
 interface Place {
   title: TextKey;
   picture: PlacePicture;
-  back: TextKey;
+  /** Nápis tlačidla späť. Na mape nie je, tam je ikona nastavení. */
+  back?: TextKey;
   /** Kam vedie Späť, inak na mapu. */
   parent?: PlaceName;
   status?: IconName[];
@@ -74,7 +75,6 @@ export const places: Record<PlaceName, Place> = {
   map: {
     title: 'PLACE_MAP',
     picture: 'bg_map',
-    back: 'TO_TITLE',
     spots: [
       { label: 'PLACE_WORKSHOP', target: 'workshop', area: [178, 246, 320, 384] },
       { label: 'PLACE_TOWN', target: 'town', area: [258, 28, 474, 236] },
@@ -96,7 +96,8 @@ export const places: Record<PlaceName, Place> = {
       { label: 'PLACE_DOOR', target: 'map', area: [2, 90, 108, 262] },
       { label: 'PLACE_WORKERS', target: 'workers', area: [8, 510, 182, 634] },
     ],
-    decor: ({ upgrades: { prestige, comfort, design }, workers }) => [
+    decor: ({ upgrades: { prestige, comfort, design, anvil }, workers }) => [
+      ...(anvil ? [{ sprite: 'anvil', frame: anvil - 1, x: 142, y: 322 } as const] : []),
       ...workers.flatMap((worker, index) => (worker ? [{ sprite: 'workers', frame: worker.name, x: 24 + index * 48, y: 536 } as const] : [])),
       ...(prestige ? [{ sprite: 'banner', frame: prestige - 1, x: 281, y: 0 } as const] : []),
       ...(design ? [{ sprite: 'shelf', frame: design - 1, x: 406, y: 36 } as const] : []),

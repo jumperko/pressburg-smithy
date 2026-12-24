@@ -86,7 +86,7 @@ describe('hra z W3', () => {
         ...JSON.parse(body), workers: [null, null, null],
         candidates: [{ name: 0, level: 1, wage: 5 }, { name: 1, level: 2, wage: 8 }, { name: 2, level: 1, wage: 5 }],
         sold: [0, 0], earned: 0, debt: 0, totals: { since: 10, forged: 0, orders: 0, earned: 0 },
-        ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0 }, upgrades: { prestige: 1, comfort: 0, design: 2, furnace: 0 },
+        ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0 }, upgrades: { prestige: 1, comfort: 0, design: 2, furnace: 0, anvil: 0 },
       },
     });
     expect([workers.length, candidates.length]).toEqual([3, 3]);
@@ -130,7 +130,7 @@ describe('hra z 0.6', () => {
     Object.assign(state.goods, { iron: 31, copper: 7 });
     const strip = ({ ironOre: _i, copperOre: _c, ...rest }: GameState['goods']) => rest;
     const { furnace: _f, ...rest } = state;
-    const { furnace: _u, ...upgrades } = state.upgrades;
+    const { furnace: _u, anvil: _a, ...upgrades } = state.upgrades;
     const old = {
       ...rest, upgrades, goods: strip(state.goods), trends: strip(state.trends),
       today: { pieces: [2, 1], sold: { ...strip(state.today.sold), iron: 4 }, bought: strip(state.today.bought) },
@@ -145,7 +145,7 @@ describe('hra z 0.6', () => {
       state: {
         ...old, goods: { ...old.goods, ...none }, trends: { ...old.trends, ...none },
         today: { pieces: [2, 1], sold: { ...old.today.sold, ...none }, bought: { ...old.today.bought, ...none } },
-        upgrades: { ...upgrades, furnace: 0 }, furnace: { batches: 0, iron: 0, copper: 0 },
+        upgrades: { ...upgrades, furnace: 0, anvil: 0 }, furnace: { batches: 0, iron: 0, copper: 0 },
       },
     });
   });

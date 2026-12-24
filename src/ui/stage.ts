@@ -58,23 +58,6 @@ export class Stage {
     this.canvas.style.height = `${(this.canvas.height * scale) / ratio}px`;
   }
 
-  /** Miesto úderu najbližšie k dotyku. */
-  spotAt(session: SmithingSession, clientX: number, clientY: number) {
-    const rect = this.canvas.getBoundingClientRect();
-    const x = ((clientX - rect.left) / rect.width - 0.5) * this.width;
-    const y = ((clientY - rect.top) / rect.height - 0.5) * this.height - PIECE_Y;
-    let best = 0;
-    let bestDistance = Infinity;
-    session.product.spots.forEach((spot, index) => {
-      const distance = Math.hypot(spot.x - x, spot.y - y);
-      if (distance < bestDistance) {
-        best = index;
-        bestDistance = distance;
-      }
-    });
-    return best;
-  }
-
   /** time v milisekundách poháňa iba ozdoby. */
   draw(session: SmithingSession | GatheringSession | SmeltingSession, time: number) {
     const { context } = this;
@@ -106,7 +89,7 @@ export class Stage {
     this.pieceGlow(forging.heat, PIECE_Y);
     this.drawPiece(product.picture, forging.heat, 0, PIECE_Y);
     product.spots.forEach((spot, index) => {
-      drawSprite(context, 'mark', spot.x, PIECE_Y + spot.y, forging.hitsLeft(index));
+      drawSprite(context, 'mark', spot.x, PIECE_Y + spot.y, forging.isSpoiled(index) ? 4 : forging.hitsLeft(index));
     });
 
     if (!forging.inFire) {
@@ -119,7 +102,10 @@ export class Stage {
       // Po údere je kladivo dole a do konca pauzy sa dvíha.
       const down = forging.pause ? Math.min(forging.pause / 10, 1) : 0;
       const raised = 22 - 14 * down;
-      drawSprite(context, 'hammer', x + raised, y - raised + 4);
+      // Na nové miesto sa kladivo presunie plynulo, kruh je tam hneď.
+      const from = product.spots[(forging.spot + product.spots.length - 1) % product.spots.length];
+      const left = forging.pause ? 0 : Math.max(1 - forging.ring / 10, 0) ** 2;
+      drawSprite(context, 'hammer', x + (from.x - x) * left + raised, y + (PIECE_Y + from.y - y) * left - raised + 4);
 
       if (session.sinceStrike < 28) {
         const struck = product.spots[session.struckSpot];

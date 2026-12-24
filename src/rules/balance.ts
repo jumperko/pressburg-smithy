@@ -47,6 +47,7 @@ export const balance = {
   poorScore: 25,
   strikePause: 18,
   inputLagFrames: 0,
+  anvilHits: (hits: number, level: number) => Math.max(hits - level, 1), // lepšia nákova
 
   // Kalenie
   quenchSpeed: 1.1,
@@ -234,6 +235,7 @@ export const upgrades = {
   comfort: [cost(60, 15, 2, 0), cost(160, 25, 6, 4), cost(350, 40, 10, 10)],
   design: [cost(100, 10, 3, 4), cost(250, 20, 6, 8), cost(500, 30, 10, 15)],
   furnace: [cost(150, 15, 4, 0), cost(350, 25, 8, 6)],
+  anvil: [cost(400, 0, 10, 0), cost(900, 0, 20, 0)],
 } as const;
 export type Upgrade = keyof typeof upgrades;
 

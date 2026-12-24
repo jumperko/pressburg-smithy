@@ -173,7 +173,7 @@ button:focus-visible {
   display: inline-block;
   width: 24px;
   height: 24px;
-  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 432px no-repeat;
+  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 456px no-repeat;
   image-rendering: pixelated;
 }
 .amount {
@@ -235,6 +235,18 @@ button.status.down {
 }
 .sign .icon {
   zoom: 0.6667;
+}
+/* Malá ikona v rohu obrázka, dosiahne na ňu palec. */
+.corner {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 48px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
 }
 /* Záhony sú vedľa seba, výdaj je preto pod nápisom. */
 .sign.tall {

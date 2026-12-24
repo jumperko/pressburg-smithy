@@ -43,16 +43,13 @@ function play(hz: number, taps: Tap[], untilMs: number, pauseAt = Infinity, offs
   return { steps, phase: session.phase, heat: session.forging.heat, score: session.forging.score, quench: session.quenching.score, total: session.total };
 }
 
-// Vyhňa 3,4 s, potom úder na každé miesto podkovy a kalenie.
+// Vyhňa 3,4 s, potom úder na každé miesto podkovy, v druhom kole iba na dve vrchné, a kalenie.
 const at = (step: number) => step * STEP_MS + 5;
 const taps: Tap[] = [{ at: at(204), values: { bPressed: true } }];
 let step = 204;
-for (const [spot, hits] of [[0, 1], [1, 1], [2, 2], [3, 2], [4, 1], [5, 1]]) {
-  taps.push({ at: at(step + 5), values: { spot } });
-  for (let hit = 0; hit < hits; ++hit) {
-    step += taps.length === 2 ? 41 : 59;
-    taps.push({ at: at(step), down: true, values: { aPressed: true } }, { at: at(step + 3), down: false, values: {} });
-  }
+for (const wait of [41, 59, 59, 59, 59, 59, 59 + 2 * 60, 59]) {
+  step += wait;
+  taps.push({ at: at(step), down: true, values: { aPressed: true } }, { at: at(step + 3), down: false, values: {} });
 }
 taps.push({ at: at(step + 80), down: true, values: { aPressed: true } }, { at: at(step + 80 + 84), down: false, values: {} });
 const end = at(step + 700);

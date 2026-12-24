@@ -74,6 +74,12 @@ function hammer(a) {
 
 function mark(a, frame) {
   const d = (x, y) => Math.hypot(x - 15.5, y - 15.5);
+  if (frame === 4) {
+    // Prekuté: červené s krížikom, nech sa nerozozná iba farbou
+    a.shape(2, 2, 29, 29, (x, y) => d(x, y) <= 12, 'iron', (x, y) => ['roof', d(x, y) > 9 ? 0.72 : 0.38], 0.0);
+    for (let i = -5; i <= 5; ++i) for (let w = -1; w <= 1; ++w) for (const s of [-1, 1]) a.px(15.5 + i + w, 15.5 + i * s, 'plaster', 1);
+    return;
+  }
   a.shape(2, 2, 29, 29, (x, y) => d(x, y) <= 12, 'iron', (x, y) => {
     if (d(x, y) > 9) return [frame ? 'brass' : 'leaf', 0.72 - ((x - 15.5) + (y - 15.5)) * 0.022];
     return frame ? ['iron', 0.16] : ['leaf', 0.5 - (y - 15) * 0.02];
@@ -232,6 +238,27 @@ function banner(a, frame) {
   if (frame) for (let x = -10; x <= 10; ++x) for (let y = 0; y < 8; ++y) if (y > 4 || (x + 10) % 5 < 5 - y * 0 - (4 - y)) a.px(CX + x, cy - 25 + y, 'brass', 0.92 - y * 0.04);
 }
 
+/** Lepšia nákova cez pôvodnú v dielni: mosadzou okutá, potom veľká s dvoma rohmi. */
+function anvilUpgrade(a, frame) {
+  const X = 104, top = frame ? 8 : 14, half = frame ? 54 : 52;
+  a.shape(48, 60, 160, 117, (x, y) => { const u = (x - 101) / 46; return Math.abs(u) <= 1 && y >= 62 && y <= 98 + 14 * Math.sqrt(1 - u * u); }, frame ? 'stone' : 'wood', (x, y) => {
+    const u = (x - 101) / 46, band = y - 14 * Math.sqrt(1 - u * u);
+    if (Math.abs(band - 74) < 4 || Math.abs(band - 92) < 3) return ['brass', 0.68 - u * 0.25];
+    return frame ? 0.55 - u * 0.2 + (fbm(x / 8, y / 7, 790) - 0.5) * 0.3 : grain(y, x * 2, 791) - u * 0.25;
+  });
+  a.shape(44, 40, 166, 76, (x, y) => y >= 42 && y <= 74 && Math.abs(x - X) <= (y < 50 ? 46 : y < 62 ? 46 - (y - 50) * 1.6 : 27 + (y - 62) * 1.5), 'steel', (x, y) => 0.4 - (x - X) / 170 + (y > 69 ? 0.18 : 0) + (noise(x / 5, y / 4, 792) - 0.5) * 0.12);
+  const horn = (from, to, dir) => a.shape(Math.min(from, to) - 1, top, Math.max(from, to) + 1, 56, (x, y) => { const t = clamp(((x - from) * dir) / Math.abs(to - from)); return (x - from) * dir >= 0 && (to - x) * dir >= 0 && Math.abs(y - 31 + (1 - t) * 4) <= 17 * Math.sqrt(t); }, 'steel', (x, y) => 0.74 - (y - 31) * 0.026);
+  horn(6, X - half + 6, 1);
+  if (frame) horn(168, X + half - 6, -1);
+  a.shape(X - half, top, X + half, 50, box(X - half, top, X + half, 49), 'steel', (x, y) => {
+    if (y > 40 && y < 47) return ['brass', 0.72 - (x - X) / 300];
+    return y < top + 4 ? 1 : 0.76 + (noise(x / 22, y / 1.5, 793) - 0.5) * 0.24 - (x - X) / 420;
+  });
+  a.shape(X + 32, top + 6, X + 41, top + 15, box(X + 33, top + 7, X + 40, top + 14), 'iron', () => 0.02, 0);
+  if (frame) for (let y = -8; y <= 8; ++y) for (let x = -8; x <= 8; ++x) { const d = Math.hypot(x, y); if (d <= 8 && d >= 4.4 && !(y > 3 && Math.abs(x) < 4)) a.px(X - 4 + x, 25 + y, 'brass', 0.85 - (x + y) * 0.02); }
+  for (const x of [X - half + 7, X + half - 7]) rivet(a, x, 44, 2);
+}
+
 /** Dizajn: polička so vzorkami nad oknom. */
 function shelf(a, frame) {
   const steelPx = (x, y, v) => a.px(x, y, 'steel', v);
@@ -261,7 +288,7 @@ function bed(a, frame) {
   if (frame > 1) for (const x0 of [0, 116]) a.shape(x0, 10, x0 + 17, 150, (x, y) => box(x0, 11, x0 + 16, 140 + Math.sin(x / 2) * 5)(x, y), 'roof', (x) => 0.42 + Math.sin((x - x0) / 1.8) * 0.16);
 }
 
-/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok, jedlo, voda, meď, mäso, klince, semená, mlieko, vajcia, železná a medená ruda. */
+/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok, jedlo, voda, meď, mäso, klince, semená, mlieko, vajcia, železná a medená ruda, nastavenia. */
 function icon(a, frame) {
   const disc = (cx, cy, r, ramp, paint) => a.shape(cx - r, cy - r, cx + r, cy + r, (x, y) => Math.hypot(x - cx, y - cy) <= r + 0.2, ramp, paint, 0.05);
   const poly = (points, ramp, paint) => a.shape(0, 0, 23, 23, (x, y) => {
@@ -273,7 +300,9 @@ function icon(a, frame) {
     return inside;
   }, ramp, paint, 0.03);
   const lit = (x, y) => 0.75 - (x + y - 23) * 0.022;
-  if (frame === 0) {
+  if (frame === 18) {
+    a.shape(0, 0, 23, 23, (x, y) => { const d = Math.hypot(x - 11.5, y - 11.5), t = Math.atan2(y - 11.5, x - 11.5) * 8 / (2 * Math.PI); return d >= 3.6 && d <= (Math.abs(t - Math.round(t)) < 0.24 ? 11.6 : 8.4); }, 'brass', (x, y) => lit(x, y) + 0.12, 0.05);
+  } else if (frame === 0) {
     for (let i = 0; i < 8; ++i) for (let k = 8; k < 11; ++k) for (const w of [0, 1]) a.px(11.5 + Math.cos((i * Math.PI) / 4) * k + w * 0.8, 11.5 + Math.sin((i * Math.PI) / 4) * k, 'fire', 0.75);
     disc(11.5, 11.5, 6, 'fire', (x, y) => 0.88 - (x + y - 23) * 0.02);
   } else if (frame === 1) poly([[13, 1], [4, 13], [10, 13.5], [8, 23], [20, 9.5], [13.5, 9], [17, 1]], 'fire', (x, y) => 0.95 - y * 0.016);
@@ -362,7 +391,7 @@ function bellows(a, frame) {
 const dim = (art) => Object.assign(art, { ambient: [0.86, 0.76, 0.74] });
 
 export const sprites = {
-  icons: () => sheet(24, 24, 18, icon),
+  icons: () => sheet(24, 24, 19, icon),
   workpieces: () => sheet(256, 128, 3, (a, frame) => [horseshoe, sword, nailPieces][frame](a)),
   tools: () => sheet(64, 64, 2, tool),
   plot: () => sheet(128, 100, 4, plot),
@@ -372,12 +401,13 @@ export const sprites = {
   bellows: () => Object.assign(sheet(180, 120, 3, bellows), { ambient: [0.95, 0.85, 0.78] }),
   animals: () => sheet(96, 72, 6, animal),
   banner: () => dim(sheet(80, 112, 3, banner)),
+  anvil: () => dim(sheet(172, 118, 2, anvilUpgrade)),
   shelf: () => dim(sheet(62, 56, 3, shelf)),
   bed: () => dim(sheet(134, 176, 3, bed)),
   workers: () => dim(sheet(32, 56, LOOKS, small)),
   people: () => Object.assign(sheet(88, 100, LOOKS, (a, frame) => bust(a, 44, 99, frame)), { ambient: [0.98, 0.9, 0.84] }),
   hammer: () => sheet(64, 64, 1, hammer),
-  mark: () => sheet(32, 32, 4, mark),
+  mark: () => sheet(32, 32, 5, mark),
   ring: () => sheet(64, 64, 25, (a, frame) => circle(a, 29 - frame, 3, 'plaster', 1)),
   ring_target: () => sheet(64, 64, 1, (a) => circle(a, 13, 3, 'fire', 0.84)),
   gauge: () => sheet(272, 36, 1, gauge),

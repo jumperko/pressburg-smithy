@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { balance, forest, mine, nails, products, type GatheringPlace, type Product } from '../src/rules/balance';
 import {
-  Forging, Gathering, Grinding, Quenching, fx, noControls, pickDirection, pieceScore, qualityOf, totalScore,
+  Forging, Gathering, Grinding, Quenching, fx, noControls, pieceScore, qualityOf, totalScore,
   type Controls, type RandomInt,
 } from '../src/rules/smithing';
 
@@ -20,15 +20,12 @@ function seeded(seed = 1): RandomInt {
 // Rovnaký automatický hráč ako v src/player_input.cpp.
 function playForging(product: Product, sloppy: boolean) {
   const part = new Forging(product, 1);
-  const random = seeded();
-  const moves = [[1, 0], [0, -1], [0, 1], [-1, 0]];
   let steps = 0;
   while (!part.done && ++steps < 60 * 600) {
     const c = input();
     if (part.inFire) c.bPressed = part.heat >= (sloppy ? 60 : 110);
     else if (part.heat < (sloppy ? 30 : 74)) c.bPressed = true;
-    else if (!part.hitsLeft(part.spot)) [c.dx, c.dy] = moves[random(4)];
-    else c.aPressed = !part.pause && part.ring === part.ringTarget + (sloppy ? product.goodWindow + 1 : 0);
+    else c.aPressed = part.hitsLeft(part.spot) > 0 && !part.pause && part.ring === part.ringTarget + (sloppy ? product.goodWindow + 1 : 0);
     part.update(c);
   }
   expect(part.done).toBe(true);
@@ -116,7 +113,11 @@ describe('úder', () => {
   it('hotové miesto dá 0 bodov', () => {
     const part = onAnvil(horseshoe, 110);
     strikeAt(part, 40);
+    while (part.spot !== 0 || part.pause) part.update(input());
+    expect(part.isSpoiled(0)).toBe(false);
     expect(strikeAt(part, 40)).toBe('overworked');
+    expect(part.isSpoiled(0)).toBe(true);
+    expect(part.hitsLeft(0)).toBe(0);
     expect(part.score).toBe(50);
   });
 
@@ -139,23 +140,55 @@ describe('úder', () => {
   });
 });
 
-describe('mierenie', () => {
-  it('šípkami sa z každého miesta dá dostať na každé', () => {
-    for (const { spots } of products) {
-      for (let start = 0; start < spots.length; ++start) {
-        const reached = new Set([start]);
-        for (const from of reached)
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) reached.add(pickDirection(spots, from, dx, dy));
-        expect(reached.size).toBe(spots.length);
-      }
+describe('kladivo chodí samo', () => {
+  it.each([...products, nails])('$id: bez úderu obíde všetky miesta dookola, vždy po jednom kruhu', (product) => {
+    const part = onAnvil(product, 100);
+    for (let visit = 0; visit < product.spots.length * 2; ++visit) {
+      expect(part.spot).toBe(visit % product.spots.length);
+      for (let i = 0; i < product.ringPeriod; ++i) part.update(input());
     }
   });
 
-  it('dotyk vyberie miesto aj počas pauzy', () => {
+  it('po údere ide ďalej, aj keď miesto ešte nie je hotové', () => {
     const part = onAnvil(sword, 110);
     strikeAt(part, 34);
-    part.update(input({ spot: 3 }));
-    expect(part.spot).toBe(3);
+    expect([part.spot, part.hitsLeft(0)]).toEqual([0, 1]);
+    for (let i = 0; i < 18; ++i) part.update(input());
+    expect([part.spot, part.ring]).toEqual([1, 0]);
+  });
+
+  it('cesta k vyhni počas pauzy úder nezopakuje na tom istom mieste', () => {
+    const part = onAnvil(horseshoe, 100);
+    strikeAt(part, 40);
+    part.update(input({ bPressed: true }));
+    part.update(input({ bPressed: true }));
+    expect(part.spot).toBe(1);
+  });
+
+  it('od vyhne sa pokračuje na najbližšom nehotovom mieste', () => {
+    const part = onAnvil(nails, 100);
+    strikeAt(part, 40);
+    strikeAt(part, 40);
+    while (part.spot !== 0) part.update(input());
+    part.update(input({ bPressed: true }));
+    part.update(input({ bPressed: true }));
+    expect(part.spot).toBe(2);
+  });
+
+  it('oneskorený dotyk z predošlého miesta nové nepokazí', () => {
+    const part = onAnvil(horseshoe, 100);
+    for (let i = 0; i < 61; ++i) part.update(input());
+    expect([part.spot, part.ring]).toEqual([1, 1]);
+    expect(part.update(input({ aPressed: true, late: 3 }))).toBe('none');
+  });
+
+  it('lepšia nákova uberie údery, najmenej jeden však zostane', () => {
+    const total = (product: Product, level: number) => {
+      const part = new Forging(product, 1, 100, level);
+      return product.spots.reduce((sum, _, spot) => sum + part.hitsLeft(spot), 0);
+    };
+    expect([0, 1, 2].map((level) => total(horseshoe, level))).toEqual([8, 6, 6]);
+    expect([0, 1, 2].map((level) => total(sword, level))).toEqual([12, 7, 5]);
   });
 });
 

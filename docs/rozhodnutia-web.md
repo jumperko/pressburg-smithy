@@ -74,6 +74,15 @@ Tavenie rudy, dohodnuté s hráčom 24. 12. 2026 (verzia 0.7):
 - Uloženie má verziu 6. Železo a meď zo staršej hry sú prúty, nič sa nestratí.
 - Simulácia, dobrá práca s vylepšeniami, 70 dní: sám asi 6 100 denárov, s pomocníkmi asi 7 800. Verzia 0.6 mala asi 6 300 a 10 700. Prvý týždeň je pomalší, asi 290 až 420 denárov namiesto 550.
 
+Kovanie jedným palcom, dohodnuté s hráčom 24. 12. 2026 (verzia 0.8, nahrádza mierenie z GBA):
+
+- Kladivo prechádza miestami dookola samo, aj cez hotové. Na každom je jeden kruh, po údere sa po pauze posunie. Hráč iba udiera.
+- Úder do hotového miesta sa ráta za 0 bodov ako v GBA, miesto sčervenie a dostane krížik.
+- Po návrate od vyhne sa pokračuje na najbližšom nehotovom mieste, aby sa pravidelným prihrievaním nedalo stále míňať to isté. Určil som sám.
+- Lepšia nákova má dve úrovne za 400 a 900 denárov, 10 a 20 železných prútov a 20 energie. Každá uberie na mieste jeden úder, najmenej jeden zostane. Podkova má 8, 6, 6 úderov, meč 12, 7, 5, klince stále 3.
+- Kupuje sa na pracovnom stole a v dielni ju vidno. Uloženie má verziu 7.
+- Na mape je namiesto tlačidla Hlavná ponuka ikona nastavení v pravom dolnom rohu obrázka, vedie na tú istú ponuku.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

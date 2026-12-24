@@ -10,6 +10,27 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.8',
+    date: '24. 12. 2026',
+    title: { sk: 'Kovanie jedným palcom', en: 'One-thumb forging' },
+    changes: {
+      sk: [
+        'Kladivo chodí po výrobku samo. Stačí udrieť, keď kruhy splynú, na miesta už netreba ťukať.',
+        'Zelené miesta sú hotové, nechaj ich prejsť. Úder do zeleného zhorší kvalitu a miesto sčervenie.',
+        'Od vyhne kladivo pokračuje na najbližšom nehotovom mieste.',
+        'Na pracovnom stole si dvakrát vylepšíš nákovu. Potom treba menej úderov, najviac to pomôže pri mečoch.',
+        'Na mape je namiesto veľkého tlačidla malá ikona nastavení v rohu.',
+      ],
+      en: [
+        'The hammer moves over the piece on its own. Just strike when the rings meet, no more tapping on spots.',
+        'Green spots are finished, let them pass. Striking a green spot lowers the quality and turns it red.',
+        'After the fire the hammer goes on at the nearest unfinished spot.',
+        'Improve the anvil twice at the workbench. Then pieces need fewer strikes, swords most of all.',
+        'The map has a small settings icon in the corner instead of the big button.',
+      ],
+    },
+  },
+  {
     version: '0.7',
     date: '24. 12. 2026',
     title: { sk: 'Tavenie rudy', en: 'Smelting ore' },

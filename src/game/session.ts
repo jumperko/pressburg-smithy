@@ -41,8 +41,9 @@ export class SmithingSession {
     private readonly onSound: (name: SoundName, volume?: number) => void = () => {},
     /** Pomocník pri mechoch: železo chladne pomalšie. */
     readonly helper: { name: number; level: number } | null = null,
+    anvilLevel = 0,
   ) {
-    this.forging = new Forging(product, skillLevel, helper ? balance.helperCoolingPercent(helper.level) : 100);
+    this.forging = new Forging(product, skillLevel, helper ? balance.helperCoolingPercent(helper.level) : 100, anvilLevel);
     this.quenching = new Quenching(product, random);
     this.grinding = new Grinding(product);
   }
