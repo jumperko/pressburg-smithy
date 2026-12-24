@@ -10,6 +10,31 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.5',
+    date: '24. 12. 2026',
+    title: { sk: 'Činža a učni', en: 'Rent and apprentices' },
+    changes: {
+      sk: [
+        'Úlohu pomocníkovi vyberieš hneď po najatí, neskôr tlačidlom Zmeniť úlohu.',
+        'Nová úloha: pomoc na dvore.',
+        'Pomocník sa výrobok naučí, keď ti pri nákove pomôže s 3 kusmi. Potom vykuje 1 kus za deň, aj meč.',
+        'Čím lepšie kuješ pri učení, tým lepšie bude kovať aj on.',
+        'Raz za týždeň sa platí činža za dielňu: 50 denárov a štvrtina tržieb.',
+        'Kto predá veľa rovnakých kusov, dostane za ďalšie menej, až do nového týždňa.',
+        'Ťukni na lištu hore a uvidíš prehľad dielne s názvami všetkých ikon.',
+      ],
+      en: [
+        'Choose a task right after hiring, later with the Change task button.',
+        'New task: help in the yard.',
+        'A worker learns a product by helping you with 3 pieces at the anvil. Then they forge 1 piece a day, even swords.',
+        'The better you forge while teaching, the better they will forge.',
+        'Rent for the workshop is paid once a week: 50 denars and a quarter of your sales.',
+        'Selling many pieces of one kind lowers its price until the new week.',
+        'Tap the bar at the top to see the workshop overview with the names of all icons.',
+      ],
+    },
+  },
+  {
     version: '0.4',
     date: '24. 12. 2026',
     title: { sk: 'Hostinec a pomocníci', en: 'The inn and the workers' },

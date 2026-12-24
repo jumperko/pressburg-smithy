@@ -75,7 +75,7 @@ describe('hra z W3', () => {
   it('dostane voľné miesta a prvých uchádzačov, inak sa nezmení', () => {
     const state = newGame(random);
     for (let i = 0; i < 9; ++i) sleep(state, random);
-    const { workers, candidates, ...old } = state;
+    const { workers, candidates, sold: _s, earned: _e, debt: _d, totals: _t, ...old } = state;
     const body = JSON.stringify({ ...old, upgrades: { prestige: 1, comfort: 0, design: 2 } });
     let hash = 0x811c9dc5;
     for (const char of `2 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
@@ -85,9 +85,25 @@ describe('hra z W3', () => {
       state: {
         ...JSON.parse(body), workers: [null, null, null],
         candidates: [{ name: 0, level: 1, wage: 5 }, { name: 1, level: 2, wage: 8 }, { name: 2, level: 1, wage: 5 }],
+        sold: [0, 0], earned: 0, debt: 0, totals: { since: 10, forged: 0, orders: 0, earned: 0 },
       },
     });
     expect([workers.length, candidates.length]).toEqual([3, 3]);
+  });
+});
+
+describe('hra z W4', () => {
+  it('kto už koval, výrobok vie; ostatné zostane', () => {
+    const { sold: _s, earned: _e, debt: _d, totals: _t, ...old } = newGame(random);
+    const worker = (name: number, task: string) => ({ name, level: 2, wage: 8, days: 1, task, unpaid: 0, busy: false });
+    const body = JSON.stringify({ ...old, day: 30, workers: [worker(5, 'nails'), worker(6, 'mine'), null] });
+    let hash = 0x811c9dc5;
+    for (const char of `3 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const file = JSON.stringify({ format: 'pressburg-smithy', version: 3, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
+    expect(decode(file)).toMatchObject({
+      ok: true,
+      state: { day: 30, debt: 0, totals: { since: 30 }, workers: [{ task: 'nails', lessons: { nails: { count: 3, best: 90 } } }, { task: 'mine', lessons: {} }, null] },
+    });
   });
 });
 
@@ -107,8 +123,9 @@ describe('záloha', () => {
       { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: [0, 90] },
       { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [9, 0, 0] },
       { ...base, animals: [{ kind: 'cow', boughtDay: 1 }, null, null, null, null] }, { ...base, buildings: {} },
-      { ...base, workers: [] }, { ...base, candidates: [{ name: 8, level: 1, wage: 5 }, null, null] },
-      { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'spi', unpaid: 0, busy: false }, null, null] },
+      { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] },
+      { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'rest', unpaid: 0, busy: false, lessons: { zvon: { count: 1, best: 5 } } }, null, null] }, { ...base, candidates: [{ name: 8, level: 1, wage: 5 }, null, null] },
+      { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'spi', unpaid: 0, busy: false, lessons: {} }, null, null] },
       { ...base, orders: base.orders.map((order) => ({ ...order, product: 7 })) },
     ];
     for (const state of broken) expect(decode(encode(state as GameState))).toEqual({ ok: false, reason: 'damaged' });

@@ -9,11 +9,13 @@ import {
 } from './rules/balance';
 import {
   acceptOrder, addTestGoods, animalAge, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
-  dailyWages, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeEnergy, freeWorkerPlace,
-  harvest, helperOf, hire, isAdult, matchingStock, minedInDay, newGame, plant, price, qualities, sellGood, sellPiece, setTask,
-  skillLevel, slaughter, sleep, slotsOf, unlocked, vegetablesLeft,
-  type Animal, type Candidate, type DayReport, type ForgeCheck, type GameState, type Supper, type UpgradeCheck, type WorkReport,
+  dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeEnergy, freeWorkerPlace,
+  glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
+  productOf, qualities, rentSoFar, sellGood, sellPiece, setTask,
+  skillLevel, slaughter, sleep, slotsOf, unlocked, vegetablesLeft, workerScore,
+  type Animal, type Candidate, type DayReport, type ForgeCheck, type GameState, type Supper, type UpgradeCheck, type Worker, type WorkReport,
 } from './rules/state';
+import { qualityOf } from './rules/smithing';
 import { languages, setLanguage, text, type Language, type TextKey } from './texts';
 import { Audio, canVibrate } from './ui/audio';
 import { readBackup, saveBackup } from './ui/backup';
@@ -82,8 +84,21 @@ function showStatus(more: IconName[] = []) {
     ...state.goods, day: state.day, energy: state.energy, money: state.money, skill: skillLevel(state), reputation: state.reputation,
   };
   for (const bar of document.querySelectorAll('.status')) {
-    bar.replaceChildren(...(['day', 'energy', 'money', ...more] as IconName[]).map((name) => amount(name, values[name] ?? 0)));
+    bar.replaceChildren(...(['day', 'energy', 'money', ...more] as IconName[]).map((name) => amount(name, values[name] ?? 0)), el('span', 'more', 'i'));
+    bar.setAttribute('aria-description', text('OVERVIEW'));
   }
+}
+
+for (const bar of document.querySelectorAll('.status')) {
+  bar.addEventListener('click', () => {
+    audio.play('select');
+    if (screen === 'place') {
+      const message = $('place-message').textContent ?? '';
+      showOverview(() => showPlace(currentPlace, message));
+    } else if ($('sheet-title').textContent !== text('OVERVIEW')) {
+      showOverview(reopenSheet);
+    }
+  });
 }
 
 // ---------- Hlavná ponuka ----------
@@ -138,7 +153,12 @@ function showNews() {
 
 let currentPlace: PlaceName = 'map';
 
-function showPlace(name: PlaceName, message = text('HINT_PLACE')) {
+/** Kto má pomocníka bez úlohy, ten sa to v dielni dozvie. */
+const placeHint = (name: PlaceName) =>
+  text(name === 'workshop' && idleWorkers() ? 'WORKER_IDLE' : 'HINT_PLACE');
+const idleWorkers = () => game.state.workers.filter((worker) => worker?.task === 'rest').length;
+
+function showPlace(name: PlaceName, message = placeHint(name)) {
   currentPlace = name;
   const place = places[name];
   const back = () => (name === 'map' ? showTitle() : showPlace(place.parent ?? 'map'));
@@ -245,6 +265,9 @@ interface SheetButton {
   action: () => void;
 }
 
+/** Znova otvorí zoznam, z ktorého sa išlo do prehľadu. */
+let reopenSheet = () => {};
+
 function showSheet(title: string, rows: Node[], buttons: SheetButton[], back: () => void, message = '', status: IconName[] = []) {
   const list = $('list');
   const same = screen === 'sheet' && $('sheet-title').textContent === title;
@@ -263,6 +286,7 @@ function showSheet(title: string, rows: Node[], buttons: SheetButton[], back: ()
       return button;
     }),
   );
+  if (title !== text('OVERVIEW')) reopenSheet = () => showSheet(title, rows, buttons, back, message, status);
   showStatus(status);
   show('sheet', back);
   list.scrollTop = scroll;
@@ -309,7 +333,8 @@ function showResult(finished: SmithingSession) {
   const { quality, total, forging, quenching, grinding, product } = finished;
   const oldLevel = skillLevel(state);
   const nailsBefore = state.goods.nails;
-  const points = finishForging(state, product, qualities.indexOf(quality));
+  const helper = helperOf(state);
+  const points = finishForging(state, product, total);
   // Kus je hotový a uložený ešte skôr, než hráč výsledok potvrdí.
   game.save();
   const level = skillLevel(state);
@@ -325,6 +350,11 @@ function showResult(finished: SmithingSession) {
   for (const part of document.querySelectorAll<HTMLElement>('#result .finishing')) part.hidden = !product.quenchDips;
   const gained = [text('SKILL_GAINED', points)];
   if (product === nails) gained.unshift(text('FOUND', text('GOOD_NAILS'), state.goods.nails - nailsBefore));
+  if (helper) {
+    gained.push(knows(helper, product)
+      ? text('LEARNED', workerName(helper), text(productText[product.id]))
+      : text('LEARNING', workerName(helper), helper.lessons[product.id]!.count, balance.teachPieces));
+  }
   if (level !== oldLevel) {
     gained.push(text('NEW_SKILL', level));
     products.forEach((value, index) => value.skillLevel === level && gained.push(text('NEW_PRODUCT', productName(index))));
@@ -397,7 +427,7 @@ function takeWater() {
 
 const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN' };
 const upgradeProblem: Record<Exclude<UpgradeCheck, 'ok'>, TextKey> = {
-  finished: 'UPGRADE_FINISHED', no_reputation: 'NO_NAME', no_money: 'NO_MONEY', no_material: 'NO_MATERIAL',
+  finished: 'UPGRADE_FINISHED', debt: 'DEBT_FIRST', no_reputation: 'NO_NAME', no_money: 'NO_MONEY', no_material: 'NO_MATERIAL',
 };
 const upgradeEffect = (upgrade: Upgrade, level: number) =>
   upgrade === 'prestige' ? text('PRESTIGE_EFFECT', level * balance.prestigeRewardPercent)
@@ -446,11 +476,11 @@ function showBench(message = '') {
 // ---------- Hostinec a pomocníci ----------
 
 const taskText: Record<Task, TextKey> = {
-  rest: 'TASK_REST', mine: 'TASK_MINE', forest: 'TASK_FOREST', horseshoes: 'TASK_HORSESHOES', nails: 'TASK_NAILS',
+  rest: 'TASK_REST', mine: 'TASK_MINE', forest: 'TASK_FOREST', yard: 'TASK_YARD', swords: 'TASK_SWORDS', horseshoes: 'TASK_HORSESHOES', nails: 'TASK_NAILS',
   help: 'TASK_HELP', sell: 'TASK_SELL',
 };
 const workerName = ({ name }: { name: number }) => text(workerNames[name]);
-const daysToNewPeople = () => balance.daysPerWeek - ((game.state.day - 1) % balance.daysPerWeek);
+const daysToNewPeople = () => daysToNewWeek(game.state);
 
 function portrait({ name }: { name: number }) {
   const element = el('span', 'portrait');
@@ -471,16 +501,18 @@ function showGuest(index: number, message = '') {
   const { state } = game;
   const guest = state.candidates[index];
   if (!guest) return showInn();
-  const button = el('button', freeWorkerPlace(state) < 0 ? 'begin' : 'main begin', text('HIRE'));
+  const button = el('button', freeWorkerPlace(state) < 0 || state.debt ? 'begin' : 'main begin', text('HIRE'));
   button.addEventListener('click', () => {
+    const place = freeWorkerPlace(state);
     if (!hire(state, index)) {
       audio.play('hit_poor');
-      showGuest(index, text(state.workers.every(Boolean) ? 'WORKERS_FULL' : 'WORKERS_PRESTIGE'));
+      showGuest(index, text(state.workers.every(Boolean) ? 'WORKERS_FULL' : freeWorkerPlace(state) < 0 ? 'WORKERS_PRESTIGE' : 'DEBT_FIRST'));
       return;
     }
     audio.play('finish');
     game.save();
-    showInn(text('HIRED', workerName(guest)));
+    // Úlohu dostane hneď, aby nezostal v dielni bez práce.
+    showTasks(place, showInn, text('HIRED', workerName(guest)));
   });
   const back = () => showInn();
   const used = state.workers.filter(Boolean).length;
@@ -500,12 +532,12 @@ function showWorkers(message = '') {
         ? el('span', 'info', text('EMPTY_PLACE'), el('small', '', text('HIRE_IN_INN')))
         : el('span', 'amount locked', icon('lock'), text('NEEDS_PRESTIGE', index)));
     }
-    const task = el('button', worker.task === 'rest' ? 'main' : '', text(taskText[worker.task]));
+    const task = el('button', worker.task === 'rest' ? 'choose main' : 'choose', el('small', '', text('CHANGE_TASK')), text(taskText[worker.task]));
     task.dataset.key = `task-${index}`;
     task.addEventListener('click', () => {
       audio.play(worker.busy ? 'hit_poor' : 'select');
       if (worker.busy) showWorkers(text('WORKER_BUSY', workerName(worker)));
-      else showTasks(index);
+      else showTasks(index, showWorkers);
     });
     const leave = el('button', '', text('DISMISS'));
     leave.dataset.key = `dismiss-${index}`;
@@ -518,6 +550,7 @@ function showWorkers(message = '') {
       }, () => showWorkers());
     });
     const notes = [
+      ...lessonLines(worker).map((line) => el('small', '', line)),
       ...(worker.level < balance.maxWorkerLevel ? [el('small', '', text('WORKER_DAYS', worker.level * balance.workerDaysPerLevel - worker.days))] : []),
       ...(worker.unpaid ? [el('small', 'warning', text('WORKER_UNPAID', worker.unpaid, balance.unpaidDaysLimit))] : []),
     ];
@@ -526,38 +559,60 @@ function showWorkers(message = '') {
   showSheet(text('PLACE_WORKERS'), cards, [backButton(toWorkshop)], toWorkshop, message || text('WAGES_A_DAY', dailyWages(state)), ['iron', 'wood']);
 }
 
+/** Čo pomocník vie a čo sa práve učí. */
+const lessonLines = (worker: Worker): string[] =>
+  [...products, nails].flatMap((product) => {
+    const lesson = worker.lessons[product.id];
+    const name = text(productText[product.id]);
+    if (!lesson) return [];
+    if (!knows(worker, product)) return [text('LESSON', name, lesson.count, balance.teachPieces)];
+    return [text('LESSON_DONE', name, scoreText(workerScore(worker, product)))];
+  });
+const scoreText = (score: number) => text('SCORE_QUALITY', score, text(qualityText[qualities.indexOf(qualityOf(score))]));
+
 /** Čo prinesie deň práce. */
-function taskEffect(task: Task, level: number): Node {
+function taskEffect(task: Task, worker: Worker): Node {
+  const { level } = worker;
+  const product = productOf(task);
+  if (product && !knows(worker, product)) {
+    return el('small', '', text('EFFECT_TEACH', worker.lessons[product.id]?.count ?? 0, balance.teachPieces));
+  }
+  if (product) return el('small', '', text('EFFECT_FORGE', scoreText(workerScore(worker, product))));
   const { iron, copper } = minedInDay(level);
   if (task === 'mine') return el('span', 'costs', amount('iron', `+${iron}`), copper > 0 && amount('copper', `+${copper}`));
   if (task === 'forest') return el('span', 'costs', amount('wood', `+${cutInDay(level)}`));
   return el('small', '',
     task === 'rest' ? text('EFFECT_REST')
     : task === 'help' ? text('EFFECT_HELP', balance.helperEnergyPercent(level), 100 - balance.helperCoolingPercent(level))
-    : task === 'sell' ? text('EFFECT_SELL', balance.workerSales(level), balance.workerPricePercent(level) - 100)
-    : text(task === 'nails' ? 'EFFECT_NAILS' : 'EFFECT_HORSESHOES', balance.workerPieces(level)));
+    : task === 'yard' ? text('EFFECT_YARD', balance.yardCareFood(level))
+    : text('EFFECT_SELL', balance.workerSales(level), balance.workerPricePercent(level) - 100));
 }
 
-function showTasks(index: number) {
+function showTasks(index: number, back: (message?: string) => void, message = '') {
   const { state } = game;
   const worker = state.workers[index]!;
-  const back = () => showWorkers();
   const rows = tasks.map((task) => {
-    const button = el('button', task === worker.task ? 'task main' : 'task', text(taskText[task]), taskEffect(task, worker.level));
+    const product = productOf(task);
+    const unknown = product !== null && !knows(worker, product);
+    const button = el('button', task === worker.task ? 'task main' : unknown ? 'task closed' : 'task', text(taskText[task]), taskEffect(task, worker));
     button.id = `task-${task}`;
     button.addEventListener('click', () => {
-      setTask(state, index, task);
+      if (!setTask(state, index, task)) {
+        audio.play('hit_poor');
+        showTasks(index, back, text('TEACH_FIRST', workerName(worker)));
+        return;
+      }
       audio.play('select');
       game.save();
-      showWorkers();
+      back(text('TASK_SET', workerName(worker), text(taskText[task])));
     });
     return button;
   });
-  showSheet(text('TASK_QUESTION', workerName(worker)), rows, [backButton(back)], back, '', ['iron', 'wood']);
+  showSheet(text('TASK_QUESTION', workerName(worker)), rows, [backButton(() => back())], () => back(), message, ['iron', 'wood']);
 }
 
 const workText: Record<Exclude<Task, 'rest'>, TextKey> = {
-  mine: 'WORK_MINE', forest: 'WORK_FOREST', horseshoes: 'WORK_HORSESHOES', nails: 'WORK_NAILS', help: 'WORK_HELP', sell: 'WORK_SELL',
+  mine: 'WORK_MINE', forest: 'WORK_FOREST', yard: 'WORK_YARD', swords: 'WORK_SWORDS', horseshoes: 'WORK_HORSESHOES', nails: 'WORK_NAILS', help: 'WORK_HELP', sell: 'WORK_SELL',
 };
 const workProblem: Record<Exclude<WorkReport['result'], 'worked'>, TextKey> = {
   nothing_to_do: 'WORK_NOTHING', not_paid: 'WORK_NOT_PAID', left: 'WORK_LEFT',
@@ -570,7 +625,7 @@ function workLines({ work, wages }: DayReport) {
     const name = workerName(report);
     const { result, task, first, second, newLevel } = report;
     const done = task === 'mine' && !second ? 'WORK_IRON' : workText[task as keyof typeof workText];
-    const line = result === 'worked' ? text(done, name, first, second) : text(workProblem[result], name);
+    const line = result === 'worked' ? text(done, name, first, task === 'horseshoes' || task === 'swords' ? text(qualityText[second]) : second) : text(workProblem[result], name);
     return newLevel ? [line, text('WORK_LEVEL', name, newLevel)] : [line];
   });
   return [el('h3', '', text('WORK_TITLE')), el('div', 'work', ...[...lines, text('WORK_WAGES', wages)].map((line) => el('p', 'detail', line)))];
@@ -669,7 +724,8 @@ function showMarket(message = '', shown = new Set<string>()) {
 
   const demand = products.map((product, index) => {
     const value = state.demand[index];
-    return el('span', 'demand', `${text(productText[product.id])} ${value > 0 ? '+' : ''}${value} %`);
+    const cheaper = glut(state, index);
+    return el('span', 'demand', `${text(productText[product.id])} ${value > 0 ? '+' : ''}${value} %`, cheaper > 0 && el('small', '', ` ${text('GLUT', cheaper)}`));
   });
   const names = Object.keys(goods) as Good[];
   const buying = names.filter((good) => goods[good].buy).map((good) =>
@@ -803,12 +859,70 @@ function goSleep(place: PlaceName, supper: Supper = 'food') {
   if (comfort) lines.push(text('MORNING_BED', comfort * balance.comfortSleepEnergy));
   if (report.yardFood) lines.push(text('MORNING_YARD', report.yardFood));
   if (report.vegetables) lines.push(text('MORNING_VEGETABLES'));
+  if (report.rent) lines.push(text(report.rentPaid ? 'RENT_PAID' : 'RENT_UNPAID', report.rent));
+  if (daysToNewWeek(game.state) === 1) lines.push(text('RENT_TOMORROW', rentSoFar(game.state) + game.state.debt));
   if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
   if (report.newOffer) lines.push(text('MORNING_OFFER'));
   if (report.offerExpired) lines.push(text('MORNING_EXPIRED'));
   if (report.orderFailed) lines.push(text('MORNING_FAILED', balance.reputationFailed));
   const next = () => showPlace(place);
   showSheet(text('DAY', game.state.day), [...lines.map((line) => el('p', 'detail', line)), ...workLines(report)], [{ label: text('CONTINUE'), main: true, action: next }], next, '', ['food', 'water']);
+}
+
+// ---------- Prehľad dielne ----------
+
+const goodUse: Record<Good, TextKey> = {
+  iron: 'USE_IRON', wood: 'USE_WOOD', food: 'USE_FOOD', water: 'USE_WATER', copper: 'USE_COPPER', meat: 'USE_MEAT',
+  nails: 'USE_NAILS', seeds: 'USE_SEEDS',
+};
+
+function stat(name: string, value: string | number, detail = '', image?: IconName) {
+  return el('div', 'row stat', image ? icon(image) : null, el('span', 'info', name, detail !== '' && el('small', '', detail)), el('span', 'value', String(value)));
+}
+
+function showOverview(back: () => void, message = '') {
+  const { state } = game;
+  const level = skillLevel(state);
+  const next = balance.skillLevelPoints[level];
+  const { totals } = state;
+  const rows: Node[] = [
+    stat(text('STATUS_DAY'), state.day, text('OVERVIEW_WEEK', daysToNewWeek(state)), 'day'),
+    stat(text('STATUS_ENERGY'), state.energy, text('USE_ENERGY'), 'energy'),
+    stat(text('STATUS_MONEY'), state.money, '', 'money'),
+    stat(text('STATUS_SKILL'), level, next === undefined ? '' : text('SKILL_NEXT', next - state.skillPoints), 'skill'),
+    stat(text('STATUS_NAME'), state.reputation, text('USE_NAME'), 'reputation'),
+    el('h3', '', text('RENT')),
+    stat(text('RENT_DUE'), rentSoFar(state), text('RENT_ABOUT', balance.rentBase, balance.rentShare, state.earned)),
+  ];
+  if (state.debt) {
+    rows.push(stat(text('DEBT'), state.debt, text('DEBT_ABOUT')));
+    const pay = el('button', state.money >= state.debt ? 'main' : '', text('PAY_DEBT'));
+    pay.addEventListener('click', () => {
+      const done = payDebt(state);
+      audio.play(done ? 'finish' : 'hit_poor');
+      if (done) game.save();
+      showOverview(back, text(done ? 'DEBT_PAID' : 'NO_MONEY'));
+    });
+    rows.push(pay);
+  }
+  rows.push(el('h3', '', text('OVERVIEW_GOODS')));
+  for (const good of Object.keys(goods) as Good[]) rows.push(stat(text(goodText[good]), state.goods[good], text(goodUse[good]), good));
+  rows.push(el('h3', '', text('OVERVIEW_PIECES')));
+  const pieces = products.flatMap((_, index) =>
+    state.stock[index].flatMap((count, quality) => (count ? [stat(productName(index), count, text(qualityText[quality]))] : [])));
+  rows.push(...(pieces.length ? pieces : [el('p', 'detail', text('NOTHING_FORGED'))]));
+  rows.push(el('h3', '', text('UPGRADES')));
+  for (const upgrade of Object.keys(upgrades) as Upgrade[]) {
+    const value = state.upgrades[upgrade];
+    rows.push(stat(text(upgradeText[upgrade]), text('LEVEL', value, upgrades[upgrade].length), value ? upgradeEffect(upgrade, value) : ''));
+  }
+  const crew = state.workers.filter((worker) => worker !== null);
+  if (crew.length) rows.push(el('h3', '', text('PLACE_WORKERS')), ...crew.map((worker) => stat(workerName(worker), text(taskText[worker.task]), text('WORKER_WAGE', worker.wage))));
+  rows.push(
+    el('h3', '', text('TOTALS', totals.since)),
+    stat(text('TOTAL_FORGED'), totals.forged), stat(text('TOTAL_ORDERS'), totals.orders), stat(text('TOTAL_EARNED'), totals.earned),
+  );
+  showSheet(text('OVERVIEW'), rows, [backButton(back)], back, message);
 }
 
 // ---------- Záloha ----------

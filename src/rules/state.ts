@@ -30,7 +30,14 @@ export interface Candidate {
   wage: number;
 }
 
+/** Čo sa pomocník naučil pri výrobku. */
+export interface Lesson {
+  count: number; // pri koľkých kusoch asistoval, najviac balance.teachPieces
+  best: number; // body najlepšieho z nich
+}
+
 export interface Worker extends Candidate {
+  lessons: Partial<Record<Product['id'], Lesson>>;
   days: number; // odpracované od poslednej úrovne
   task: Task;
   unpaid: number; // nezaplatené dni
@@ -55,6 +62,10 @@ export interface GameState {
   animals: (Animal | null)[];
   workers: (Worker | null)[];
   candidates: (Candidate | null)[]; // null je už najatý
+  sold: number[]; // predané kusy výrobku tento týždeň, znižujú jeho cenu
+  earned: number; // tržby tento týždeň, z nich sa počíta činža
+  debt: number; // nezaplatená činža
+  totals: { since: number; forged: number; orders: number; earned: number }; // štatistiky od dňa since
 }
 
 export type Supper = 'nothing' | 'food' | 'meat';
@@ -63,8 +74,8 @@ export interface WorkReport {
   result: 'worked' | 'nothing_to_do' | 'not_paid' | 'left';
   name: number;
   task: Task;
-  first: number; // železo, drevo, podkovy, klince alebo predané kusy
-  second: number; // meď alebo zarobené peniaze
+  first: number; // železo, drevo, výrobky, klince, jedlo alebo predané kusy
+  second: number; // meď, voda, zarobené peniaze alebo kvalita výrobku
   newLevel: number; // 0, ak sa nezlepšil
 }
 
@@ -80,6 +91,8 @@ export interface DayReport {
   vegetables: boolean; // niektorá zelenina práve dorástla
   wages: number;
   work: WorkReport[]; // bez tých, čo odpočívali
+  rent: number; // zaplatená alebo dlžná činža, 0 keď sa dnes neplatila
+  rentPaid: boolean;
 }
 
 const between = (random: RandomInt, min: number, max: number) => min + random(max - min + 1);
@@ -114,6 +127,10 @@ function rollCandidates(workers: (Worker | null)[], random: RandomInt) {
 }
 
 export const noWorkers = () => Array<Worker | null>(balance.maxWorkers).fill(null);
+/** Začiatok počítania trhu, činže a štatistík. */
+export const newAccounts = (day: number) => ({
+  sold: products.map(() => 0), earned: 0, debt: 0, totals: { since: day, forged: 0, orders: 0, earned: 0 },
+});
 /** Pre hry uložené pred W4, do najbližšieho nového týždňa. */
 export const firstCandidates = () => Array.from({ length: balance.candidates }, (_, index) => candidateOf(index, 1 + (index % 2)));
 
@@ -132,6 +149,7 @@ export function newGame(random: RandomInt): GameState {
     ...emptySurroundings(),
     workers: noWorkers(),
     candidates: rollCandidates([], random),
+    ...newAccounts(1),
   };
 }
 
@@ -159,12 +177,18 @@ export function canForge(state: GameState, product: Product): ForgeCheck {
   return state.goods.wood < product.wood ? 'no_wood' : 'ok';
 }
 
-/** Minie energiu a materiál, uloží kus alebo klince a vráti získané body zručnosti. */
-export function finishForging(state: GameState, product: Product, quality: number) {
+/** Minie energiu a materiál, uloží kus alebo klince, naučí pomocníka a vráti získané body zručnosti. */
+export function finishForging(state: GameState, product: Product, score: number) {
+  const quality = qualities.indexOf(qualityOf(score));
   let points: number = balance.skillPoints[quality];
   state.energy -= forgeEnergy(state, product);
   const helper = helperOf(state);
-  if (helper) helper.busy = true;
+  if (helper) {
+    helper.busy = true;
+    const { count, best } = helper.lessons[product.id] ?? { count: 0, best: 0 };
+    helper.lessons[product.id] = { count: Math.min(count + 1, balance.teachPieces), best: Math.max(best, score) };
+  }
+  ++state.totals.forged;
   state.goods.iron -= product.iron;
   state.goods.wood -= product.wood;
   if (product === nails) {
@@ -178,12 +202,23 @@ export function finishForging(state: GameState, product: Product, quality: numbe
   return points;
 }
 
+/** O koľko percent je výrobok lacnejší, lebo ho je tento týždeň na trhu veľa. */
+export const glut = (state: GameState, product: number) => Math.min(state.sold[product] * balance.glutPercent, balance.glutMax);
+
 export const price = (state: GameState, product: number, quality: number) =>
   Math.trunc(
     (products[product].basePrice *
       balance.qualityPercent[quality] *
-      (100 + state.demand[product] + state.upgrades.design * balance.designPricePercent)) / 10000,
+      (100 + state.demand[product] + state.upgrades.design * balance.designPricePercent) *
+      (100 - glut(state, product))) / 1000000,
   );
+
+/** Každá tržba sa počíta do činže. */
+function earn(state: GameState, money: number) {
+  state.money += money;
+  state.earned += money;
+  state.totals.earned += money;
+}
 
 export function buyGood(state: GameState, good: Good) {
   const cost = goods[good].buy;
@@ -196,14 +231,15 @@ export function buyGood(state: GameState, good: Good) {
 export function sellGood(state: GameState, good: Good) {
   if (!goods[good].sell || !state.goods[good]) return false;
   --state.goods[good];
-  state.money += goods[good].sell;
+  earn(state, goods[good].sell);
   return true;
 }
 
 export function sellPiece(state: GameState, product: number, quality: number) {
   if (!state.stock[product][quality]) return false;
   --state.stock[product][quality];
-  state.money += price(state, product, quality);
+  earn(state, price(state, product, quality));
+  ++state.sold[product];
   return true;
 }
 
@@ -228,7 +264,8 @@ export function deliverOrder(state: GameState, index: number) {
     state.stock[order.product][quality] -= used;
     left -= used;
   }
-  state.money += order.reward;
+  earn(state, order.reward);
+  ++state.totals.orders;
   state.reputation += balance.reputationDone;
   state.orders[index] = emptyOrder();
   return true;
@@ -285,11 +322,12 @@ export function drawWater(state: GameState) {
 
 // ---------- Vylepšenia ----------
 
-export type UpgradeCheck = 'ok' | 'finished' | 'no_reputation' | 'no_money' | 'no_material';
+export type UpgradeCheck = 'ok' | 'finished' | 'debt' | 'no_reputation' | 'no_money' | 'no_material';
 
 export function canUpgrade(state: GameState, upgrade: Upgrade): UpgradeCheck {
   const cost = upgrades[upgrade][state.upgrades[upgrade]];
   if (!cost) return 'finished';
+  if (state.debt) return 'debt';
   if (state.reputation < cost.reputation) return 'no_reputation';
   if (state.money < cost.money) return 'no_money';
   const { wood, iron, copper } = state.goods;
@@ -374,16 +412,27 @@ export const dailyWages = (state: GameState) =>
 export function hire(state: GameState, index: number) {
   const candidate = state.candidates[index];
   const place = freeWorkerPlace(state);
-  if (!candidate || place < 0) return false;
-  state.workers[place] = { ...candidate, days: 0, task: 'rest', unpaid: 0, busy: false };
+  if (!candidate || place < 0 || state.debt) return false;
+  state.workers[place] = { ...candidate, lessons: {}, days: 0, task: 'rest', unpaid: 0, busy: false };
   state.candidates[index] = null;
   return true;
 }
 
-/** Kto dnes pomohol pri nákove, úlohu nezmení. */
+/** Výrobok, ktorý sa pri úlohe vyrába. */
+export const productOf = (task: Task): Product | null =>
+  task === 'horseshoes' ? products[0] : task === 'swords' ? products[1] : task === 'nails' ? nails : null;
+
+export const knows = (worker: Worker, product: Product) => (worker.lessons[product.id]?.count ?? 0) >= balance.teachPieces;
+
+/** Body kusa, ktorý pomocník vyrobí sám. */
+export const workerScore = (worker: Worker, product: Product) =>
+  Math.max((worker.lessons[product.id]?.best ?? 0) - balance.taughtBelowBest - (balance.maxWorkerLevel - worker.level) * balance.taughtPerLevel, 0);
+
+/** Kto dnes pomohol pri nákove, úlohu nezmení. Sám vyrába iba to, čo sa naučil. */
 export function setTask(state: GameState, index: number, task: Task) {
   const worker = state.workers[index];
-  if (!worker || worker.busy) return false;
+  const product = productOf(task);
+  if (!worker || worker.busy || (product && !knows(worker, product))) return false;
   worker.task = task;
   return true;
 }
@@ -425,23 +474,24 @@ function sellFree(state: GameState, limit: number, percent: number) {
   const free = products.map((_, product) => freePieces(state, product));
   for (let quality = 0; quality < QUALITIES; ++quality) {
     products.forEach((_, product) => {
-      const count = Math.min(free[product][quality], limit - sold);
-      state.stock[product][quality] -= count;
-      sold += count;
-      money += count * Math.trunc((price(state, product, quality) * percent) / 100);
+      for (let left = Math.min(free[product][quality], limit - sold); left; --left) {
+        --state.stock[product][quality];
+        money += Math.trunc((price(state, product, quality) * percent) / 100);
+        ++state.sold[product];
+        ++sold;
+      }
     });
   }
-  state.money += money;
+  earn(state, money);
   return { sold, money };
 }
 
-const madeBy = (task: Task) => (task === 'nails' ? nails : products[0]);
+const hasYard = (state: GameState) => state.plots.some(Boolean) || state.animals.some(Boolean);
 
 function hasWork(state: GameState, task: Task) {
-  if (task === 'horseshoes' || task === 'nails') {
-    const { iron, wood } = madeBy(task);
-    return state.goods.iron >= iron && state.goods.wood >= wood;
-  }
+  const product = productOf(task);
+  if (product) return state.goods.iron >= product.iron && state.goods.wood >= product.wood;
+  if (task === 'yard') return hasYard(state) || state.goods.seeds > 0 || state.goods.water < balance.maxWater;
   return task !== 'sell' || products.some((_, product) => freePieces(state, product).some((count) => count > 0));
 }
 
@@ -452,7 +502,22 @@ export const minedInDay = (level: number) => ({
 });
 export const cutInDay = (level: number) => balance.cutWood(balance.workerPoints(level)) * balance.workerForestTrips;
 
-function doWork(state: GameState, { task, level }: Worker, random: RandomInt, report: WorkReport) {
+/** Pozbiera zrelú zeleninu, zasadí semená, doplní vodu a postará sa o zvieratá. */
+function workInYard(state: GameState, level: number) {
+  const before = state.goods.food;
+  state.plots.forEach((_, plot) => {
+    harvest(state, plot);
+    plant(state, plot);
+  });
+  if (hasYard(state)) addGood(state, 'food', balance.yardCareFood(level));
+  const water = balance.maxWater - state.goods.water;
+  state.goods.water = balance.maxWater;
+  return { first: state.goods.food - before, second: water };
+}
+
+function doWork(state: GameState, worker: Worker, report: WorkReport) {
+  const { task, level } = worker;
+  const product = productOf(task);
   if (task === 'mine') {
     const { iron, copper } = minedInDay(level);
     addGood(state, 'iron', iron);
@@ -461,27 +526,23 @@ function doWork(state: GameState, { task, level }: Worker, random: RandomInt, re
   } else if (task === 'forest') {
     report.first = cutInDay(level);
     addGood(state, 'wood', report.first);
-  } else if (task === 'horseshoes' || task === 'nails') {
-    const product = madeBy(task);
-    for (let piece = 0; piece < balance.workerPieces(level) && hasWork(state, task); ++piece) {
-      const quality = qualities.indexOf(qualityOf(balance.workerScore(level) + random(balance.workerScoreLuck + 1)));
-      state.goods.iron -= product.iron;
-      state.goods.wood -= product.wood;
-      if (task === 'nails') {
-        addGood(state, 'nails', balance.nailsMade[quality]);
-        report.first += balance.nailsMade[quality];
-      } else {
-        ++state.stock[0][quality];
-        ++report.first;
-      }
-    }
+  } else if (task === 'yard') {
+    Object.assign(report, workInYard(state, level));
+  } else if (product) {
+    const quality = qualities.indexOf(qualityOf(workerScore(worker, product)));
+    state.goods.iron -= product.iron;
+    state.goods.wood -= product.wood;
+    report.second = quality;
+    report.first = product === nails ? balance.nailsMade[quality] : 1;
+    if (product === nails) addGood(state, 'nails', report.first);
+    else ++state.stock[products.indexOf(product)][quality];
   } else if (task === 'sell') {
     const { sold, money } = sellFree(state, balance.workerSales(level), balance.workerPricePercent(level));
     Object.assign(report, { first: sold, second: money });
   }
 }
 
-function workDay(state: GameState, random: RandomInt, report: DayReport) {
+function workDay(state: GameState, report: DayReport) {
   const reports: WorkReport[] = [];
   for (const task of tasks) {
     if (task === 'rest') continue;
@@ -503,7 +564,7 @@ function workDay(state: GameState, random: RandomInt, report: DayReport) {
         state.money -= worker.wage;
         report.wages += worker.wage;
         worker.unpaid = 0;
-        doWork(state, worker, random, work);
+        doWork(state, worker, work);
         ++worker.days;
         if (worker.level < balance.maxWorkerLevel && worker.days >= worker.level * balance.workerDaysPerLevel) {
           work.newLevel = ++worker.level;
@@ -516,14 +577,37 @@ function workDay(state: GameState, random: RandomInt, report: DayReport) {
   report.work = reports.filter(Boolean);
 }
 
+// ---------- Činža ----------
+
+/** Činža za tento týždeň podľa doterajších tržieb, bez dlhu. */
+export const rentSoFar = (state: GameState) => balance.rentBase + Math.trunc((state.earned * balance.rentShare) / 100);
+/** O koľko nocí sa platí činža, 1 až 7. */
+export const daysToNewWeek = (state: GameState) => balance.daysPerWeek - ((state.day - 1) % balance.daysPerWeek);
+
+export function payDebt(state: GameState) {
+  if (!state.debt || state.money < state.debt) return false;
+  state.money -= state.debt;
+  state.debt = 0;
+  return true;
+}
+
+/** Činža aj so starým dlhom. Kto na ňu nemá, neplatí nič a všetko dlhuje. */
+function collectRent(state: GameState, report: DayReport) {
+  state.debt += rentSoFar(state);
+  report.rent = state.debt;
+  report.rentPaid = payDebt(state);
+  state.earned = 0;
+  state.sold.fill(0);
+}
+
 // ---------- Noc ----------
 
 export function sleep(state: GameState, random: RandomInt, supper: Supper = 'food'): DayReport {
   const report: DayReport = {
     newWeek: false, newOffer: false, offerExpired: false, orderFailed: false,
-    ate: false, drank: false, mealEnergy: 0, yardFood: 0, vegetables: false, wages: 0, work: [],
+    ate: false, drank: false, mealEnergy: 0, yardFood: 0, vegetables: false, wages: 0, work: [], rent: 0, rentPaid: false,
   };
-  workDay(state, random, report);
+  workDay(state, report);
   ++state.day;
   state.energy = balance.energyMax + state.upgrades.comfort * balance.comfortSleepEnergy;
   if (supper !== 'nothing' && state.goods[supper]) {
@@ -543,6 +627,7 @@ export function sleep(state: GameState, random: RandomInt, supper: Supper = 'foo
   report.vegetables = state.plots.some((planted) => planted > 0 && planted + balance.vegetablesDays === state.day);
 
   if ((state.day - 1) % balance.daysPerWeek === 0) {
+    collectRent(state, report);
     state.demand = rollDemand(random);
     state.candidates = rollCandidates(state.workers, random);
     report.newWeek = true;

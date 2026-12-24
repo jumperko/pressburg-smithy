@@ -39,6 +39,17 @@ Technické rozhodnutia:
 - Práca pomocníkov je v rannom prehľade pod správami o noci, nie na osobitnej obrazovke.
 - Pomocník pri nákove stojí v ľavom dolnom rohu obrázka. Miesto z GBA by bolo na telefóne mimo záberu.
 
+Zmeny pravidiel oproti GBA, dohodnuté s hráčom 24. 12. 2026 (verzia 0.5):
+
+- Činža za dielňu sa platí ráno prvého dňa týždňa: 50 denárov a štvrtina tržieb za týždeň. Tržby sú trh, suroviny, zákazky aj predaj pomocníkom.
+- Kto na činžu nemá, nezaplatí nič a celá sa pripočíta k dlhu. S dlhom sa nedá najímať ani vylepšovať. Splatí sa v prehľade dielne alebo sám s ďalšou činžou.
+- Každý predaný kus zníži cenu toho výrobku o 3 %, najviac o 45 %, do nového týždňa. Zákaziek sa to netýka.
+- Pomocník sa výrobok naučí, keď pri nákove pomôže s 3 kusmi. Potom vyrobí 1 kus (alebo várku klincov) za deň, aj meč.
+- Jeho kvalita je najlepší kus pri učení mínus 20 bodov a mínus 5 za každú úroveň pod piatou. Po troch kusoch strop rastie ďalej, ak mu ukážeš lepší kus.
+- Pomoc na dvore: zber, sadenie zo zásoby semien, voda do plna a jedlo navyše podľa úrovne. Množstvo jedla (1 až 3) som určil sám.
+- Uloženie má verziu 4. Kto vo W4 koval podkovy alebo klince, ten ich vie, akoby sa učil na 90 bodoch.
+- Simulácia, dobrá práca s pomocníkmi a vylepšeniami, 70 dní: predtým asi 22 200 denárov, teraz asi 10 500.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

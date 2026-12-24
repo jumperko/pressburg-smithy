@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
-import { ANIMAL_SLOTS, animals, balance, buildings, goods, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
-import { QUALITIES, emptySurroundings, firstCandidates, noWorkers, type Candidate, type GameState } from '../rules/state';
+import { ANIMAL_SLOTS, animals, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
+import { QUALITIES, emptySurroundings, firstCandidates, newAccounts, noWorkers, type Candidate, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -17,6 +17,16 @@ const upgrades: Record<number, (state: Json) => Json> = {
   }),
   // W4: zamestnanci
   2: (state) => ({ ...state, workers: noWorkers(), candidates: firstCandidates() }),
+  // 0.5: učenie pomocníkov, nasýtený trh, činža a štatistiky. Kto už podkovy alebo klince koval, ten ich vie.
+  3: (state) => ({
+    ...state,
+    workers: (state.workers as (Json | null)[]).map((worker) => {
+      if (!worker) return null;
+      const known = worker.task === 'horseshoes' ? 'horseshoe' : worker.task === 'nails' ? 'nails' : null;
+      return { ...worker, lessons: known ? { [known]: { count: balance.teachPieces, best: 90 } } : {} };
+    }),
+    ...newAccounts(state.day as number),
+  }),
 };
 
 export interface SaveStorage {
@@ -73,6 +83,10 @@ function fits(kind: keyof typeof animals, slot: number) {
 const isPerson = (person: Candidate) =>
   whole(person.name, 0, balance.workerNames - 1) && whole(person.level, 1, balance.maxWorkerLevel) && whole(person.wage);
 
+const productIds: string[] = [...products, nails].map((product) => product.id);
+const areLessons = (lessons: Worker['lessons']) =>
+  Object.entries(lessons).every(([id, lesson]) => productIds.includes(id) && whole(lesson.count, 0, balance.teachPieces) && whole(lesson.best, 0, 100));
+
 function isValid(value: Json) {
   const state = value as unknown as GameState;
   return (
@@ -109,11 +123,14 @@ function isValid(value: Json) {
     state.workers.every(
       (worker) =>
         worker === null ||
-        (isPerson(worker) && whole(worker.days) && tasks.includes(worker.task) &&
+        (isPerson(worker) && whole(worker.days) && tasks.includes(worker.task) && areLessons(worker.lessons) &&
           whole(worker.unpaid, 0, balance.unpaidDaysLimit - 1) && typeof worker.busy === 'boolean'),
     ) &&
     state.candidates.length === balance.candidates &&
-    state.candidates.every((person) => person === null || isPerson(person))
+    state.candidates.every((person) => person === null || isPerson(person)) &&
+    state.sold.length === products.length &&
+    [...state.sold, state.earned, state.debt, state.totals.forged, state.totals.orders, state.totals.earned].every((number) => whole(number)) &&
+    whole(state.totals.since, 1, state.day)
   );
 }
 
