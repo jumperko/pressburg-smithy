@@ -211,6 +211,7 @@ button:focus-visible {
   image-rendering: pixelated;
 }
 .spot,
+.spot.down,
 .spot:active {
   position: absolute;
   min-height: 44px;
@@ -237,6 +238,7 @@ button:focus-visible {
   color: var(--dim);
   box-shadow: 0 0 0 2px #6b5a48, 0 0 0 4px var(--line);
 }
+.spot.down .sign,
 .spot:active .sign {
   background: var(--ember);
   color: #24110a;

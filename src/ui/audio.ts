@@ -24,7 +24,7 @@ export class Audio {
   constructor(private readonly settings: Settings) {
     this.context = typeof AudioContext === 'undefined' ? null : new AudioContext({ latencyHint: 'interactive' });
     // Prehliadač povolí zvuk až po ťuknutí, po návrate do aplikácie ho treba znova prebudiť.
-    for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
       addEventListener(type, () => this.unlock(), { capture: true, passive: true });
     }
   }

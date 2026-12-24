@@ -15,6 +15,7 @@ import { pause, setupForging, startForging } from './ui/forging';
 import { loadPictures, pictures } from './ui/pictures';
 import { PICTURE, places, type PlaceName, type Spot } from './ui/places';
 import { loadSettings, saveSettings } from './ui/settings';
+import { setupTouch } from './ui/touch';
 import { watchUpdates } from './ui/updates';
 
 const settings = loadSettings();
@@ -52,6 +53,7 @@ addEventListener('popstate', () => {
   goBack?.();
   if (goBack) history.pushState('inside', '');
 });
+setupTouch($('list'));
 document.addEventListener('contextmenu', (event) => event.preventDefault());
 
 const noticeTimers = new Map<string, number>();

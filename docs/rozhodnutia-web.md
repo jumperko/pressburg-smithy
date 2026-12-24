@@ -13,6 +13,8 @@ Zmena grafiky (hráč, počas W1): modernejší, detailnejší pixel art s nála
 
 W1 beriem ako schválenú pokynom „pokračuj“ (24. 12. 2026).
 
+Od W3 je v hre zoznam noviniek (changelog). Každá zverejnená verzia v ňom má svoj zápis, slovensky aj anglicky (hráč, 24. 12. 2026).
+
 Technické rozhodnutia:
 
 - Teplota, tlak a rýchlosti sa počítajú v celých číslach ako na GBA (12 desatinných bitov), aby výsledky sedeli.
@@ -24,6 +26,7 @@ Technické rozhodnutia:
 - Vypredaný riadok na trhu zostane do odchodu vypnutý, aby rýchle ťukanie nepredalo tovar pod ním.
 - Záloha je súbor `.txt`, lebo textové súbory sa na telefóne dajú zdieľať.
 - Hra požiada o trvalé úložisko. Prehliadač rozhodne sám, preto je v ponuke záloha.
+- iPhone pri dlhšom podržaní ukazoval ponuku prehliadača aj pri zakázanom označovaní textu. Hra preto dotyk na začiatku zruší a ťuknutie aj ťahanie zoznamu za tlačidlo vyhodnotí sama (`src/ui/touch.ts`).
 
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
