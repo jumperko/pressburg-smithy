@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
-import { ANIMAL_SLOTS, animals, balance, buildings, goods, products, upgrades as workshopUpgrades, type Good } from '../rules/balance';
-import { QUALITIES, emptySurroundings, type GameState } from '../rules/state';
+import { ANIMAL_SLOTS, animals, balance, buildings, goods, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
+import { QUALITIES, emptySurroundings, firstCandidates, noWorkers, type Candidate, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -15,6 +15,8 @@ const upgrades: Record<number, (state: Json) => Json> = {
     goods: { food: 2, water: 2, copper: 0, meat: 0, nails: 0, seeds: 0, ...(state.goods as Json) },
     ...emptySurroundings(),
   }),
+  // W4: zamestnanci
+  2: (state) => ({ ...state, workers: noWorkers(), candidates: firstCandidates() }),
 };
 
 export interface SaveStorage {
@@ -68,6 +70,9 @@ function fits(kind: keyof typeof animals, slot: number) {
   return slot >= firstSlot && slot < firstSlot + slots;
 }
 
+const isPerson = (person: Candidate) =>
+  whole(person.name, 0, balance.workerNames - 1) && whole(person.level, 1, balance.maxWorkerLevel) && whole(person.wage);
+
 function isValid(value: Json) {
   const state = value as unknown as GameState;
   return (
@@ -99,7 +104,16 @@ function isValid(value: Json) {
     state.animals.length === ANIMAL_SLOTS &&
     state.animals.every(
       (animal, slot) => animal === null || (Object.hasOwn(animals, animal.kind) && fits(animal.kind, slot) && whole(animal.boughtDay, 1, state.day)),
-    )
+    ) &&
+    state.workers.length === balance.maxWorkers &&
+    state.workers.every(
+      (worker) =>
+        worker === null ||
+        (isPerson(worker) && whole(worker.days) && tasks.includes(worker.task) &&
+          whole(worker.unpaid, 0, balance.unpaidDaysLimit - 1) && typeof worker.busy === 'boolean'),
+    ) &&
+    state.candidates.length === balance.candidates &&
+    state.candidates.every((person) => person === null || isPerson(person))
   );
 }
 

@@ -49,6 +49,16 @@
     "height": 176,
     "frames": 3
   },
+  "workers": {
+    "width": 32,
+    "height": 56,
+    "frames": 8
+  },
+  "people": {
+    "width": 88,
+    "height": 100,
+    "frames": 8
+  },
   "hammer": {
     "width": 64,
     "height": 64,

@@ -98,6 +98,8 @@ export class Stage {
       glow(context, 0, -40, 230, '255, 120, 40', flicker);
       embers(context, tick);
     }
+    // Pomocník stojí v ľavom dolnom rohu, nech je obrázok orezaný akokoľvek.
+    if (session.helper) drawSprite(context, 'people', 22 - this.width / 2, this.height / 2 - 25, session.helper.name);
     this.pieceGlow(forging.heat, PIECE_Y);
     this.drawPiece(product.picture, forging.heat, 0, PIECE_Y);
     product.spots.forEach((spot, index) => {

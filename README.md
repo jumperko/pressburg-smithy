@@ -2,7 +2,7 @@
 
 Hra o kováčskej dielni pre mobil (PWA). Pravidlá sú prenesené z verzie pre Game Boy Advance (`C:\gba\pressburg-smithy`), zadanie je v `zadanie-web.md`, rozhodnutia v `docs/rozhodnutia-web.md`.
 
-**Stav:** etapa W3 (verzia 0.3), okolie a rast: baňa, les, studňa, jedlo a voda, vylepšenia dielne, dvor so záhonmi a zvieratami, klince a novinky v hre. Hostinec je zamknutý do W4.
+**Stav:** etapa W4 (verzia 0.4), zamestnanci: hostinec, najímanie, úlohy, mzdy, pomoc pri nákove a prehľad práce ráno. Hra má všetko, čo verzia pre GBA. Zostáva W5, vyváženie podľa skutočného hrania.
 
 ## Ovládanie
 
@@ -15,7 +15,7 @@ Hra o kováčskej dielni pre mobil (PWA). Pravidlá sú prenesené z verzie pre 
 
 ## Uložená hra
 
-Hra sa ukladá v zariadení po každej zmene (kovanie, ťažba, obchod, zákazka, voda, dvor, vylepšenie, spánok), v dvoch striedaných kópiách s kontrolným súčtom. Zálohu do súboru a jej načítanie nájdeš v hlavnej ponuke. Pri zmene tvaru `GameState` zvýš `SAVE_VERSION` v `src/game/save.ts` a doplň prevod do `upgrades`.
+Hra sa ukladá v zariadení po každej zmene (kovanie, ťažba, obchod, zákazka, voda, dvor, vylepšenie, pomocníci, spánok), v dvoch striedaných kópiách s kontrolným súčtom. Zálohu do súboru a jej načítanie nájdeš v hlavnej ponuke. Pri zmene tvaru `GameState` zvýš `SAVE_VERSION` v `src/game/save.ts` a doplň prevod do `upgrades`.
 
 **Skúšobný režim:** pridaj na koniec adresy `?test`. Má vlastnú uloženú hru a tlačidlá na suroviny a preskočenie dňa.
 

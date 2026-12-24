@@ -15,7 +15,7 @@ W1 beriem ako schválenú pokynom „pokračuj“ (24. 12. 2026).
 
 Od W3 je v hre zoznam noviniek (changelog). Každá zverejnená verzia v ňom má svoj zápis, slovensky aj anglicky (hráč, 24. 12. 2026).
 
-W2 schválená hráčom 24. 12. 2026.
+W2 a W3 schválené hráčom 24. 12. 2026.
 
 Technické rozhodnutia:
 
@@ -23,7 +23,6 @@ Technické rozhodnutia:
 - Úder sa hodnotí podľa času dotyku, nie podľa času, keď ho prehliadač doručil.
 - Po návrate do aplikácie hra čaká na ťuknutie. Kto pred prestávkou držal tlačidlo, pokračuje opätovným podržaním.
 - Späť na Androide kovanie iba pozastaví.
-- Miesta neskorších etáp sú na obrázkoch so zámkom.
 - Spánok sa opýta, iba ak zostala energia. Posteľ sa dá na telefóne ľahko ťuknúť omylom.
 - Vypredaný riadok na trhu zostane do odchodu vypnutý, aby rýchle ťukanie nepredalo tovar pod ním.
 - Záloha je súbor `.txt`, lebo textové súbory sa na telefóne dajú zdieľať.
@@ -34,6 +33,11 @@ Technické rozhodnutia:
 - Zabitie zvieraťa sa potvrdzuje, lebo sa nedá vrátiť.
 - Po bani a lese je tlačidlo na ďalšiu cestu 0,6 sekundy vypnuté, aby ho nespustilo ťukanie z minihry.
 - Vylepšenia, stavby, zvieratá a záhony sú samostatné obrázky položené na pozadí miesta (`src/ui/places.ts`).
+- Uloženie má od W4 verziu 3. Hra z W3 sa nezmení, iba dostane prvých uchádzačov ako pri prevode na GBA.
+- Uchádzači sedia v hostinci pri stole a najímajú sa ťuknutím na nich. Najatý zo stola zmizne a stojí v dielni.
+- Úloha pomocníka sa vyberá zo zoznamu, kde vidno, čo za deň prinesie. Na GBA sa úlohy prepínali do strán.
+- Práca pomocníkov je v rannom prehľade pod správami o noci, nie na osobitnej obrazovke.
+- Pomocník pri nákove stojí v ľavom dolnom rohu obrázka. Miesto z GBA by bolo na telefóne mimo záberu.
 
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 

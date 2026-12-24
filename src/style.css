@@ -242,11 +242,6 @@ button:focus-visible {
   font-size: clamp(15px, 5.2cqw, 21px);
   white-space: nowrap;
 }
-.closed .sign {
-  padding-left: 3px;
-  color: var(--dim);
-  box-shadow: 0 0 0 2px #6b5a48, 0 0 0 4px var(--line);
-}
 .spot.down .sign,
 .spot:active .sign {
   background: var(--ember);
@@ -650,4 +645,50 @@ button:disabled {
   .product .piece {
     --scale: 1;
   }
+}
+
+/* Pomocníci */
+.work {
+  display: grid;
+  gap: 8px;
+}
+.work .detail {
+  padding: 0;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.person .info {
+  display: grid;
+  gap: 2px;
+}
+.portrait {
+  flex: none;
+  width: 88px;
+  height: 100px;
+  background: url('./assets/grafika/people.png') 0 0 / 100% 800% no-repeat;
+  image-rendering: pixelated;
+}
+.order .pair {
+  justify-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+.warning {
+  color: #ffb4a0;
+}
+.task {
+  padding: 8px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.task.main small {
+  color: inherit;
+}
+.row .locked {
+  min-height: 44px;
 }

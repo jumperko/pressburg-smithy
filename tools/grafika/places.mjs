@@ -290,7 +290,11 @@ export function workshop() {
   // Koberec pri dverách, sudy a uhlie
   barrel(a, 430, 324, 20, 42, 780, 'coal'); barrel(a, 198, 306, 17, 36, 781, 'water');
   for (let i = 0; i < 90; ++i) { const x = 372 + hash(i, 1, 782) * 34, y = 300 + hash(i, 2, 782) * 13; a.px(x, y, 'coal', 0.3 + hash(i, 3, 782) * 0.6); a.px(x + 1, y, 'coal', 0.15); }
-  person(a, 178, 500, 1);
+  // Lavica pomocníkov
+  a.shadow(96, 588, 92, 14, 0.5);
+  beam(a, 18, 552, 168, 566, 784, 0.04);
+  for (const x of [28, 146]) beam(a, x, 566, x + 11, 590, 785 + x, -0.08);
+  person(a, 210, 500, 1);
   a.ambient = [0.62, 0.59, 0.68];
   a.light(321, 214, 330, WARM, 1.0); a.light(438, 126, 260, [0.8, 0.88, 1], 0.45); a.light(60, 560, 360, [1, 0.85, 0.6], 0.35);
   return a;

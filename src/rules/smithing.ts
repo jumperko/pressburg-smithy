@@ -54,6 +54,7 @@ export class Forging {
   private readonly perfectWindow: number;
   private readonly goodWindow: number;
   private readonly hits: number[];
+  private readonly coolingFx: number;
   private heatFx = 0;
   private scoreSum = 0;
   private strikes = 0;
@@ -65,7 +66,9 @@ export class Forging {
   constructor(
     private readonly product: Product,
     skillLevel: number,
+    coolingPercent = 100,
   ) {
+    this.coolingFx = Math.trunc((fx(balance.anvilCooling) * coolingPercent) / 100);
     this.perfectWindow = product.perfectWindow + balance.skillPerfectBonus(skillLevel);
     this.goodWindow = product.goodWindow + balance.skillGoodBonus(skillLevel);
     this.hits = product.spots.map((spot) => spot.hits);
@@ -100,7 +103,7 @@ export class Forging {
       return 'none';
     }
 
-    this.heatFx = Math.max(this.heatFx - fx(balance.anvilCooling), 0);
+    this.heatFx = Math.max(this.heatFx - this.coolingFx, 0);
 
     if (input.spot !== undefined) {
       this.spot = clamp(input.spot, 0, this.hits.length - 1);

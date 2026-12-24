@@ -288,3 +288,18 @@ it('klince majú iba časť na nákove', () => {
   expect(pieceScore(nails, 80, 0, 0)).toBe(80);
   expect(pieceScore(horseshoe, 80, 0, 0)).toBe(48);
 });
+
+describe('pomocník pri mechoch', () => {
+  it('železo chladne o 10 % pomalšie za každú úroveň', () => {
+    const cooled = (percent?: number) => {
+      const forging = new Forging(products[0], 1, percent);
+      while (forging.heat < 90) forging.update(noControls());
+      forging.update({ ...noControls(), bPressed: true });
+      const start = forging.heat;
+      for (let i = 0; i < 100; ++i) forging.update(noControls());
+      return start - forging.heat;
+    };
+    expect(cooled(100)).toBe(cooled());
+    expect(cooled(50) / cooled()).toBeCloseTo(0.5, 1);
+  });
+});

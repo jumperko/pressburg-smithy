@@ -5,6 +5,7 @@ import { GatheringSession, type GatheringKind } from '../game/gathering';
 import { SmithingSession, type Feedback, type SoundName } from '../game/session';
 import type { Product } from '../rules/balance';
 import { noControls, type Controls } from '../rules/smithing';
+import type { Worker } from '../rules/state';
 import { text, type TextKey } from '../texts';
 import { $, setText } from './dom';
 import { Stage } from './stage';
@@ -35,8 +36,8 @@ const clock = new StepClock((withInput, late) => {
   if (session.phase === 'result') clock.stop();
 });
 
-export function startForging(product: Product, skill: number, finished: (session: SmithingSession) => void) {
-  const next = new SmithingSession(product, skill, random, playSound);
+export function startForging(product: Product, skill: number, helper: Worker | null, finished: (session: SmithingSession) => void) {
+  const next = new SmithingSession(product, skill, random, playSound, helper && { name: helper.name, level: helper.level });
   start(next, () => finished(next));
 }
 

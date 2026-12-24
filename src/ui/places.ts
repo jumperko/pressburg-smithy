@@ -5,9 +5,9 @@ import { text, type TextKey } from '../texts';
 import type { IconName } from './dom';
 import type { PlacePicture, SpriteName } from './pictures';
 
-export type PlaceName = 'map' | 'workshop' | 'town' | 'well' | 'yard';
+export type PlaceName = 'map' | 'workshop' | 'town' | 'inn' | 'well' | 'yard';
 export type Target =
-  | PlaceName | 'forge' | 'orders' | 'sleep' | 'market' | 'bench' | 'mine' | 'forest' | 'water' | Building | `plot${number}` | 'closed';
+  | PlaceName | 'forge' | 'orders' | 'sleep' | 'market' | 'bench' | 'mine' | 'forest' | 'water' | 'workers' | Building | `plot${number}` | `guest${number}`;
 
 export interface Spot {
   label: TextKey;
@@ -27,6 +27,8 @@ interface Place {
   title: TextKey;
   picture: PlacePicture;
   back: TextKey;
+  /** Kam vedie Späť, inak na mapu. */
+  parent?: PlaceName;
   status?: IconName[];
   spots: Spot[];
   decor?: (state: GameState) => Decor[];
@@ -38,6 +40,8 @@ const animalFrame: Record<AnimalKind, number> = { chicken: 0, pig: 2, cow: 4 };
 /** Kde stojí zviera z daného miesta v GameState.animals. */
 const animalSpots = [[18, 236], [74, 256], [124, 230], [236, 270], [330, 276]];
 const plotX = [16, 176, 336];
+const guestX = [46, 196, 346];
+export const workerNames = Array.from({ length: balance.workerNames }, (_, name) => `WORKER_${name + 1}` as TextKey);
 
 /** Prázdny, zasiaty dnes, rastie, zrelý. */
 export function plotFrame(state: GameState, plot: number) {
@@ -46,9 +50,17 @@ export function plotFrame(state: GameState, plot: number) {
   return left === 0 ? 3 : left === balance.vegetablesDays ? 1 : 2;
 }
 
-export function plotLabel(state: GameState, plot: number) {
+function plotLabel(state: GameState, plot: number) {
   const frame = plotFrame(state, plot);
   return frame === 0 ? text('PLOT_PLANT') : frame === 3 ? text('PLOT_HARVEST') : text('PLOT_DAYS', vegetablesLeft(state, plot));
+}
+
+/** Nápis na mieste, null keď tam dnes nič nie je. */
+export function spotLabel(state: GameState, { target, label }: Spot) {
+  if (target.startsWith('plot')) return plotLabel(state, Number(target.slice(4)));
+  if (!target.startsWith('guest')) return text(label);
+  const guest = state.candidates[Number(target.slice(5))];
+  return guest && text(workerNames[guest.name]);
 }
 
 export const places: Record<PlaceName, Place> = {
@@ -75,8 +87,10 @@ export const places: Record<PlaceName, Place> = {
       { label: 'PLACE_BED', target: 'sleep', area: [324, 364, 464, 560] },
       { label: 'PLACE_BENCH', target: 'bench', area: [8, 372, 176, 486] },
       { label: 'PLACE_DOOR', target: 'map', area: [2, 90, 108, 262] },
+      { label: 'PLACE_WORKERS', target: 'workers', area: [8, 510, 182, 634] },
     ],
-    decor: ({ upgrades: { prestige, comfort, design } }) => [
+    decor: ({ upgrades: { prestige, comfort, design }, workers }) => [
+      ...workers.flatMap((worker, index) => (worker ? [{ sprite: 'workers', frame: worker.name, x: 24 + index * 48, y: 536 } as const] : [])),
       ...(prestige ? [{ sprite: 'banner', frame: prestige - 1, x: 281, y: 0 } as const] : []),
       ...(design ? [{ sprite: 'shelf', frame: design - 1, x: 406, y: 36 } as const] : []),
       ...(comfort ? [{ sprite: 'bed', frame: comfort - 1, x: 326, y: 366 } as const] : []),
@@ -88,9 +102,23 @@ export const places: Record<PlaceName, Place> = {
     back: 'TO_MAP',
     spots: [
       { label: 'PLACE_MARKET', target: 'market', area: [12, 296, 258, 484] },
-      { label: 'PLACE_INN', target: 'closed', area: [276, 66, 474, 336] },
+      { label: 'PLACE_INN', target: 'inn', area: [276, 66, 474, 336] },
       { label: 'PLACE_GATE', target: 'map', area: [142, 500, 338, 636] },
     ],
+  },
+  inn: {
+    title: 'PLACE_INN',
+    picture: 'bg_inn',
+    back: 'TO_TOWN',
+    parent: 'town',
+    spots: [
+      { label: 'PLACE_INN', target: 'guest0', area: [16, 326, 164, 506] },
+      { label: 'PLACE_INN', target: 'guest1', area: [168, 326, 312, 506] },
+      { label: 'PLACE_INN', target: 'guest2', area: [316, 326, 464, 506] },
+      { label: 'PLACE_DOOR', target: 'town', area: [16, 56, 134, 296] },
+    ],
+    decor: ({ candidates }) =>
+      candidates.flatMap((guest, index) => (guest ? [{ sprite: 'people', frame: guest.name, x: guestX[index], y: 340 }] : [])),
   },
   well: {
     title: 'PLACE_WELL',

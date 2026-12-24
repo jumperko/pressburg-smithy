@@ -126,6 +126,27 @@ export const balance = {
 
   nailsMade: [6, 8, 10, 12], // podľa kvality
 
+  // Zamestnanci
+  maxWorkers: 3,
+  candidates: 3,
+  workerNames: 8,
+  maxWorkerLevel: 5,
+  candidateMaxLevel: 3,
+  unpaidDaysLimit: 3, // potom odíde
+  workerDaysPerLevel: 5, // odpracované dni na ďalšiu úroveň: úroveň × toto
+  workerPlaces: (prestige: number) => Math.min(prestige + 1, 3), // prvé miesto hneď, ďalšie za prestíž
+  workerWage: (level: number) => 2 + level * 3,
+  workerMineTrips: 2,
+  workerForestTrips: 3,
+  workerPoints: (level: number) => level * 2, // ako v minihre
+  workerPieces: (level: number) => 1 + Math.trunc(level / 2), // podkovy alebo várky klincov
+  workerScore: (level: number) => 30 + level * 10, // k tomu 0 až workerScoreLuck
+  workerScoreLuck: 20,
+  workerSales: (level: number) => 2 + level * 2,
+  workerPricePercent: (level: number) => 100 + level * 5,
+  helperEnergyPercent: (level: number) => 5 + level * 3, // ušetrená energia
+  helperCoolingPercent: (level: number) => 100 - level * 10,
+
   // Skúšobný režim: čo pridá jedno ťuknutie
   testMoney: 500,
   testGoods: 30,
@@ -145,6 +166,10 @@ export const goods = {
   seeds: { start: 0, buy: 2, sell: 0 },
 } as const;
 export type Good = keyof typeof goods;
+
+/** Práca sa cez noc vyhodnotí v tomto poradí, kováč tak použije železo z toho istého dňa. */
+export const tasks = ['rest', 'mine', 'forest', 'horseshoes', 'nails', 'help', 'sell'] as const;
+export type Task = (typeof tasks)[number];
 
 export interface GatheringPlace {
   energy: number;

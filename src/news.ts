@@ -10,6 +10,27 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.4',
+    date: '24. 12. 2026',
+    title: { sk: 'Hostinec a pomocníci', en: 'The inn and the workers' },
+    changes: {
+      sk: [
+        'Hostinec v meste je otvorený. Každý týždeň tam prídu traja noví ľudia.',
+        'Najmi až troch pomocníkov. Prvé miesto je hneď, ďalšie otvorí prestíž.',
+        'Pomocníci ťažia, rúbu, kujú, predávajú alebo ti pomáhajú pri nákove.',
+        'Mzda sa platí iba za prácu. Prácou sa pomocníci zlepšujú.',
+        'Ráno vidíš, čo kto spravil.',
+      ],
+      en: [
+        'The inn in town is open. Three new people come every week.',
+        'Hire up to three workers. The first place is free, prestige opens the others.',
+        'Workers mine, cut wood, forge, sell or help you at the anvil.',
+        'You pay only for work done, and workers get better with it.',
+        'Every morning you see what they did.',
+      ],
+    },
+  },
+  {
     version: '0.3',
     date: '24. 12. 2026',
     title: { sk: 'Okolie a rast', en: 'Surroundings and growth' },
