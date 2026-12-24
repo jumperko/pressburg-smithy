@@ -24,6 +24,7 @@ export interface Product {
   iron: number;
   wood: number;
   basePrice: number;
+  customers: number; // koľko kusov za deň kúpi trh pri bežnom dopyte
   orderMin: number; // kusov v zákazke
   orderMax: number;
 }
@@ -162,16 +163,21 @@ export const balance = {
   testReputation: 5,
 } as const;
 
-/** Cena 0: na trhu sa nekupuje alebo nepredáva. */
+export type Stall = 'smith' | 'food';
+const ware = (stall: Stall | null, start: number, buy = 0, supply = 0, sell = 0, customers = 0) => ({ stall, start, buy, supply, sell, customers });
+
+/** Kde sa tovar kupuje a predáva, zásoba na začiatku, nákupná cena a denná zásoba stánku, predajná cena a denný počet kupcov. */
 export const goods = {
-  iron: { start: 5, buy: 10, sell: 6 },
-  wood: { start: 5, buy: 2, sell: 1 },
-  food: { start: 2, buy: 5, sell: 3 },
-  water: { start: 2, buy: 0, sell: 0 },
-  copper: { start: 0, buy: 0, sell: 12 },
-  meat: { start: 0, buy: 0, sell: 8 },
-  nails: { start: 0, buy: 0, sell: 0 },
-  seeds: { start: 0, buy: 2, sell: 0 },
+  iron: ware('smith', 5, 10, 15, 6, 10),
+  wood: ware('smith', 5, 2, 20, 1, 20),
+  food: ware('food', 2, 5, 8, 3, 8),
+  water: ware(null, 2),
+  copper: ware('smith', 0, 25, 3, 12, 4),
+  meat: ware('food', 0, 0, 0, 8, 6),
+  nails: ware(null, 0),
+  seeds: ware('food', 0, 2, 9),
+  milk: ware('food', 0, 6, 4, 4, 6),
+  eggs: ware('food', 0, 5, 6, 3, 6),
 } as const;
 export type Good = keyof typeof goods;
 
@@ -215,9 +221,9 @@ export type Building = keyof typeof buildings;
 export const ANIMAL_SLOTS = 5;
 
 export const animals = {
-  chicken: { price: 15, adultMeat: 3, dailyFood: 1, building: 'coop' },
-  pig: { price: 60, adultMeat: 12, dailyFood: 0, building: 'shed' },
-  cow: { price: 120, adultMeat: 15, dailyFood: 2, building: 'shed' },
+  chicken: { price: 15, adultMeat: 3, gives: 'eggs', daily: 1, building: 'coop' },
+  pig: { price: 60, adultMeat: 12, gives: null, daily: 0, building: 'shed' },
+  cow: { price: 120, adultMeat: 15, gives: 'milk', daily: 2, building: 'shed' },
 } as const;
 export type AnimalKind = keyof typeof animals;
 
@@ -250,6 +256,7 @@ export const products: readonly Product[] = [
     iron: 1,
     wood: 1,
     basePrice: 24,
+    customers: 6,
     orderMin: 2,
     orderMax: 5,
   },
@@ -276,6 +283,7 @@ export const products: readonly Product[] = [
     iron: 3,
     wood: 2,
     basePrice: 90,
+    customers: 2,
     orderMin: 1,
     orderMax: 2,
   },
@@ -303,6 +311,7 @@ export const nails: Product = {
   iron: 1,
   wood: 1,
   basePrice: 0,
+  customers: 0,
   orderMin: 0,
   orderMax: 0,
 };

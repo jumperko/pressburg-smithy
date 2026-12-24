@@ -5,9 +5,10 @@ import type { SmithingSession } from './game/session';
 import { news } from './news';
 import {
   animals, balance, buildings, forest, goods, meatOf, mine, nails, products, tasks, upgrades,
-  type AnimalKind, type Building, type Good, type Product, type Task, type Upgrade,
+  type AnimalKind, type Building, type Good, type Product, type Stall, type Task, type Upgrade,
 } from './rules/balance';
 import {
+  buyPrice, buyersLeft, customersLeft, customersToday, plainMeal, sellPrice, supplyLeft,
   acceptOrder, addTestGoods, animalAge, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
   dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeEnergy, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
@@ -33,7 +34,7 @@ const game = new Game(() => notice('save-failed'));
 
 const productText: Record<Product['id'], TextKey> = { horseshoe: 'PRODUCT_HORSESHOE', sword: 'PRODUCT_SWORD', nails: 'PRODUCT_NAILS' };
 const goodText: Record<Good, TextKey> = {
-  iron: 'GOOD_IRON', wood: 'GOOD_WOOD', food: 'GOOD_FOOD', water: 'GOOD_WATER', copper: 'GOOD_COPPER', meat: 'GOOD_MEAT',
+  milk: 'GOOD_MILK', eggs: 'GOOD_EGGS', iron: 'GOOD_IRON', wood: 'GOOD_WOOD', food: 'GOOD_FOOD', water: 'GOOD_WATER', copper: 'GOOD_COPPER', meat: 'GOOD_MEAT',
   nails: 'GOOD_NAILS', seeds: 'GOOD_SEEDS',
 };
 const animalText: Record<AnimalKind, [young: TextKey, adult: TextKey]> = {
@@ -227,7 +228,8 @@ function openTarget(place: PlaceName, target: Target) {
   switch (target) {
     case 'forge': return showForge();
     case 'orders': return showOrders();
-    case 'market': return showMarket();
+    case 'smithStall': return showStall('smith');
+    case 'foodStall': return showStall('food');
     case 'sleep': return askSleep(place);
     case 'bench': return showBench();
     case 'workers': return showWorkers();
@@ -680,7 +682,7 @@ function showAnimals(building: Building, message = '') {
     const animal = state.animals[slot];
     if (!animal) return el('div', 'row', el('span', 'info', text('EMPTY_PLACE'), el('small', '', text('EMPTY_ABOUT'))));
     const meat = meatOf(animal.kind, animalAge(state, animal));
-    const { dailyFood } = animals[animal.kind];
+    const { gives, daily } = animals[animal.kind];
     const button = el('button', 'narrow', text('SLAUGHTER'));
     button.addEventListener('click', () => {
       audio.play('select');
@@ -694,68 +696,101 @@ function showAnimals(building: Building, message = '') {
     return el('div', 'row', el('span', 'info', animalName(animal),
       el('small', '', text('ANIMAL_AGE', animalAge(state, animal))),
       el('small', '', text('ANIMAL_MEAT', meat)),
-      isAdult(state, animal) && dailyFood > 0 && el('small', '', text('ANIMAL_FOOD', dailyFood))), button);
+      isAdult(state, animal) && gives !== null && el('small', '', text('ANIMAL_GIVES', text(goodText[gives]), daily))), button);
   });
-  showSheet(text(buildingText[building][0]), rows, [backButton(toYard)], toYard, message, ['food', 'meat']);
+  showSheet(text(buildingText[building][0]), rows, [backButton(toYard)], toYard, message, ['meat', 'milk', 'eggs']);
 }
 
-// ---------- Trh ----------
+// ---------- Stánky ----------
 
-function trade(done: boolean, message: string, shown: Set<string>) {
-  if (done) {
-    audio.play('hit_good', 0.5);
-    game.save();
-  } else {
-    audio.play('hit_poor');
-  }
-  showMarket(message, shown);
-}
+type Side = 'sell' | 'buy';
+const stallText: Record<Stall, TextKey> = { smith: 'PLACE_SMITH_STALL', food: 'PLACE_FOOD_STALL' };
+/** Naposledy otvorená strana stánku. */
+const stallSide: Record<Stall, Side> = { smith: 'sell', food: 'buy' };
+const signed = (value: number) => `${value > 0 ? '+' : ''}${value}\u00a0%`;
 
-/** Vypredané riadky zostanú do odchodu, aby rýchle ťukanie nepredalo tovar pod nimi. */
-function showMarket(message = '', shown = new Set<string>()) {
+/** Vypredané kusy zostanú do odchodu, aby rýchle ťukanie nepredalo tovar pod nimi. */
+function showStall(stall: Stall, message = '', shown = new Set<string>()) {
   const { state } = game;
-  const row = (key: string, name: Node | string, have: number, verb: TextKey, cost: number, enabled: boolean, action: () => void) => {
-    const button = el('button', '', text(verb), amount('money', cost));
+  const side = stallSide[stall];
+  const trade = (done: boolean, result: string) => {
+    if (done) {
+      audio.play('hit_good', 0.5);
+      game.save();
+    } else {
+      audio.play('hit_poor');
+    }
+    showStall(stall, result, shown);
+  };
+  const row = (key: string, image: IconName | null, name: Node | string, details: string[], cost: number, enabled: boolean, action: () => void) => {
+    const button = el('button', '', text(side === 'sell' ? 'MARKET_SELL' : 'MARKET_BUY'), amount('money', cost));
     button.dataset.key = key;
     button.disabled = !enabled;
     button.addEventListener('click', action);
-    return el('div', 'row', el('span', 'info', name, el('small', '', text('MARKET_HAVE', have))), button);
+    return el('div', 'row', image && icon(image), el('span', 'info', name, ...details.map((line) => el('small', '', line))), button);
   };
 
-  const demand = products.map((product, index) => {
-    const value = state.demand[index];
-    const cheaper = glut(state, index);
-    return el('span', 'demand', `${text(productText[product.id])} ${value > 0 ? '+' : ''}${value} %`, cheaper > 0 && el('small', '', ` ${text('GLUT', cheaper)}`));
-  });
-  const names = Object.keys(goods) as Good[];
-  const buying = names.filter((good) => goods[good].buy).map((good) =>
-    row(`buy-${good}`, text(goodText[good]), state.goods[good], 'MARKET_BUY', goods[good].buy, true, () => {
-      const poor = state.money < goods[good].buy;
+  const wares = (Object.keys(goods) as Good[]).filter((good) => goods[good].stall === stall && goods[good][side]);
+  const rows: Node[] = wares.map((good) => {
+    const name = text(goodText[good]);
+    const have = text('MARKET_HAVE', state.goods[good]);
+    const trend = state.trends[good] ? [text('MARKET_TREND', signed(state.trends[good]))] : [];
+    if (side === 'sell') {
+      const left = buyersLeft(state, good);
+      const cost = sellPrice(state, good);
+      return row(`sell-${good}`, good, name, [`${have} · ${left ? text('MARKET_WANTS', left) : text('MARKET_ENOUGH')}`, ...trend], cost,
+        left > 0 && state.goods[good] > 0, () => trade(sellGood(state, good), text('SOLD', cost)));
+    }
+    const left = supplyLeft(state, good);
+    const cost = buyPrice(state, good);
+    return row(`buy-${good}`, good, name, [`${have} · ${left ? text('MARKET_SUPPLY', left) : text('MARKET_EMPTY')}`, ...trend], cost, left > 0, () => {
+      const poor = state.money < cost;
       const done = buyGood(state, good);
-      trade(done, done ? text('BOUGHT', text(goodText[good])) : text(poor ? 'NO_MONEY' : 'STORE_FULL'), shown);
-    }),
-  );
-  const owned = (key: string, count: number) => {
-    if (count) shown.add(key);
-    return shown.has(key);
-  };
-  const selling = names.filter((good) => goods[good].sell && owned(`sell-${good}`, state.goods[good])).map((good) =>
-    row(`sell-${good}`, text(goodText[good]), state.goods[good], 'MARKET_SELL', goods[good].sell, state.goods[good] > 0, () =>
-      trade(sellGood(state, good), text('SOLD', goods[good].sell), shown),
-    ),
-  );
-  const pieces: Node[] = [];
-  products.forEach((product, index) =>
-    state.stock[index].forEach((count, quality) => {
-      const key = `${product.id}-${quality}`;
-      if (!owned(key, count)) return;
-      const cost = price(state, index, quality);
-      const name = el('span', '', `${productName(index)} · ${text(qualityText[quality])}`);
-      pieces.push(
-        row(key, name, count, 'MARKET_SELL', cost, count > 0, () => trade(sellPiece(state, index, quality), text('SOLD', cost), shown)),
-      );
-    }),
-  );
+      trade(done, done ? text('BOUGHT', name) : text(poor ? 'NO_MONEY' : 'STORE_FULL'));
+    });
+  });
+
+  if (stall === 'smith' && side === 'sell') {
+    rows.unshift(...products.flatMap((product, index) => {
+      const left = customersLeft(state, index);
+      const cheaper = glut(state, index);
+      const about = [text('MARKET_DEMAND', signed(state.demand[index])), left ? text('MARKET_CUSTOMERS', left, customersToday(state, index)) : text('MARKET_ENOUGH')];
+      if (cheaper) about.push(text('GLUT', cheaper));
+      const pieces = state.stock[index].flatMap((count, quality) => {
+        const key = `${product.id}-${quality}`;
+        if (count) shown.add(key);
+        if (!shown.has(key)) return [];
+        const cost = price(state, index, quality);
+        return [row(key, null, text(qualityText[quality]), [text('MARKET_HAVE', count)], cost, count > 0 && left > 0, () =>
+          trade(sellPiece(state, index, quality), text('SOLD', cost)))];
+      });
+      return [
+        el('h3', '', productName(index), el('small', '', about.join(' · '))),
+        ...(pieces.length ? pieces : [el('p', 'detail', text('NOTHING_FORGED'))]),
+      ];
+    }), el('h3', '', text('MARKET_MATERIALS')));
+  }
+  if (stall === 'food' && side === 'buy') rows.push(...youngAnimals(trade));
+
+  const tabs = el('div', 'tabs', ...(['sell', 'buy'] as const).map((name) => {
+    const tab = el('button', name === side ? 'main' : '', text(name === 'sell' ? 'TAB_SELL' : 'TAB_BUY'));
+    tab.dataset.key = `tab-${name}`;
+    tab.setAttribute('aria-pressed', String(name === side));
+    tab.addEventListener('click', () => {
+      audio.play('select');
+      stallSide[stall] = name;
+      $('list').scrollTop = 0;
+      showStall(stall);
+    });
+    return tab;
+  }));
+  const back = () => showPlace('town');
+  showSheet(text(stallText[stall]), [tabs, ...rows], [backButton(back)], back, message);
+}
+
+/** Mláďatá sa kupujú, keď stojí ich stavba. */
+function youngAnimals(trade: (done: boolean, result: string) => void) {
+  const { state } = game;
   const young = (Object.keys(animals) as AnimalKind[]).filter((kind) => state.buildings[animals[kind].building]).map((kind) => {
     const { price: cost, building } = animals[kind];
     const slots = slotsOf(building);
@@ -766,19 +801,11 @@ function showMarket(message = '', shown = new Set<string>()) {
     button.addEventListener('click', () => {
       const poor = state.money < cost;
       const done = buyAnimal(state, kind);
-      trade(done, done ? text('BOUGHT', name) : text(poor ? 'NO_MONEY' : 'NO_PLACE'), shown);
+      trade(done, done ? text('BOUGHT', name) : text(poor ? 'NO_MONEY' : 'NO_PLACE'));
     });
     return el('div', 'row', el('span', 'info', name, el('small', '', text('MARKET_PLACES', used, slots.length))), button);
   });
-  const back = () => showPlace('town');
-  showSheet(text('PLACE_MARKET'), [
-    el('h3', '', text('MARKET_DEMAND')), el('div', 'demands', ...demand),
-    el('h3', '', text('MARKET_SELL')),
-    ...(pieces.length ? pieces : [el('p', 'detail', text('NOTHING_FORGED'))]),
-    ...selling,
-    el('h3', '', text('MARKET_BUY')), ...buying,
-    ...(young.length ? [el('h3', '', text('MARKET_ANIMALS')), ...young] : []),
-  ], [backButton(back)], back, message);
+  return young.length ? [el('h3', '', text('MARKET_ANIMALS')), ...young] : [];
 }
 
 // ---------- Zákazky ----------
@@ -842,12 +869,12 @@ function showSupper(place: PlaceName) {
   showSheet(text('SUPPER'), [
     ...(state.energy ? [el('p', 'detail', text('SLEEP_DETAIL', state.energy))] : []),
     meal('meat', text('GOOD_MEAT'), balance.meatEnergy),
-    ...(state.goods.food ? [meal('food', text('GOOD_FOOD'), balance.foodEnergy)] : []),
+    ...(['food', 'eggs', 'milk'] as const).filter((good) => state.goods[good]).map((good) => meal(good, text(goodText[good]), balance.foodEnergy)),
     meal('nothing', text('SUPPER_NOTHING')),
   ], [backButton(back)], back, '', ['meat', 'food', 'water']);
 }
 
-function goSleep(place: PlaceName, supper: Supper = 'food') {
+function goSleep(place: PlaceName, supper: Supper = plainMeal(game.state)) {
   const report = sleep(game.state, random, supper);
   audio.play('select');
   game.save();
@@ -857,7 +884,7 @@ function goSleep(place: PlaceName, supper: Supper = 'food') {
   if (report.ate) lines.push(text('MORNING_ATE', report.mealEnergy));
   if (report.drank) lines.push(text('MORNING_DRANK', balance.waterEnergy));
   if (comfort) lines.push(text('MORNING_BED', comfort * balance.comfortSleepEnergy));
-  if (report.yardFood) lines.push(text('MORNING_YARD', report.yardFood));
+  for (const good of ['eggs', 'milk'] as const) if (report[good]) lines.push(text('MORNING_YARD', text(goodText[good]), report[good]));
   if (report.vegetables) lines.push(text('MORNING_VEGETABLES'));
   if (report.rent) lines.push(text(report.rentPaid ? 'RENT_PAID' : 'RENT_UNPAID', report.rent));
   if (daysToNewWeek(game.state) === 1) lines.push(text('RENT_TOMORROW', rentSoFar(game.state) + game.state.debt));
@@ -872,7 +899,7 @@ function goSleep(place: PlaceName, supper: Supper = 'food') {
 // ---------- Prehľad dielne ----------
 
 const goodUse: Record<Good, TextKey> = {
-  iron: 'USE_IRON', wood: 'USE_WOOD', food: 'USE_FOOD', water: 'USE_WATER', copper: 'USE_COPPER', meat: 'USE_MEAT',
+  milk: 'USE_FOOD', eggs: 'USE_FOOD', iron: 'USE_IRON', wood: 'USE_WOOD', food: 'USE_FOOD', water: 'USE_WATER', copper: 'USE_COPPER', meat: 'USE_MEAT',
   nails: 'USE_NAILS', seeds: 'USE_SEEDS',
 };
 

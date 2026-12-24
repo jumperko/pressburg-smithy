@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
 import { ANIMAL_SLOTS, animals, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
-import { QUALITIES, emptySurroundings, firstCandidates, newAccounts, noWorkers, type Candidate, type Worker, type GameState } from '../rules/state';
+import { QUALITIES, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Candidate, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -27,6 +27,8 @@ const upgrades: Record<number, (state: Json) => Json> = {
     }),
     ...newAccounts(state.day as number),
   }),
+  // 0.6: dva stánky s denným dopytom a zásobou, mlieko a vajcia
+  4: (state) => ({ ...state, goods: { ...(state.goods as Json), milk: 0, eggs: 0 }, ...newTrade() }),
 };
 
 export interface SaveStorage {
@@ -87,6 +89,8 @@ const productIds: string[] = [...products, nails].map((product) => product.id);
 const areLessons = (lessons: Worker['lessons']) =>
   Object.entries(lessons).every(([id, lesson]) => productIds.includes(id) && whole(lesson.count, 0, balance.teachPieces) && whole(lesson.best, 0, 100));
 
+const forEveryGood = (values: Record<Good, number>, min = 0, max?: number) => (Object.keys(goods) as Good[]).every((good) => whole(values[good], min, max));
+
 function isValid(value: Json) {
   const state = value as unknown as GameState;
   return (
@@ -130,7 +134,12 @@ function isValid(value: Json) {
     state.candidates.every((person) => person === null || isPerson(person)) &&
     state.sold.length === products.length &&
     [...state.sold, state.earned, state.debt, state.totals.forged, state.totals.orders, state.totals.earned].every((number) => whole(number)) &&
-    whole(state.totals.since, 1, state.day)
+    whole(state.totals.since, 1, state.day) &&
+    forEveryGood(state.trends, balance.demandMin, balance.demandMax) &&
+    state.today.pieces.length === products.length &&
+    state.today.pieces.every((count) => whole(count)) &&
+    forEveryGood(state.today.sold) &&
+    forEveryGood(state.today.bought)
   );
 }
 

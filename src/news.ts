@@ -10,6 +10,27 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.6',
+    date: '24. 12. 2026',
+    title: { sk: 'Dva stánky', en: 'Two stalls' },
+    changes: {
+      sk: [
+        'V meste sú dva stánky: kováčsky a potraviny. Každý má zvlášť nákup a predaj.',
+        'Kupcov je každý deň obmedzený počet, asi 6 na podkovy a 2 na meče. Pri dobrom dopyte ich príde viac.',
+        'Stánky majú dennú zásobu tovaru a ich ceny sa menia každý týždeň.',
+        'Kravy dávajú mlieko a sliepky vajcia. Dajú sa zjesť na večeru, predať aj kúpiť.',
+        'Meď sa dá kúpiť, najviac 3 za deň.',
+      ],
+      en: [
+        'There are two stalls in the town: the smith’s stall and the food stall. Each has separate buying and selling.',
+        'The number of customers is limited every day, about 6 for horseshoes and 2 for swords. Good demand brings more.',
+        'Stalls have a daily supply of goods and their prices change every week.',
+        'Cows give milk and chickens give eggs. Eat them for supper, sell them or buy them.',
+        'You can buy copper, 3 a day at most.',
+      ],
+    },
+  },
+  {
     version: '0.5',
     date: '24. 12. 2026',
     title: { sk: 'Činža a učni', en: 'Rent and apprentices' },

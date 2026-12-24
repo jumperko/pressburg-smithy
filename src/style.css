@@ -173,7 +173,7 @@ button:focus-visible {
   display: inline-block;
   width: 24px;
   height: 24px;
-  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 336px no-repeat;
+  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 384px no-repeat;
   image-rendering: pixelated;
 }
 .amount {
@@ -372,11 +372,6 @@ small {
   padding-left: 22px;
   display: grid;
   gap: 6px;
-}
-.demands {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
 }
 .row,
 .order {
@@ -730,4 +725,19 @@ button:disabled {
 }
 .task.closed {
   background: var(--stone);
+}
+
+/* Stánky: nákup a predaj */
+.tabs {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 4px 0 8px;
+  background: var(--night);
+}
+#list h3 small {
+  display: block;
 }

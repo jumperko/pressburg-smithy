@@ -302,6 +302,11 @@ function icon(a, frame) {
   } else if (frame === 12) for (const x of [6, 16]) {
     a.shape(x - 5, 2, x + 5, 22, (px, py) => (py >= 2 && py <= 5 && Math.abs(px - x) <= 4) || (py > 5 && Math.abs(px - x) <= 2 * Math.min(1, (23 - py) / 7)), 'steel', (px) => 0.8 - (px - x) * 0.07, 0.1);
   } else if (frame === 13) for (const [x, y] of [[7, 7], [16, 9], [9, 17], [18, 18]]) a.shape(x - 4, y - 5, x + 4, y + 5, (px, py) => Math.hypot((px - x) / 3.4, (py - y) / 4.6) <= 1, 'brass', (px, py) => 0.72 - (px - x + py - y) * 0.05, 0.12);
+  else if (frame === 14) {
+    // Džbán mlieka
+    a.shape(15, 6, 23, 18, (x, y) => { const d = Math.hypot(x - 17, y - 12); return d <= 5.5 && d > 3 && x >= 16; }, 'leather', () => 0.75, 0.05);
+    a.shape(3, 3, 18, 23, (x, y) => y >= 3 && y <= 22 && Math.abs(x - 10.5) <= (y < 8 ? 4.5 : Math.min(4.5 + (y - 8) * 0.8, 7)), 'leather', (x, y) => (y < 6 ? ['plaster', 1] : 0.85 - (x - 10) * 0.035));
+  } else if (frame === 15) for (const [x, y] of [[7, 9], [16, 8], [11, 16]]) a.shape(x - 6, y - 7, x + 6, y + 7, (px, py) => Math.hypot((px - x) / (py < y ? 4.4 : 5.2), (py - y) / 6.4) <= 1, 'plaster', (px, py) => 0.92 - (px - x + py - y) * 0.03, 0.15);
   else {
     a.shape(5, 1, 19, 12, (x, y) => { const d = Math.hypot(x - 11.5, (y - 8) * 0.95); return d <= 6.5 && d > 3.2 && y < 11; }, 'steel', () => 0.7, 0.05);
     a.shape(3, 10, 20, 22, (x, y) => x >= 3 && x <= 20 && y >= 10 && y <= 22, 'brass', (x, y) => (Math.hypot(x - 11.5, y - 15) < 2 || (Math.abs(x - 11.5) < 1 && y > 15 && y < 19) ? ['coal', 0] : lit(x, y) - 0.1), 0.05);
@@ -312,7 +317,7 @@ function icon(a, frame) {
 const dim = (art) => Object.assign(art, { ambient: [0.86, 0.76, 0.74] });
 
 export const sprites = {
-  icons: () => sheet(24, 24, 14, icon),
+  icons: () => sheet(24, 24, 16, icon),
   workpieces: () => sheet(256, 128, 3, (a, frame) => [horseshoe, sword, nailPieces][frame](a)),
   tools: () => sheet(64, 64, 2, tool),
   plot: () => sheet(128, 100, 4, plot),

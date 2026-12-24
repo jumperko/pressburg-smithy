@@ -50,6 +50,18 @@ Zmeny pravidiel oproti GBA, dohodnuté s hráčom 24. 12. 2026 (verzia 0.5):
 - Uloženie má verziu 4. Kto vo W4 koval podkovy alebo klince, ten ich vie, akoby sa učil na 90 bodoch.
 - Simulácia, dobrá práca s pomocníkmi a vylepšeniami, 70 dní: predtým asi 22 200 denárov, teraz asi 10 500.
 
+Dva stánky, dohodnuté s hráčom 24. 12. 2026 (verzia 0.6):
+
+- Kováčsky stánok má výrobky, železo, drevo a meď. Potraviny majú jedlo, semená, mlieko, vajcia, mäso a mláďatá. Každý má zvlášť predaj a nákup.
+- Trh denne kúpi pri bežnom dopyte 6 podkov a 2 meče. Dopyt -30 až +40 % mení cenu aj počet kupcov. Kvality majú spoločných kupcov. Predaj cez pomocníka berie tých istých kupcov.
+- Zľava 3 % za každý predaný kus do nového týždňa zostáva z verzie 0.5.
+- Suroviny a potraviny majú denný počet kupcov, dennú zásobu a týždennú zmenu ceny v rovnakom rozsahu. Čísla sú v tabuľke `goods` v balance.ts, okrem medi (25 denárov, 3 denne) a príkladov z dohody (15 železa, 20 dreva, 8 jedál) som ich určil sám.
+- Prvý týždeň novej alebo prevedenej hry platia bežné ceny surovín.
+- Krava dáva denne 2 mlieka, sliepka 1 vajce. Na večeru dajú +20 ako jedlo. Bez pýtania sa zje najprv jedlo, potom vajce, potom mlieko.
+- Mäso stánok iba kupuje, nepredáva.
+- Uloženie má verziu 5.
+- Simulácia, dobrá práca s pomocníkmi, 70 dní: asi 10 700 denárov, vo verzii 0.5 asi 10 500.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

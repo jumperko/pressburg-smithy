@@ -2,7 +2,7 @@
 
 Hra o kováčskej dielni pre mobil (PWA). Pravidlá sú prenesené z verzie pre Game Boy Advance (`C:\gba\pressburg-smithy`), zadanie je v `zadanie-web.md`, rozhodnutia v `docs/rozhodnutia-web.md`.
 
-**Stav:** etapa W5 (verzia 0.5), vyváženie podľa hrania: činža, nasýtený trh, učenie pomocníkov, pomoc na dvore a prehľad dielne. Oproti verzii pre GBA sa tým pravidlá zámerne líšia, pozri docs/rozhodnutia-web.md.
+**Stav:** etapa W5 (verzia 0.6), vyváženie podľa hrania: činža, dva stánky s denným dopytom a zásobou, učenie pomocníkov, pomoc na dvore, mlieko a vajcia, prehľad dielne. Oproti verzii pre GBA sa tým pravidlá zámerne líšia, pozri docs/rozhodnutia-web.md.
 
 ## Ovládanie
 

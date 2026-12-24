@@ -300,6 +300,36 @@ export function workshop() {
   return a;
 }
 
+/** Stánok s pruhovanou plachtou, x a y je ľavý horný roh, každá debna je široká 44 bodov. */
+function stall(a, { x: left, y: top, crates, stripe: color, apron, seed, front = 48 }) {
+  const width = crates.length * 44 + 24, right = left + width, middle = left + width / 2, board = top + 128, base = board + front + 4;
+  a.shadow(middle, base + 4, width / 2, 20, 0.55);
+  for (const x of [left + 16, right - 24]) beam(a, x, top + 34, x + 7, base, seed + x, 0);
+  a.shape(left + 14, board, right - 14, base + 2, box(left + 16, board, right - 16, base), 'wood', (x, y) => grain(x, y, seed + 1) + 0.02 - ((y - board) % 18 < 2 ? 0.25 : 0));
+  a.shape(left + 10, board - 28, right - 10, board + 2, (x, y) => y >= board - 26 && y <= board + 1 && x >= left + 12 + (board + 1 - y) * 0.2 && x <= right - 12 - (board + 1 - y) * 0.2, 'wood', (x, y) => grain(x, y * 2, seed + 2) + 0.12);
+  const r = randoms(seed + 3);
+  crates.forEach((ramp, index) => {
+    const x = left + 18 + index * 44;
+    for (let i = 0; i < 26; ++i) {
+      const px = x + r(4, 27), py = board - 28 + r(-6, 9) + Math.abs(px - x - 16) * 0.25, rad = ramp === 'steel' ? 3 : 4;
+      a.shape(px - rad, py - rad, px + rad, py + rad, (u, v) => Math.hypot(u - px, v - py) <= rad, ramp, (u, v) => 0.68 - (u - px + v - py) * 0.07, 0.1);
+    }
+    beam(a, x, board - 20, x + 32, board - 4, seed + 4 + index, 0.06);
+  });
+  // Pruhovaná plachta
+  a.shape(left - 4, top - 4, right + 4, top + 78, (x, y) => {
+    const bottom = top + 60 + 9 * Math.abs(Math.sin(((x - left) / 24) * Math.PI)), slope = Math.max(0, top + 52 - y) * 0.3;
+    return y >= top && y <= bottom && x >= left + slope && x <= right - slope;
+  }, color, (x, y) => {
+    const stripe = Math.floor((middle - (middle - x) / (1 - Math.max(0, top + 52 - y) * 0.0025) - left) / 24) % 2;
+    const v = 0.68 - (y - top) / 330 + (fbm(x / 16, y / 12, seed + 5) - 0.5) * 0.2 - (y > top + 52 ? 0.14 : 0);
+    return stripe ? ['plaster', v + 0.18] : [color, v];
+  }, 0.02);
+  for (let y = top + 78; y < top + 98; ++y) for (let x = left + 24; x < right - 24; ++x) a.shade[y * W + x] *= 0.62;
+  person(a, Math.round(middle), top + 96, 2, apron === 'leather' ? 'grass' : 'water', apron);
+  beam(a, middle - 20, board - 22, middle + 20, board - 4, seed + 9, 0.06);
+}
+
 export function town() {
   const a = new Art(W, H);
   // Obloha a hrad v diaľke
@@ -331,35 +361,10 @@ export function town() {
     return mug ? ['brass', y < 231 ? 1 : 0.65 - (x - 268) * 0.03] : grain(x, y, 843) - 0.12;
   });
   barrel(a, 300, 346, 17, 34, 844); barrel(a, 456, 350, 18, 36, 845);
-  // Lavica
-  a.shadow(424, 372, 32, 7, 0.4); beam(a, 398, 350, 446, 358, 846, 0.1); beam(a, 402, 358, 407, 370, 847); beam(a, 437, 358, 442, 370, 848);
 
-  // Trhový stánok
-  a.shadow(134, 482, 122, 24, 0.55);
-  for (const x of [28, 232]) beam(a, x, 330, x + 7, 478, 850 + x, 0);
-  a.shape(26, 420, 242, 480, box(28, 424, 240, 478), 'wood', (x, y) => grain(x, y, 851) + 0.02 - ((y - 424) % 18 < 2 ? 0.25 : 0));
-  a.shape(22, 396, 246, 426, (x, y) => y >= 398 && y <= 425 && x >= 24 + (425 - y) * 0.2 && x <= 244 - (425 - y) * 0.2, 'wood', (x, y) => grain(x, y * 2, 852) + 0.12);
-  const crates = [[32, 'roof'], [76, 'brass'], [120, 'leaf'], [164, 'steel'], [208, 'wood']];
-  const r = randoms(853);
-  for (const [x, ramp] of crates) {
-    for (let i = 0; i < 26; ++i) {
-      const px = x + r(4, 27), py = 396 + r(-6, 9) + Math.abs(px - x - 16) * 0.25, rad = ramp === 'steel' ? 3 : 4;
-      a.shape(px - rad, py - rad, px + rad, py + rad, (u, v) => Math.hypot(u - px, v - py) <= rad, ramp, (u, v) => 0.68 - (u - px + v - py) * 0.07, 0.1);
-    }
-    beam(a, x, 404, x + 32, 420, 854 + x, 0.06);
-  }
-  // Pruhovaná plachta
-  a.shape(8, 296, 260, 378, (x, y) => {
-    const top = 300, bottom = 360 + 9 * Math.abs(Math.sin(((x - 12) / 24) * Math.PI));
-    return y >= top && y <= bottom && x >= 12 + Math.max(0, 352 - y) * 0.3 && x <= 256 - Math.max(0, 352 - y) * 0.3;
-  }, 'roof', (x, y) => {
-    const stripe = Math.floor((134 - (134 - x) / (1 - Math.max(0, 352 - y) * 0.0025) - 12) / 24) % 2;
-    const v = 0.68 - (y - 300) / 330 + (fbm(x / 16, y / 12, 855) - 0.5) * 0.2 - (y > 352 ? 0.14 : 0);
-    return stripe ? ['plaster', v + 0.18] : ['roof', v];
-  }, 0.02);
-  for (let y = 378; y < 398; ++y) for (let x = 36; x < 232; ++x) a.shade[y * W + x] *= 0.62;
-  person(a, 134, 396, 2, 'grass', null);
-  beam(a, 60, 404, 92, 420, 930, 0.06);
+  // Kováčsky stánok so železom, drevom, meďou a podkovami, vedľa stánok s potravinami
+  stall(a, { x: 12, y: 246, crates: ['steel', 'wood', 'roof', 'iron', 'steel'], stripe: 'roof', apron: 'leather', seed: 850 });
+  stall(a, { x: 270, y: 344, crates: ['leaf', 'brass', 'plaster', 'cloth'], stripe: 'leaf', apron: 'plaster', seed: 880, front: 30 });
 
   // Hradby s bránou dole
   a.shadow(240, 596, 250, 20, 0.3);
@@ -378,7 +383,7 @@ export function town() {
     if (y > 606) return ['dirt', 0.35 + (noise(x / 7, y / 5, 865) - 0.5) * 0.3];
     return y < 580 && ((x - 206) % 11 < 3 || (y - 550) % 11 < 3) ? ['iron', 0.5] : 0.12;
   }, 0);
-  person(a, 262, 440, 3, 'water', null); person(a, 300, 448, 0, 'brass', null);
+  person(a, 64, 508, 3, 'water', null); person(a, 104, 516, 0, 'brass', null); person(a, 246, 500, 4, 'cloth', null);
   a.ambient = [1.04, 0.99, 0.92];
   a.light(376, 300, 120, WARM, 0.25);
   return a;

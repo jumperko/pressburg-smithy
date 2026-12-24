@@ -63,12 +63,22 @@ export interface GameState {
   workers: (Worker | null)[];
   candidates: (Candidate | null)[]; // null je už najatý
   sold: number[]; // predané kusy výrobku tento týždeň, znižujú jeho cenu
+  trends: Record<Good, number>; // percentá k cenám surovín a potravín tento týždeň
+  today: Today;
   earned: number; // tržby tento týždeň, z nich sa počíta činža
   debt: number; // nezaplatená činža
   totals: { since: number; forged: number; orders: number; earned: number }; // štatistiky od dňa since
 }
 
-export type Supper = 'nothing' | 'food' | 'meat';
+/** Čo sa dnes na trhu predalo a kúpilo, ráno začína od nuly. */
+export interface Today {
+  pieces: number[]; // [výrobok]
+  sold: Record<Good, number>;
+  bought: Record<Good, number>;
+}
+
+export type Meal = 'food' | 'meat' | 'milk' | 'eggs';
+export type Supper = 'nothing' | Meal;
 
 export interface WorkReport {
   result: 'worked' | 'nothing_to_do' | 'not_paid' | 'left';
@@ -87,7 +97,8 @@ export interface DayReport {
   ate: boolean;
   drank: boolean;
   mealEnergy: number;
-  yardFood: number; // vajcia a mlieko
+  eggs: number; // z dvora
+  milk: number;
   vegetables: boolean; // niektorá zelenina práve dorástla
   wages: number;
   work: WorkReport[]; // bez tých, čo odpočívali
@@ -101,11 +112,16 @@ export const emptyOrder = (): Order => ({
   status: 'empty', product: 0, count: 0, minQuality: 0, days: 0, lastDay: 0, reward: 0,
 });
 
-const rollDemand = (random: RandomInt) =>
-  products.map(() => {
-    const steps = (balance.demandMax - balance.demandMin) / balance.demandStep + 1;
-    return balance.demandMin + random(steps) * balance.demandStep;
-  });
+function rollPercent(random: RandomInt) {
+  const steps = (balance.demandMax - balance.demandMin) / balance.demandStep + 1;
+  return balance.demandMin + random(steps) * balance.demandStep;
+}
+const rollDemand = (random: RandomInt) => products.map(() => rollPercent(random));
+
+const forGoods = (value: () => number) => Object.fromEntries(Object.keys(goods).map((good) => [good, value()])) as Record<Good, number>;
+const newToday = (): Today => ({ pieces: products.map(() => 0), sold: forGoods(() => 0), bought: forGoods(() => 0) });
+/** Bežné ceny a nedotknutý trh, platí v prvom týždni a po prevode staršej hry. */
+export const newTrade = () => ({ trends: forGoods(() => 0), today: newToday() });
 
 /** Dielňa bez vylepšení a prázdny dvor. */
 export const emptySurroundings = () => ({
@@ -150,6 +166,7 @@ export function newGame(random: RandomInt): GameState {
     workers: noWorkers(),
     candidates: rollCandidates([], random),
     ...newAccounts(1),
+    ...newTrade(),
   };
 }
 
@@ -220,26 +237,43 @@ function earn(state: GameState, money: number) {
   state.totals.earned += money;
 }
 
+const withPercent = (value: number, percent: number) => value && Math.max(Math.round((value * (100 + percent)) / 100), 1);
+
+/** Koľko kusov výrobku ešte dnes trh kúpi. Dopyt mení aj počet kupcov, nielen cenu. */
+export const customersToday = (state: GameState, product: number) => withPercent(products[product].customers, state.demand[product]);
+export const customersLeft = (state: GameState, product: number) => Math.max(customersToday(state, product) - state.today.pieces[product], 0);
+
+/** To isté pre suroviny a potraviny a koľko ich má stánok dnes ešte na predaj. */
+export const buyersLeft = (state: GameState, good: Good) =>
+  Math.max(withPercent(goods[good].customers, state.trends[good]) - state.today.sold[good], 0);
+export const supplyLeft = (state: GameState, good: Good) => Math.max(goods[good].supply - state.today.bought[good], 0);
+
+export const buyPrice = (state: GameState, good: Good) => withPercent(goods[good].buy, state.trends[good]);
+export const sellPrice = (state: GameState, good: Good) => withPercent(goods[good].sell, state.trends[good]);
+
 export function buyGood(state: GameState, good: Good) {
-  const cost = goods[good].buy;
-  if (!cost || state.money < cost || state.goods[good] >= balance.maxGoods) return false;
+  const cost = buyPrice(state, good);
+  if (!supplyLeft(state, good) || state.money < cost || state.goods[good] >= balance.maxGoods) return false;
   state.money -= cost;
   ++state.goods[good];
+  ++state.today.bought[good];
   return true;
 }
 
 export function sellGood(state: GameState, good: Good) {
-  if (!goods[good].sell || !state.goods[good]) return false;
+  if (!buyersLeft(state, good) || !state.goods[good]) return false;
   --state.goods[good];
-  earn(state, goods[good].sell);
+  earn(state, sellPrice(state, good));
+  ++state.today.sold[good];
   return true;
 }
 
 export function sellPiece(state: GameState, product: number, quality: number) {
-  if (!state.stock[product][quality]) return false;
+  if (!state.stock[product][quality] || !customersLeft(state, product)) return false;
   --state.stock[product][quality];
   earn(state, price(state, product, quality));
   ++state.sold[product];
+  ++state.today.pieces[product];
   return true;
 }
 
@@ -467,17 +501,18 @@ function freePieces(state: GameState, product: number) {
   return free;
 }
 
-/** Predáva od najhorších kusov. */
+/** Predáva od najhorších kusov, iba kým sú kupci. */
 function sellFree(state: GameState, limit: number, percent: number) {
   let sold = 0;
   let money = 0;
   const free = products.map((_, product) => freePieces(state, product));
   for (let quality = 0; quality < QUALITIES; ++quality) {
     products.forEach((_, product) => {
-      for (let left = Math.min(free[product][quality], limit - sold); left; --left) {
+      for (let left = Math.min(free[product][quality], limit - sold, customersLeft(state, product)); left; --left) {
         --state.stock[product][quality];
         money += Math.trunc((price(state, product, quality) * percent) / 100);
         ++state.sold[product];
+        ++state.today.pieces[product];
         ++sold;
       }
     });
@@ -492,7 +527,7 @@ function hasWork(state: GameState, task: Task) {
   const product = productOf(task);
   if (product) return state.goods.iron >= product.iron && state.goods.wood >= product.wood;
   if (task === 'yard') return hasYard(state) || state.goods.seeds > 0 || state.goods.water < balance.maxWater;
-  return task !== 'sell' || products.some((_, product) => freePieces(state, product).some((count) => count > 0));
+  return task !== 'sell' || products.some((_, product) => customersLeft(state, product) > 0 && freePieces(state, product).some((count) => count > 0));
 }
 
 /** Čo donesie deň v bani alebo v lese. */
@@ -602,13 +637,18 @@ function collectRent(state: GameState, report: DayReport) {
 
 // ---------- Noc ----------
 
-export function sleep(state: GameState, random: RandomInt, supper: Supper = 'food'): DayReport {
+/** Bežná večera, na ktorú sa netreba pýtať. Najprv to, čo má najnižšiu cenu. */
+const plainMeals = ['food', 'eggs', 'milk'] as const;
+export const plainMeal = (state: GameState): Supper => plainMeals.find((meal) => state.goods[meal] > 0) ?? 'nothing';
+
+export function sleep(state: GameState, random: RandomInt, supper: Supper = plainMeal(state)): DayReport {
   const report: DayReport = {
     newWeek: false, newOffer: false, offerExpired: false, orderFailed: false,
-    ate: false, drank: false, mealEnergy: 0, yardFood: 0, vegetables: false, wages: 0, work: [], rent: 0, rentPaid: false,
+    ate: false, drank: false, mealEnergy: 0, eggs: 0, milk: 0, vegetables: false, wages: 0, work: [], rent: 0, rentPaid: false,
   };
   workDay(state, report);
   ++state.day;
+  state.today = newToday();
   state.energy = balance.energyMax + state.upgrades.comfort * balance.comfortSleepEnergy;
   if (supper !== 'nothing' && state.goods[supper]) {
     --state.goods[supper];
@@ -622,13 +662,18 @@ export function sleep(state: GameState, random: RandomInt, supper: Supper = 'foo
     state.energy += balance.waterEnergy;
   }
 
-  for (const animal of state.animals) if (animal && isAdult(state, animal)) report.yardFood += animals[animal.kind].dailyFood;
-  addGood(state, 'food', report.yardFood);
+  for (const animal of state.animals) {
+    const { gives, daily } = animals[animal?.kind ?? 'pig'];
+    if (animal && gives && isAdult(state, animal)) report[gives] += daily;
+  }
+  addGood(state, 'eggs', report.eggs);
+  addGood(state, 'milk', report.milk);
   report.vegetables = state.plots.some((planted) => planted > 0 && planted + balance.vegetablesDays === state.day);
 
   if ((state.day - 1) % balance.daysPerWeek === 0) {
     collectRent(state, report);
     state.demand = rollDemand(random);
+    state.trends = forGoods(() => rollPercent(random));
     state.candidates = rollCandidates(state.workers, random);
     report.newWeek = true;
   }
