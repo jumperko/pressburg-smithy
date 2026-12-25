@@ -10,6 +10,27 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.17',
+    date: '25. 12. 2026',
+    title: { sk: 'Majstrovstvo a zručnosti', en: 'Mastery and skills' },
+    changes: {
+      sk: [
+        'Každý výrobok sa učíš zvlášť. Prvé kusy sú najviac B, po 3 vykovaných kusoch A, po 10 A+ a po 20 S.',
+        'Zákazky a klienti nikdy nechcú lepšiu prácu, než už pri danom výrobku dokážeš.',
+        'Baňa, les, pec, dvor a obchod majú päť úrovní. Rastú tým, čo robíš: práca je kratšia až o 20 %, trh platí až o 8 % viac.',
+        'Prehľad dielne je rozdelený na karty: Prehľad, Suroviny, Výrobky, Zručnosti a Dielňa.',
+        'Dni sa píšu ako týždeň a deň, napríklad W3D6.',
+      ],
+      en: [
+        'Each product has its own mastery. The first pieces are B at best, after 3 pieces you can make A, after 10 A+ and after 20 S.',
+        'Orders and clients never ask for better work than you can already do with that product.',
+        'The mine, forest, furnace, yard and trade have five levels. They grow with use: work is up to 20 % shorter, the market pays up to 8 % more.',
+        'The workshop overview is split into tabs: Today, Goods, Pieces, Skills and Shop.',
+        'Days are written as week and day, for example W3D6.',
+      ],
+    },
+  },
+  {
     version: '0.16',
     date: '25. 12. 2026',
     title: { sk: 'Zber vajec, dojenie a väčší kurín a búda', en: 'Egg collecting, milking and a bigger coop and shed' },

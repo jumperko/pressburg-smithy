@@ -117,6 +117,12 @@ export const balance = {
   // Zručnosť: body za kus podľa kvality a body potrebné na úroveň
   skillPoints: [1, 2, 3, 4, 4],
   skillLevelPoints: [0, 20, 50, 90, 140],
+  // Majstrovstvo výrobku: prvé kusy sú najviac B, od toľkých vykovaných sa dá A, A+ a S
+  masteryFrom: [3, 10, 20],
+  // Ostatné zručnosti kováča: koľko treba na 2. až 5. úroveň. Cesty do bane a lesa, výpaly, práce na dvore, tržby.
+  practiceFrom: { mine: [6, 18, 38, 65], forest: [6, 18, 38, 65], furnace: [6, 18, 38, 65], yard: [35, 110, 230, 390], trade: [800, 3000, 7500, 14000] },
+  practiceTimePercent: 5, // o koľko je práca kratšia za každú úroveň nad prvou
+  practicePricePercent: 2, // o koľko viac dá trh za každú úroveň obchodu
 
   // Trh
   maxGoods: 99, // z každého druhu
@@ -303,6 +309,10 @@ export interface UpgradeCost {
 const cost = (money: number, wood: number, iron: number, copper: number, reputation = 0, steel = 0): UpgradeCost => ({
   money, wood, iron, copper, reputation, steel,
 });
+/** Zručnosti kováča okrem kovania. */
+export type Practice = keyof typeof balance.practiceFrom;
+export const practices = Object.keys(balance.practiceFrom) as Practice[];
+
 export const upgrades = {
   prestige: [cost(80, 10, 2, 2, 2), cost(200, 20, 5, 6, 8), cost(450, 25, 10, 12, 18)],
   comfort: [cost(60, 15, 2, 0), cost(160, 25, 6, 4), cost(350, 40, 10, 10)],

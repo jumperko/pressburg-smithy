@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
-import { ANIMAL_SLOTS, animals, areas, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, visitGoods, type Good } from '../rules/balance';
-import { GRADES, QUALITIES, candidateOf, skillsOf, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Animal, type Candidate, type Order, type Visit, type Worker, type GameState } from '../rules/state';
+import { ANIMAL_SLOTS, animals, areas, balance, buildings, goods, nails, practices, products, tasks, upgrades as workshopUpgrades, visitGoods, type Good } from '../rules/balance';
+import { GRADES, QUALITIES, candidateOf, skillsOf, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noPractice, noWorkers, qualityIn, skillLevel, type Animal, type Candidate, type Order, type Visit, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -128,6 +128,19 @@ const upgrades: Record<number, (state: Json) => Json> = {
     old.slice(0, 5).forEach((animal, slot) => (places[slot < 3 ? slot : buildings.shed.firstSlot + slot - 3] = animal));
     return { ...state, buildings: { coop: Number(coop), shed: Number(shed) }, animals: places, uncollected: { eggs: 0, milk: 0 } };
   },
+  // 0.17: majstrovstvo výrobkov a zručnosti. Odhadne sa z úrovne kováča, zo skladu a z prijatých úloh.
+  15: (state) => {
+    const old = state as unknown as GameState;
+    const level = skillLevel(old);
+    const promised = [...old.orders, ...(old.visit?.kind === 'make' ? [old.visit] : [])].filter(({ status }) => status === 'accepted');
+    const made = products.map((product, index) => {
+      const known = Math.max(Math.min(level - product.skillLevel, 3) + 1, 1);
+      const stocked = old.stock[index].map((count, grade) => (count ? qualityIn(grade) : 0));
+      const wanted = promised.filter((order) => order.product === index).map(({ minQuality }) => minQuality);
+      return [0, 0, ...balance.masteryFrom][Math.max(known, ...stocked, ...wanted)];
+    });
+    return { ...state, made, practice: { ...noPractice(), trade: old.totals.earned } };
+  },
 };
 
 export interface SaveStorage {
@@ -215,6 +228,9 @@ function isValid(value: Json) {
     whole(state.pace, 50, 200) &&
     whole(state.money) &&
     whole(state.skillPoints) &&
+    state.made.length === products.length &&
+    state.made.every((count) => whole(count)) &&
+    practices.every((name) => whole(state.practice[name])) &&
     whole(state.reputation, -1e9) &&
     (Object.keys(goods) as Good[]).every((good) => whole(state.goods[good], 0, good === 'water' ? balance.bucketWater[state.upgrades.bucket] : balance.maxGoods)) &&
     state.stock.length === products.length &&

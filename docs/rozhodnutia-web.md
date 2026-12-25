@@ -161,6 +161,16 @@ Zber, dojenie a väčšie stavby, dohodnuté s hráčom 25. 12. 2026 (verzia 0.1
 - Chýbajúce peniaze, suroviny, čas a povesť sú pri cenách červené.
 - Určil som sám: po uhynutých alebo spracovaných zvieratách čakajúce vajcia a mlieko zostanú.
 
+Majstrovstvo a zručnosti, dohodnuté s hráčom 25. 12. 2026 (verzia 0.17):
+
+- Každý výrobok sa kováč učí zvlášť: prvé kusy sú najviac B, od 3 vykovaných A, od 10 A+ a od 20 S. Úroveň kováčstva naďalej odomyká výrobky.
+- Zákazky z tabule ani klienti nechcú pri výrobku lepší stupeň, než kováč už dokáže.
+- Baňa, les, pec, dvor a obchod majú úrovne 1 až 5, rastú vlastnou prácou. Každá úroveň skráti prácu o 5 %, obchod pridá 2 % k predajným cenám na trhu. Hranice sú nastavené simuláciou tak, aby 5. úroveň prišla asi po 6 až 7 týždňoch.
+- Prehľad dielne má päť kariet. Deň sa píše ako týždeň a deň, 20. deň je W3D6.
+- Určil som sám: klince majstrovstvo nemajú; body kováčstva sa dávajú podľa presnosti, aj keď strop stupeň zníži; pomocník sa nenaučí viac, než mu kováč naozaj ukázal; úspora s pomocníkom sa násobí; trvanie sa zaokrúhľuje na 5 minút, preto sa 10-minútové práce samy zručnosťou neskrátia.
+- Uložená hra z 0.16: majstrovstvo sa odhadne z úrovne kováčstva, skladu a prijatých úloh, obchod z doterajších tržieb, ostatné začínajú od začiatku.
+- Ďalšia verzia: výskum receptov, podrobnosti ešte treba dohodnúť.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

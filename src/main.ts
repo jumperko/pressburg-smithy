@@ -4,8 +4,8 @@ import type { GatheringKind } from './game/gathering';
 import type { SmithingSession } from './game/session';
 import { news } from './news';
 import {
-  animals, areas, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, taskArea, tasks, upgrades,
-  type Area,
+  animals, areas, balance, buildings, goods, meatOf, metals, nails, oreOf, products, taskArea, tasks, upgrades,
+  practices, type Area, type Practice,
   type AnimalKind, type Building, type Good, type Product, type Stall, type Task, type Upgrade,
 } from './rules/balance';
 import {
@@ -14,7 +14,7 @@ import {
   dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeMinutes, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
   canBuild, collect, collectMinutes, nextBuilding, acceptVisit, canRepairVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitJob, visitReady,
-  drinks, meals, paceAfter, plainDrink, productOf, qualities, sellGood, sellPiece, setTask,
+  bestQuality, gatherMinutes, piecesToBetter, practiceBonus, practiceLevel, qualityFor, drinks, meals, paceAfter, plainDrink, productOf, qualities, sellGood, sellPiece, setTask,
   skillLevel, slaughter, sleep, slotsOf, unlocked, vegetablesLeft, workerScore,
   type Animal, type Candidate, type Craft, type DayReport, type ForgeCheck, type Order, type GameState, type SmeltCheck, type Drink, type Supper, type UpgradeCheck, type Visit, type Worker, type WorkReport,
 } from './rules/state';
@@ -119,7 +119,9 @@ const needTime = (minutes: number) => {
   item.classList.toggle('short', !fits(game.state, minutes));
   return item;
 };
-const dayName = (key: 'WEEK_SHORT' | 'WEEK_NAMES') => text(key).split(' ')[weekday(game.state)];
+/** Týždeň a deň v ňom: 20. deň je W3D6. */
+const dayCode = (day: number) => `W${Math.ceil(day / balance.daysPerWeek)}D${((day - 1) % balance.daysPerWeek) + 1}`;
+const dayName = (key: 'WEEK_NAMES') => text(key).split(' ')[weekday(game.state)];
 
 /** Deň, hodiny a peniaze vždy, k nim to, čo treba na danej obrazovke. */
 /** Všetky suroviny na mape, v jednom riadku je osem. */
@@ -140,7 +142,7 @@ function fameBar() {
 function showStatus(more: IconName[] = [], everything = false, fame = false) {
   const { state } = game;
   const values: Partial<Record<IconName, number | string>> = {
-    ...state.goods, day: `${dayName('WEEK_SHORT')} ${state.day}`, time: clock(state.time), money: state.money, skill: skillLevel(state), reputation: state.reputation,
+    ...state.goods, day: dayCode(state.day), time: clock(state.time), money: state.money, skill: skillLevel(state), reputation: state.reputation,
   };
   for (const bar of document.querySelectorAll('.status')) {
     bar.replaceChildren(...(['day', 'time', 'money', ...more] as IconName[]).map((name) => amount(name, values[name] ?? 0)), el('span', 'more', 'i'),
@@ -189,7 +191,7 @@ $('continue').addEventListener('click', () => {
 $('new-game').addEventListener('click', () => {
   audio.play('select');
   if (!game.saved) startNewGame();
-  else ask(text('ERASE_QUESTION'), text('ERASE_DETAIL', game.state.day), 'ERASE_YES', startNewGame, showTitle);
+  else ask(text('ERASE_QUESTION'), text('ERASE_DETAIL', dayCode(game.state.day)), 'ERASE_YES', startNewGame, showTitle);
 });
 $('news').addEventListener('click', () => {
   audio.play('select');
@@ -229,6 +231,7 @@ const idleWorkers = () => game.state.workers.filter((worker) => worker?.task ===
 
 function showPlace(name: PlaceName, message = placeHint(name)) {
   currentPlace = name;
+  message = withProgress(message);
   const place = places[name];
   const back = () => (name === 'map' ? showTitle() : showPlace(place.parent ?? 'map'));
   const view = $('view');
@@ -408,6 +411,7 @@ interface SheetButton {
 let reopenSheet = () => {};
 
 function showSheet(title: string, rows: Node[], buttons: SheetButton[], back: () => void, message = '', status: IconName[] = []) {
+  message = withProgress(message);
   const list = $('list');
   const same = screen === 'sheet' && $('sheet-title').textContent === title;
   const scroll = same ? list.scrollTop : 0;
@@ -433,6 +437,32 @@ function showSheet(title: string, rows: Node[], buttons: SheetButton[], back: ()
   if (focused) list.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
 }
 
+/** Karty na prepínanie obsahu zoznamu. */
+function tabBar<Name extends string>(names: Record<Name, TextKey>, current: Name, pick: (name: Name) => void) {
+  return el('div', 'tabs', ...(Object.entries(names) as [Name, TextKey][]).map(([name, label]) => {
+    const tab = el('button', name === current ? 'main' : '', text(label));
+    tab.dataset.key = `tab-${name}`;
+    tab.setAttribute('aria-pressed', String(name === current));
+    tab.addEventListener('click', () => {
+      audio.play('select');
+      $('list').scrollTop = 0;
+      pick(name);
+    });
+    return tab;
+  }));
+}
+
+/** Úrovne zručností pri poslednej správe, aby hra ohlásila zlepšenie iba raz. */
+let known: { state: GameState; levels: number[] } | null = null;
+function withProgress(message: string) {
+  const { state } = game;
+  const levels = practices.map((name) => practiceLevel(state, name));
+  const before = known?.state === state ? known.levels : levels;
+  known = { state, levels };
+  const news = practices.filter((_, index) => levels[index] > before[index]).map((name) => text('PRACTICE_UP', text(practiceText[name]), practiceLevel(state, name)));
+  return [message, ...news].filter(Boolean).join(' ');
+}
+
 const backButton = (action: () => void): SheetButton => ({ label: text('BACK'), action });
 
 function ask(title: string, detail: string, yes: TextKey, action: () => void, back: () => void) {
@@ -446,6 +476,13 @@ const toWorkshop = () => showPlace('workshop');
 
 // ---------- Kovanie ----------
 
+/** Najlepší stupeň, na aký už má skúsenosť, a koľko kusov chýba do ďalšieho. */
+function masteryText(product: Product) {
+  const best = bestQuality(game.state, product);
+  const missing = piecesToBetter(game.state, product);
+  return missing ? text('MASTERY', badgeMark(best), badgeMark(best + 1), missing) : text('MASTERY_FULL', badgeMark(best));
+}
+
 /** Od najľahších po najťažšie. */
 const bySkill = [...products].sort((a, b) => a.skillLevel - b.skillLevel || a.basePrice - b.basePrice);
 /** Kam sa ide z výsledku. */
@@ -458,7 +495,7 @@ function showForge(message = '') {
     const costs = open
       ? el('span', 'costs', needTime(forgeMinutes(state, product)), need('iron', product.iron), need('wood', product.wood))
       : el('span', 'costs', icon('lock'), text('NEEDS_SKILL', product.skillLevel));
-    const button = el('button', open ? 'product' : 'product closed', piece(product.id), el('span', 'info', text(productText[product.id]), product === nails && el('small', '', text('NAILS_USE')), costs));
+    const button = el('button', open ? 'product' : 'product closed', piece(product.id), el('span', 'info', text(productText[product.id]), product === nails ? el('small', '', text('NAILS_USE')) : open && el('small', '', ...withBadges(masteryText(product))), costs));
     button.id = `forge-${product.id}`;
     button.addEventListener('click', () => {
       // Kde je na výber materiál, rozhodne až ďalšia obrazovka.
@@ -503,12 +540,15 @@ function showVariants(product: Product, message = '') {
     return button;
   });
   const back = () => showForge();
-  showSheet(text(productText[product.id]), [piece(product.id), ...rows, el('p', 'detail', text('STEEL_COOLS'))], [backButton(back)], back, message, ['iron', 'steel', 'copper', 'wood']);
+  showSheet(text(productText[product.id]), [piece(product.id), detail(masteryText(product)), ...rows, el('p', 'detail', text('STEEL_COOLS'))], [backButton(back)], back, message, ['iron', 'steel', 'copper', 'wood']);
 }
 
 function showResult(finished: SmithingSession, variant: number) {
   const { state } = game;
-  const { quality, total, forging, quenching, grinding, product } = finished;
+  const { total, forging, quenching, grinding, product } = finished;
+  const quality = qualityFor(state, product, total);
+  const held = qualities[quality] !== finished.quality;
+  const bestBefore = bestQuality(state, product);
   const oldLevel = skillLevel(state);
   const nailsBefore = state.goods.nails;
   const helper = helperOf(state);
@@ -517,7 +557,7 @@ function showResult(finished: SmithingSession, variant: number) {
   game.save();
   const level = skillLevel(state);
 
-  showQuality([text(productText[product.id]), ...variantNames(variant)].join(', '), quality);
+  showQuality([text(productText[product.id]), ...variantNames(variant)].join(', '), qualities[quality]);
   $('result-piece').dataset.product = product.id;
   setText($('result-total'), text('RESULT_TOTAL', total));
   setText($('score-forging'), String(forging.score));
@@ -530,11 +570,13 @@ function showResult(finished: SmithingSession, variant: number) {
   if (helper) {
     gained.push(lessonNews(helper, product.id));
   }
+  if (bestQuality(state, product) > bestBefore) gained.push(text('MASTERY_UP', badgeMark(bestQuality(state, product))));
+  else if (held) gained.push(masteryText(product));
   if (level !== oldLevel) {
     gained.push(text('NEW_SKILL', level));
     products.forEach((value, index) => value.skillLevel === level && gained.push(text('NEW_PRODUCT', productName(index))));
   }
-  $('result-news').replaceChildren(...gained.map((line) => el('p', '', line)));
+  $('result-news').replaceChildren(...gained.map((line) => el('p', '', ...withBadges(line))));
   leaveResult = () => showForge();
   show('result', leaveResult);
   holdBack($<HTMLButtonElement>('done'));
@@ -567,7 +609,7 @@ const toMap = () => showPlace('map');
 
 function showGathering(kind: GatheringKind, message = '', afterGame = false) {
   const mining = kind === 'mine';
-  const minutes = duration(game.state, (mining ? mine : forest).minutes);
+  const minutes = gatherMinutes(game.state, kind);
   const banner = el('div', 'banner');
   banner.style.backgroundImage = `url("${pictures[mining ? 'bg_mine' : 'bg_forest'].src}")`;
   const begin = el('button', 'main begin', text(mining ? 'MINE_START' : 'FOREST_START'), needTime(minutes));
@@ -681,17 +723,22 @@ const personCard = (person: Candidate, ...more: Node[]) =>
   el('div', 'person', portrait(person), el('span', 'info', el('strong', '', workerName(person)), ...more));
 
 const areaText: Record<Area, TextKey> = { mine: 'AREA_MINE', forest: 'AREA_FOREST', yard: 'AREA_YARD', smithing: 'AREA_SMITHING', trade: 'AREA_TRADE' };
-/** Skúsenosti: päť dielikov za úrovne a pod nimi pás do ďalšej. */
-const skillRows = (person: Candidate, current: Area | null = null) => areas.map((area) => {
-  const { level, days } = person.skills[area];
+/** Päť dielikov za úrovne a pod nimi pás do ďalšej. */
+function skillRow(name: string, level: number, done: number, needed: number, note: string, current = false) {
   const { maxWorkerLevel: most } = balance;
-  const needed = level * balance.workerDaysPerLevel;
   const pips = el('span', 'pips', ...Array.from({ length: most }, (_, index) => el('i', index < level ? 'full' : '')));
   pips.setAttribute('role', 'img');
   pips.setAttribute('aria-label', text('SKILL_LEVEL', level, most));
   const bar = el('span', 'progress', el('i'));
-  (bar.firstChild as HTMLElement).style.width = percent(level < most ? days : 1, level < most ? needed : 1);
-  const row = el('div', area === current ? 'skill now' : 'skill', el('span', '', text(areaText[area])), pips, bar, el('small', '', level < most ? text('SKILL_DAYS', days, needed) : text('SKILL_MASTER')));
+  (bar.firstChild as HTMLElement).style.width = percent(level < most ? done : 1, level < most ? needed : 1);
+  return el('div', current ? 'skill now' : 'skill', el('span', '', name), pips, bar, el('small', '', note));
+}
+/** Skúsenosti pomocníka. */
+const skillRows = (person: Candidate, current: Area | null = null) => areas.map((area) => {
+  const { level, days } = person.skills[area];
+  const { maxWorkerLevel: most } = balance;
+  const needed = level * balance.workerDaysPerLevel;
+  const row = skillRow(text(areaText[area]), level, days, needed, level < most ? text('SKILL_DAYS', days, needed) : text('SKILL_MASTER'), area === current);
   row.dataset.key = `skill-${area}`;
   return row;
 });
@@ -1156,18 +1203,10 @@ function showStall(stall: Stall, message = '', shown = new Set<string>()) {
   }
   if (stall === 'food' && side === 'buy') rows.push(...youngAnimals(trade));
 
-  const tabs = el('div', 'tabs', ...(['sell', 'buy'] as const).map((name) => {
-    const tab = el('button', name === side ? 'main' : '', text(name === 'sell' ? 'TAB_SELL' : 'TAB_BUY'));
-    tab.dataset.key = `tab-${name}`;
-    tab.setAttribute('aria-pressed', String(name === side));
-    tab.addEventListener('click', () => {
-      audio.play('select');
-      stallSide[stall] = name;
-      $('list').scrollTop = 0;
-      showStall(stall);
-    });
-    return tab;
-  }));
+  const tabs = tabBar({ sell: 'TAB_SELL', buy: 'TAB_BUY' }, side, (name) => {
+    stallSide[stall] = name;
+    showStall(stall);
+  });
   // Krčmár iba predáva.
   if (stall === 'inn') return showSheet(text(stallText[stall]), rows, [backButton(showInn)], showInn, message);
   const back = () => showPlace('town');
@@ -1449,7 +1488,7 @@ function goSleep(place: PlaceName, supper = plainMeal(game.state), drink = plain
   if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
   if (report.orderFailed) lines.push(text('MORNING_FAILED', report.nameLost));
   const next = () => (report.collector ? showCollector(report, place) : state.tax ? showTaxDay(place) : showPlace(place));
-  showSheet(text('DAY', dayName('WEEK_NAMES'), state.day), [...lines.map((line) => el('p', 'detail', line)), ...workLines(report)], [{ label: text('CONTINUE'), main: true, action: next }], next, '', ['food', 'water']);
+  showSheet(text('DAY', dayName('WEEK_NAMES'), dayCode(state.day)), [...lines.map((line) => el('p', 'detail', line)), ...workLines(report)], [{ label: text('CONTINUE'), main: true, action: next }], next, '', ['food', 'water']);
 }
 
 // ---------- Týždeň a dane ----------
@@ -1508,46 +1547,98 @@ function stat(name: string | Node, value: string | number, detail = '', image?: 
   return el('div', 'row stat', image ? icon(image) : null, el('span', 'info', name, detail !== '' && el('small', '', detail)), el('span', 'value', String(value)));
 }
 
+const practiceText: Record<Practice, TextKey> = { mine: 'AREA_MINE', forest: 'AREA_FOREST', furnace: 'PRACTICE_FURNACE', yard: 'AREA_YARD', trade: 'PRACTICE_TRADE' };
+const practiceNext: Record<Practice, TextKey> = { mine: 'NEXT_TRIPS', forest: 'NEXT_TRIPS', furnace: 'NEXT_FIRINGS', yard: 'NEXT_WORKS', trade: 'NEXT_SALES' };
+
+const overviewTabs = { day: 'TAB_DAY', goods: 'TAB_GOODS', pieces: 'TAB_PIECES', skills: 'TAB_SKILLS', workshop: 'TAB_WORKSHOP' } satisfies Record<string, TextKey>;
+type OverviewTab = keyof typeof overviewTabs;
+let overviewTab: OverviewTab = 'day';
+
+const overviewRows: Record<OverviewTab, () => Node[]> = {
+  day() {
+    const { state } = game;
+    return [
+      stat(text('STATUS_DAY'), dayCode(state.day), `${dayName('WEEK_NAMES')}. ${text('OVERVIEW_WEEK', daysToNewWeek(state))}`, 'day'),
+      stat(text('STATUS_TIME'), clock(state.time), text('USE_TIME', clock(balance.dayEnd), clock(balance.latest)), 'time'),
+      stat(text('PACE'), state.pace === 100 ? text('PACE_NORMAL') : signed(state.pace - 100), text('PACE_ABOUT')),
+      stat(text('STATUS_MONEY'), state.money, '', 'money'),
+      stat(text('STATUS_NAME'), state.reputation, text('USE_NAME', rewardBonus(state)), 'reputation'),
+      fameBar(),
+      el('h3', '', text('TAX')),
+      stat(text('TAX_SO_FAR'), taxSoFar(state), text('TAX_ABOUT', balance.taxBase, balance.taxShare, state.earned)),
+      ...(state.tax ? [stat(text('TAX_TODAY'), state.tax, text('TAX_WHERE'))] : []),
+      ...(state.debt ? [stat(text('DEBT'), state.debt, text('DEBT_ABOUT'))] : []),
+      el('h3', '', text('WEEK')),
+      ...weekLines().map((line) => el('p', 'detail', line)),
+    ];
+  },
+  goods: () => (Object.keys(goods) as Good[]).map((good) => stat(text(goodText[good]), game.state.goods[good], text(goodUse[good]), good)),
+  pieces() {
+    const { state } = game;
+    const pieces = products.flatMap((_, index) =>
+      state.stock[index].flatMap((count, grade) => (count ? [stat(pieceTitle(index, grade), count, gradeName(grade))] : [])));
+    return [
+      el('h3', '', text('OVERVIEW_PIECES')),
+      ...(pieces.length ? pieces : [el('p', 'detail', text('NOTHING_FORGED'))]),
+      el('h3', '', text('MASTERY_TITLE')),
+      el('p', 'detail', text('MASTERY_ABOUT')),
+      ...bySkill.map((product) => {
+        const row = stat(text(productText[product.id]), state.made[products.indexOf(product)]);
+        row.dataset.key = `mastery-${product.id}`;
+        row.querySelector('.info')!.append(el('small', '', ...withBadges(unlocked(state, product) ? masteryText(product) : text('NEEDS_SKILL', product.skillLevel))));
+        return row;
+      }),
+    ];
+  },
+  skills() {
+    const { state } = game;
+    const level = skillLevel(state);
+    const points = balance.skillLevelPoints;
+    const next = points[level];
+    const most = balance.maxWorkerLevel;
+    return [
+      el('p', 'detail', text('SKILLS_ABOUT')),
+      el('div', 'row practice', skillRow(text('AREA_SMITHING'), level, state.skillPoints - points[level - 1], next - points[level - 1], next === undefined ? text('SKILL_MASTER') : text('SKILL_NEXT', next - state.skillPoints)),
+        el('small', '', text('SMITHING_ABOUT'))),
+      ...practices.map((name) => {
+        const reached = practiceLevel(state, name);
+        const steps = [0, ...balance.practiceFrom[name]];
+        const from = steps[reached - 1];
+        const row = skillRow(text(practiceText[name]), reached, state.practice[name] - from, steps[reached] - from, reached < most ? text(practiceNext[name], steps[reached] - state.practice[name]) : text('SKILL_MASTER'));
+        const bonus = practiceBonus(state, name);
+        const effect = bonus ? text(name === 'trade' ? 'BONUS_PRICE' : 'BONUS_TIME', bonus)
+          : name === 'trade' ? text('BONUS_PRICE_FIRST', balance.practicePricePercent) : text('BONUS_TIME_FIRST', balance.practiceTimePercent);
+        const card = el('div', 'row practice', row, el('small', '', effect));
+        card.dataset.key = `practice-${name}`;
+        return card;
+      }),
+    ];
+  },
+  workshop() {
+    const { state } = game;
+    const { totals } = state;
+    const crew = state.workers.filter((worker) => worker !== null);
+    return [
+      el('h3', '', text('UPGRADES')),
+      ...(Object.keys(upgrades) as Upgrade[]).map((upgrade) => {
+        const value = state.upgrades[upgrade];
+        return stat(text(upgradeText[upgrade]), text('LEVEL', value, upgrades[upgrade].length), value || upgrade === 'furnace' ? upgradeEffect(upgrade, value) : '');
+      }),
+      ...(crew.length ? [el('h3', '', text('PLACE_WORKERS'))] : []),
+      ...crew.map((worker) => stat(workerName(worker), text(taskText[worker.task]), text(worker.task === 'rest' ? 'EFFECT_REST' : 'WORKER_WAGE', wageFor(worker, worker.task)))),
+      el('h3', '', text('TOTALS', dayCode(totals.since))),
+      stat(text('TOTAL_FORGED'), totals.forged), stat(text('TOTAL_ORDERS'), totals.orders), stat(text('TOTAL_CLIENTS'), totals.clients), stat(text('TOTAL_EARNED'), totals.earned),
+    ];
+  },
+};
+
 function showOverview(back: () => void, message = '') {
-  const { state } = game;
-  const level = skillLevel(state);
-  const next = balance.skillLevelPoints[level];
-  const { totals } = state;
-  const rows: Node[] = [
-    stat(text('STATUS_DAY'), `${dayName('WEEK_NAMES')} ${state.day}`, text('OVERVIEW_WEEK', daysToNewWeek(state)), 'day'),
-    stat(text('STATUS_TIME'), clock(state.time), text('USE_TIME', clock(balance.dayEnd), clock(balance.latest)), 'time'),
-    stat(text('PACE'), state.pace === 100 ? text('PACE_NORMAL') : signed(state.pace - 100), text('PACE_ABOUT')),
-    stat(text('STATUS_MONEY'), state.money, '', 'money'),
-    stat(text('STATUS_SKILL'), level, next === undefined ? '' : text('SKILL_NEXT', next - state.skillPoints), 'skill'),
-    stat(text('STATUS_NAME'), state.reputation, text('USE_NAME', rewardBonus(state)), 'reputation'),
-    fameBar(),
-    el('h3', '', text('WEEK')),
-    ...weekLines().map((line) => el('p', 'detail', line)),
-    el('h3', '', text('TAX')),
-    stat(text('TAX_SO_FAR'), taxSoFar(state), text('TAX_ABOUT', balance.taxBase, balance.taxShare, state.earned)),
-  ];
-  if (state.tax) rows.push(stat(text('TAX_TODAY'), state.tax, text('TAX_WHERE')));
-  if (state.debt) {
-    rows.push(stat(text('DEBT'), state.debt, text('DEBT_ABOUT')));
-  }
-  rows.push(el('h3', '', text('OVERVIEW_GOODS')));
-  for (const good of Object.keys(goods) as Good[]) rows.push(stat(text(goodText[good]), state.goods[good], text(goodUse[good]), good));
-  rows.push(el('h3', '', text('OVERVIEW_PIECES')));
-  const pieces = products.flatMap((_, index) =>
-    state.stock[index].flatMap((count, grade) => (count ? [stat(pieceTitle(index, grade), count, gradeName(grade))] : [])));
-  rows.push(...(pieces.length ? pieces : [el('p', 'detail', text('NOTHING_FORGED'))]));
-  rows.push(el('h3', '', text('UPGRADES')));
-  for (const upgrade of Object.keys(upgrades) as Upgrade[]) {
-    const value = state.upgrades[upgrade];
-    rows.push(stat(text(upgradeText[upgrade]), text('LEVEL', value, upgrades[upgrade].length), value || upgrade === 'furnace' ? upgradeEffect(upgrade, value) : ''));
-  }
-  const crew = state.workers.filter((worker) => worker !== null);
-  if (crew.length) rows.push(el('h3', '', text('PLACE_WORKERS')), ...crew.map((worker) => stat(workerName(worker), text(taskText[worker.task]), text(worker.task === 'rest' ? 'EFFECT_REST' : 'WORKER_WAGE', wageFor(worker, worker.task)))));
-  rows.push(
-    el('h3', '', text('TOTALS', totals.since)),
-    stat(text('TOTAL_FORGED'), totals.forged), stat(text('TOTAL_ORDERS'), totals.orders), stat(text('TOTAL_CLIENTS'), totals.clients), stat(text('TOTAL_EARNED'), totals.earned),
-  );
-  showSheet(text('OVERVIEW'), rows, [backButton(back)], back, message);
+  const tabs = tabBar(overviewTabs, overviewTab, (name) => {
+    overviewTab = name;
+    showOverview(back);
+  });
+  tabs.classList.add('many');
+  showSheet(text('OVERVIEW'), [tabs, ...overviewRows[overviewTab]()], [backButton(back)], back, message);
 }
 
 // ---------- Záloha ----------
@@ -1571,7 +1662,7 @@ function showBackup(message = '') {
       audio.play('hit_poor');
       showBackup(text(backupProblem[result.reason]));
     } else if (game.saved) {
-      ask(text('RESTORE_QUESTION'), text('RESTORE_DETAIL', result.state.day, game.state.day), 'RESTORE_YES', () => restore(result.state), showBackup);
+      ask(text('RESTORE_QUESTION'), text('RESTORE_DETAIL', dayCode(result.state.day), dayCode(game.state.day)), 'RESTORE_YES', () => restore(result.state), showBackup);
     } else {
       restore(result.state);
     }

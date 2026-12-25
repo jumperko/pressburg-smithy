@@ -272,7 +272,7 @@ describe('hra z 0.13', () => {
     for (const char of `12 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
     const file = JSON.stringify({ format: 'pressburg-smithy', version: 12, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
     const converted = [1, 2, 3, 4, 0, 0, 0, 0, 5, 0, 6, 0, 0, 0, 0, 0, 0, 7, 8, 0];
-    expect(decode(file)).toEqual({ ok: true, serial: 4, state: { ...base, stock: base.stock.map(() => converted) } });
+    expect(decode(file)).toEqual({ ok: true, serial: 4, state: { ...base, stock: base.stock.map(() => converted), made: base.made.map(() => 10) } });
   });
 });
 
@@ -306,6 +306,22 @@ describe('hra z 0.15', () => {
   });
 });
 
+describe('hra z 0.16', () => {
+  it('majstrovstvo sa odhadne z úrovne, skladu a sľúbených kusov, obchod z tržieb', () => {
+    const base = { ...newGame(random), skillPoints: 50, nextVisit: 2 };
+    base.totals.earned = 900;
+    base.stock[4][4] = 1; // S v sklade
+    base.orders[0] = { ...emptyOrder(), status: 'accepted', product: 5, count: 1, minQuality: 3 };
+    const { made: _m, practice: _p, ...old } = base;
+    const body = JSON.stringify(old);
+    let hash = 0x811c9dc5;
+    for (const char of `15 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const file = JSON.stringify({ format: 'pressburg-smithy', version: 15, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
+    const result = decode(file);
+    expect(result).toEqual({ ok: true, serial: 4, state: { ...base, made: [10, 3, 10, 3, 20, 10, 0], practice: { mine: 0, forest: 0, furnace: 0, yard: 0, trade: 900 } } });
+  });
+});
+
 describe('záloha', () => {
   it('cudzí, poškodený a novší súbor sa odmietne', () => {
     const good = encode(withMoney(5));
@@ -322,7 +338,7 @@ describe('záloha', () => {
       { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: base.demand.map(() => 90) },
       { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [{ grown: 4, dry: 0, watered: false }, null, null] }, { ...base, plots: [{ grown: 1, dry: 2, watered: false }, null, null] },
       { ...base, animals: [{ kind: 'cow', boughtDay: 1, extra: 0 }, ...Array(12).fill(null)] }, { ...base, buildings: {} },
-      { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] }, { ...base, today: {} }, { ...base, trends: { ...base.trends, iron: 90 } },
+      { ...base, made: [0] }, { ...base, practice: { mine: 1 } }, { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] }, { ...base, today: {} }, { ...base, trends: { ...base.trends, iron: 90 } },
       { ...base, upgrades: { ...base.upgrades, pickaxe: 3 } },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'rest', unpaid: 0, busy: false, lessons: { zvon: { count: 1, best: 5 } } }, null, null] }, { ...base, candidates: [candidateOf(8, 1), null, null] }, { ...base, candidates: [candidateOf(1, 6), null, null] },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'spi', unpaid: 0, busy: false, lessons: {} }, null, null] },

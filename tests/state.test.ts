@@ -1,10 +1,10 @@
 // Prenesené zo src/tests.cpp: test_economy, test_orders, test_long_game test_food, test_gathering, test_upgrades, test_yard, test_workers.
 import { describe, expect, it } from 'vitest';
-import { areas, balance, goods, meatOf, nails, products, smelting, type Good } from '../src/rules/balance';
+import { areas, balance, practices, goods, meatOf, nails, products, smelting, type Good } from '../src/rules/balance';
 import { Grinding, noControls, type RandomInt } from '../src/rules/smithing';
 import {
   acceptOffer, orderPlacesLeft, canMakeSteel, makeSteel, finishJob, jobProduct, matchingStock, materials, emptyOrder, STEEL, DECORATED, GRADES, QUALITIES, addTestGoods, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, deliverOrder, drawWater,
-  buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeMinutes, harvest, newGame, plant, price, sellGood, sellPiece,
+  bestQuality, gatherMinutes, piecesToBetter, practiceLevel, qualityFor, buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeMinutes, harvest, newGame, plant, price, sellGood, sellPiece,
   type GameState, cutInDay, minedInDay, acceptVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitReady, type Visit, paceAfter, plainDrink, plainMeal, clearDead, isDead, waterPlot, daysToLive, skillsOf, soldInDay, wageFor, yardMinutes, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, collect, collectMinutes, canBuild, slotsOf, sleep, unlocked,
 } from '../src/rules/state';
 
@@ -163,6 +163,7 @@ describe('zákazky', () => {
       const random = seeded(skillPoints + 3);
       const state = newGame(random);
       const seen = [new Set<number>(), new Set<number>()];
+      state.made.fill(20);
       for (let i = 0; i < 800; ++i) {
         state.skillPoints = skillPoints;
         sleep(state, random);
@@ -484,7 +485,13 @@ describe('učenie pomocníka', () => {
     for (const score of [60, 90]) finishForging(state, horseshoe, score);
     expect(knows(worker, horseshoe.id)).toBe(false);
     finishForging(state, horseshoe, 40);
-    expect(worker.lessons).toEqual({ horseshoe: { count: 3, best: 90 } });
+    // Prvé kusy boli najviac B, viac sa z nich pomocník nenaučí.
+    expect(worker.lessons).toEqual({ horseshoe: { count: 3, best: 69 } });
+    finishForging(state, horseshoe, 90);
+    expect(worker.lessons.horseshoe!.best).toBe(84);
+    state.made[0] = 20;
+    finishForging(state, horseshoe, 90);
+    expect(worker.lessons.horseshoe!.best).toBe(90);
     expect([knows(worker, horseshoe.id), knows(worker, sword.id)]).toEqual([true, false]);
     expect([1, 2, 3, 4, 5].map((level) => ((worker.skills.smithing.level = level), workerScore(worker, horseshoe)))).toEqual([50, 55, 60, 65, 70]);
     worker.busy = false;
@@ -596,6 +603,7 @@ describe('trh a činža', () => {
     const prices = Array.from({ length: 30 }, () => {
       const before = state.money;
       state.today.pieces[1] = 0; // akoby každý na iný deň
+      state.practice.trade = 0;
       sellPiece(state, 1, 1);
       return state.money - before;
     });
@@ -1219,5 +1227,64 @@ describe('zber a väčšie stavby', () => {
     Object.assign(state, { money: 60 });
     state.goods.nails = 14;
     expect([canBuild(state, 'coop'), build(state, 'coop')]).toEqual(['no_material', false]);
+  });
+});
+
+describe('majstrovstvo a zručnosti', () => {
+  it('výrobok sa učí zvlášť: najviac B, po 3 kusoch A, po 10 A+ a po 20 S', () => {
+    const state = newGame(seeded());
+    const seen: number[] = [];
+    for (let i = 0; i < 21; ++i) {
+      seen.push(piecesToBetter(state, horseshoe));
+      finishForging(state, horseshoe, 100);
+    }
+    expect(state.stock[0].slice(0, 5)).toEqual([0, 3, 7, 10, 1]);
+    expect([seen[0], seen[2], seen[3], seen[10], seen[20]]).toEqual([3, 1, 7, 10, 0]);
+    expect([bestQuality(state, horseshoe), bestQuality(state, sword), bestQuality(state, nails)]).toEqual([4, 1, 4]);
+    expect([qualityFor(state, sword, 100), qualityFor(state, sword, 10)]).toEqual([1, 0]);
+  });
+
+  it('presné údery dávajú body zručnosti aj pri strope', () => {
+    const state = newGame(seeded());
+    expect([finishForging(state, horseshoe, 100), state.stock[0][1]]).toEqual([4, 1]);
+  });
+
+  it('tabuľa ani klient nechcú viac, než kováč pri výrobku dokáže', () => {
+    const random = seeded(5);
+    const state = newGame(random);
+    state.skillPoints = 140;
+    state.made = products.map((_, index) => [0, 3, 10, 20][index % 4]);
+    for (let i = 0; i < 400; ++i) {
+      sleep(state, random);
+      for (const order of state.board.offers) expect(order.minQuality).toBeLessThanOrEqual(bestQuality(state, products[order.product]));
+      if (state.visit?.kind === 'make') expect(state.visit.minQuality).toBeLessThanOrEqual(bestQuality(state, products[state.visit.product]));
+    }
+  });
+
+  it('úrovne rastú prácou a skracujú ju, obchod zvyšuje ceny', () => {
+    const state = newGame(seeded());
+    state.demand = none();
+    expect(practices.map((name) => practiceLevel(state, name))).toEqual([1, 1, 1, 1, 1]);
+    for (let i = 0; i < 6; ++i) {
+      state.time = 360;
+      finishMining(state, 0);
+      state.time = 360;
+      finishCutting(state, 0);
+    }
+    expect([practiceLevel(state, 'mine'), practiceLevel(state, 'forest')]).toEqual([2, 2]);
+    const before = [gatherMinutes(state, 'mine'), yardMinutes(state, 100), smeltMinutes(state), price(state, 1, 1)];
+    for (const name of practices) state.practice[name] = 1e6;
+    expect([before, [gatherMinutes(state, 'mine'), yardMinutes(state, 100), smeltMinutes(state), price(state, 1, 1)]]).toEqual([[85, 100, 120, 90], [70, 80, 95, 97]]);
+  });
+
+  it('dvor, pec a obchod sa rátajú iba za vlastnú prácu', () => {
+    const state = newGame(seeded());
+    Object.assign(state.goods, { ironOre: 12, wood: 9, water: 0, iron: 9 });
+    drawWater(state);
+    finishSmelting(state, 'iron', 1, 100);
+    makeSteel(state);
+    state.time = 600;
+    sellGood(state, 'iron');
+    expect(state.practice).toEqual({ mine: 0, forest: 0, furnace: 2, yard: 1, trade: state.money });
   });
 });

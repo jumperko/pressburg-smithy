@@ -1013,6 +1013,22 @@ button.person.main small {
   padding: 4px 0 8px;
   background: var(--night);
 }
+/* Zručnosti v prehľade */
+.practice {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  text-align: left;
+}
+/* Päť kariet prehľadu na šírku telefónu */
+.tabs.many {
+  grid-template-columns: repeat(5, auto);
+  gap: 3px;
+}
+.tabs.many button {
+  padding: 4px 0;
+  font-size: clamp(13px, 4.3vw, 20px);
+}
 #list h3 small {
   display: block;
 }

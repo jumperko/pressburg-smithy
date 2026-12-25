@@ -1,7 +1,7 @@
 // Pravidlá dielne: peniaze, čas, zručnosť, trh, zákazky, vylepšenia, dvor a zamestnanci. Prenesené zo src/game_state.cpp.
 import {
-  ANIMAL_SLOTS, animals, areas, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, taskArea, taskProduct, tasks, upgrades, visitGoods,
-  type AnimalKind, type Area, type Building, type Good, type Metal, type Product, type Task, type Upgrade, type YardGood,
+  ANIMAL_SLOTS, animals, areas, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, practices, products, taskArea, taskProduct, tasks, upgrades, visitGoods,
+  type AnimalKind, type Area, type Building, type Good, type Metal, type Practice, type Product, type Task, type Upgrade, type YardGood,
 } from './balance';
 import { qualities, qualityOf, type RandomInt } from './smithing';
 export { qualities };
@@ -96,6 +96,8 @@ export interface GameState {
   money: number;
   goods: Record<Good, number>;
   skillPoints: number;
+  made: number[]; // [výrobok] koľko ich kováč sám vykoval, podľa toho rastie najlepšia kvalita
+  practice: Record<Practice, number>;
   reputation: number;
   stock: number[][]; // [výrobok][druh kusa]
   demand: number[]; // percentá k cene
@@ -210,6 +212,8 @@ export const newAccounts = (day: number) => ({
 /** Pre hry uložené pred W4, v tvare z tých čias, ďalší prevod im doplní skúsenosti. */
 export const firstCandidates = () => Array.from({ length: balance.candidates }, (_, index) => ({ name: index, level: 1 + (index % 2), wage: balance.workerWage(1 + (index % 2)) }));
 
+export const noPractice = () => Object.fromEntries(practices.map((name) => [name, 0])) as Record<Practice, number>;
+
 export function newGame(random: RandomInt): GameState {
   const state: GameState = {
     day: 1,
@@ -218,6 +222,8 @@ export function newGame(random: RandomInt): GameState {
     money: 0,
     goods: Object.fromEntries(Object.entries(goods).map(([good, { start }]) => [good, start])) as Record<Good, number>,
     skillPoints: 0,
+    made: products.map(() => 0),
+    practice: noPractice(),
     reputation: 0,
     stock: products.map(() => Array<number>(GRADES).fill(0)),
     demand: rollDemand(random),
@@ -239,6 +245,27 @@ export function newGame(random: RandomInt): GameState {
 export const skillLevel = (state: GameState) =>
   balance.skillLevelPoints.filter((points) => state.skillPoints >= points).length;
 
+/** Najlepší stupeň kvality, na aký už kováč pri výrobku má skúsenosť. Klince ju nepotrebujú. */
+export const bestQuality = (state: GameState, product: Product) =>
+  product === nails ? QUALITIES - 1 : 1 + balance.masteryFrom.filter((from) => state.made[products.indexOf(product)] >= from).length;
+/** Koľko kusov chýba do lepšieho stupňa, 0 pri najlepšom. */
+export const piecesToBetter = (state: GameState, product: Product) => {
+  const next = balance.masteryFrom[bestQuality(state, product) - 1];
+  return next === undefined ? 0 : next - state.made[products.indexOf(product)];
+};
+/** Stupeň, ktorý kus naozaj dostane. */
+export const qualityFor = (state: GameState, product: Product, score: number) =>
+  Math.min(qualities.indexOf(qualityOf(score)), bestQuality(state, product));
+
+/** 1 až 5. */
+export const practiceLevel = (state: GameState, name: Practice) =>
+  1 + balance.practiceFrom[name].filter((from) => state.practice[name] >= from).length;
+/** O koľko percent je práca kratšia, alebo pri obchode cena vyššia. */
+export const practiceBonus = (state: GameState, name: Practice) =>
+  (practiceLevel(state, name) - 1) * (name === 'trade' ? balance.practicePricePercent : balance.practiceTimePercent);
+/** Dve úspory naraz: druhá skracuje už skrátený čas. */
+const bothSave = (one: number, other: number) => 100 - ((100 - one) * (100 - other)) / 100;
+
 export const unlocked = (state: GameState, product: Product) => skillLevel(state) >= product.skillLevel;
 
 function helperSaves(state: GameState) {
@@ -259,11 +286,15 @@ export const fits = (state: GameState, minutes: number) => state.time + minutes 
 const yardSaves = (state: GameState) => { const helper = yardHelper(state); return helper ? balance.yardTimePercent(helper.skills.yard.level) : 0; };
 /** Práca na dvore alebo pri studni, pomocník na dvore ju skráti. */
 export const yardMinutes = (state: GameState, minutes: number) =>
-  duration(state, minutes, yardSaves(state));
+  duration(state, minutes, bothSave(yardSaves(state), practiceBonus(state, 'yard')));
+/** Cesta do bane alebo do lesa. */
+export const gatherMinutes = (state: GameState, kind: 'mine' | 'forest') =>
+  duration(state, (kind === 'mine' ? mine : forest).minutes, practiceBonus(state, kind));
 function spendInYard(state: GameState, minutes: number) {
   const took = yardMinutes(state, minutes);
   if (!fits(state, took)) return false;
   state.time += took;
+  ++state.practice.yard;
   const helper = yardHelper(state);
   if (helper) helper.busy = true;
   return true;
@@ -304,11 +335,13 @@ function teach(helper: Worker, craft: Craft, score: number) {
 
 /** Minie čas a materiál, uloží kus alebo klince, naučí pomocníka a vráti získané body zručnosti. */
 export function finishForging(state: GameState, product: Product, score: number, variant = 0) {
-  const quality = qualities.indexOf(qualityOf(score));
-  let points: number = balance.skillPoints[quality];
+  const quality = qualityFor(state, product, score);
+  // Presné údery učia rovnako, aj keď majstrovstvo na lepší stupeň ešte nestačí.
+  let points: number = balance.skillPoints[qualities.indexOf(qualityOf(score))];
   state.time += forgeMinutes(state, product);
   const helper = helperOf(state);
-  if (helper) teach(helper, product.id, score);
+  // Pomocník sa nenaučí viac, než mu kováč naozaj ukázal.
+  if (helper) teach(helper, product.id, Math.min(score, (balance.qualityFrom[quality + 1] ?? 101) - 1));
   ++state.totals.forged;
   const used = materials(product, variant);
   for (const good of ['iron', 'steel', 'copper', 'wood'] as const) state.goods[good] -= used[good];
@@ -318,6 +351,7 @@ export function finishForging(state: GameState, product: Product, score: number,
     addGood(state, 'nails', balance.nailsMade[quality]);
   } else {
     ++state.stock[products.indexOf(product)][variant * QUALITIES + quality];
+    ++state.made[products.indexOf(product)];
   }
   state.skillPoints += points;
   return points;
@@ -338,11 +372,17 @@ export const price = (state: GameState, product: number, grade: number) =>
   Math.trunc(
     (products[product].basePrice *
       gradePercent(grade) *
-      (100 + state.demand[product] + state.upgrades.design * balance.designPricePercent) *
+      (100 + state.demand[product] + state.upgrades.design * balance.designPricePercent + practiceBonus(state, 'trade')) *
       (100 - glut(state, product))) / 1000000,
   );
 
 /** Každá tržba sa počíta do daní. */
+/** Kováč predal alebo odovzdal sám, tržba ho učí obchodovať. */
+function sellMyself(state: GameState, money: number) {
+  earn(state, money);
+  state.practice.trade += money;
+}
+
 function earn(state: GameState, money: number) {
   state.money += money;
   state.earned += money;
@@ -363,7 +403,7 @@ export const buyersLeft = (state: GameState, good: Good) =>
 export const supplyLeft = (state: GameState, good: Good) => Math.max(goods[good].supply - state.today.bought[good], 0);
 
 export const buyPrice = (state: GameState, good: Good) => withPercent(goods[good].buy, state.trends[good]);
-export const sellPrice = (state: GameState, good: Good) => withPercent(goods[good].sell, state.trends[good]);
+export const sellPrice = (state: GameState, good: Good) => withPercent(goods[good].sell, state.trends[good] + practiceBonus(state, 'trade'));
 
 export function buyGood(state: GameState, good: Good) {
   const cost = buyPrice(state, good);
@@ -377,7 +417,7 @@ export function buyGood(state: GameState, good: Good) {
 export function sellGood(state: GameState, good: Good) {
   if (!buyersLeft(state, good) || !state.goods[good]) return false;
   --state.goods[good];
-  earn(state, sellPrice(state, good));
+  sellMyself(state, sellPrice(state, good));
   ++state.today.sold[good];
   return true;
 }
@@ -385,7 +425,7 @@ export function sellGood(state: GameState, good: Good) {
 export function sellPiece(state: GameState, product: number, grade: number) {
   if (!state.stock[product][grade] || !customersLeft(state, product)) return false;
   --state.stock[product][grade];
-  earn(state, price(state, product, grade));
+  sellMyself(state, price(state, product, grade));
   ++state.sold[product];
   ++state.today.pieces[product];
   return true;
@@ -428,7 +468,7 @@ export function deliverOrder(state: GameState, index: number) {
   const order = state.orders[index];
   if (order.status !== 'accepted' || matchingStock(state, order) < order.count) return false;
   takeFor(order, state.stock[order.product]);
-  earn(state, order.reward);
+  sellMyself(state, order.reward);
   ++state.totals.orders;
   state.reputation += order.hard ? balance.hardReputationDone : balance.reputationDone;
   state.orders[index] = emptyOrder();
@@ -442,7 +482,8 @@ function rollOffer(state: GameState, random: RandomInt, hard: boolean): Order {
   const steel = hard && data.steel > 0 && random(2) === 1;
   const master = skillLevel(state) >= balance.masterworkOrdersLevel;
   // Náročná chce oceľ, alebo najlepšiu prácu, akú od kováča čakajú.
-  const minQuality = !hard ? random(master ? 4 : 3) : steel ? 1 + random(2) : master ? 3 : 2;
+  // Nikdy však viac, než už pri tomto výrobku dokáže.
+  const minQuality = Math.min(!hard ? random(master ? 4 : 3) : steel ? 1 + random(2) : master ? 3 : 2, bestQuality(state, data));
   const count = hard ? Math.min(data.orderMin + random(2), data.orderMax) : between(random, data.orderMin, data.orderMax);
   const percent = (hard ? balance.hardRewardPercent : balance.orderRewardPercent) + rewardBonus(state);
   return {
@@ -497,7 +538,7 @@ function rollVisit(state: GameState, random: RandomInt): Visit {
       return visit;
     }
     visit.count = between(random, 1, Math.min(Math.max(Math.trunc(balance.visitMinutes / data.minutes), 1), 3));
-    visit.minQuality = random(skillLevel(state) >= balance.masterworkOrdersLevel ? 4 : 3);
+    visit.minQuality = Math.min(random(skillLevel(state) >= balance.masterworkOrdersLevel ? 4 : 3), bestQuality(state, data));
     visit.days = visit.count * data.minutes > balance.visitLongMinutes ? 2 : 1;
     visit.reward = Math.trunc((visit.count * data.basePrice * gradePercent(visit.minQuality) * percent) / 10000);
     return visit;
@@ -534,7 +575,7 @@ export function refuseVisit(state: GameState) {
 }
 
 function visitDone(state: GameState, { reward }: Visit) {
-  earn(state, reward);
+  sellMyself(state, reward);
   ++state.totals.clients;
   state.reputation += balance.visitReputation;
   state.visit = null;
@@ -624,7 +665,8 @@ const cutDown = (state: GameState, points: number) => withTool(state, 'axe', bal
 /** Zaberú čas a uložia, čo sa našlo. */
 export function finishMining(state: GameState, points: number) {
   const found = mined(state, points);
-  state.time += duration(state, mine.minutes);
+  state.time += gatherMinutes(state, 'mine');
+  ++state.practice.mine;
   addGood(state, 'ironOre', found.ironOre);
   addGood(state, 'copperOre', found.copperOre);
   return found;
@@ -632,7 +674,8 @@ export function finishMining(state: GameState, points: number) {
 
 export function finishCutting(state: GameState, points: number) {
   const found = { wood: cutDown(state, points) };
-  state.time += duration(state, forest.minutes);
+  state.time += gatherMinutes(state, 'forest');
+  ++state.practice.forest;
   addGood(state, 'wood', found.wood);
   return found;
 }
@@ -652,7 +695,7 @@ export function drawWater(state: GameState) {
 export const furnaceSize = (state: GameState) => balance.furnaceBatches(state.upgrades.furnace);
 
 /** Jeden výpal trvá rovnako, nech je v peci dávok koľkokoľvek. */
-export const smeltMinutes = (state: GameState) => duration(state, balance.smeltMinutes, helperSaves(state));
+export const smeltMinutes = (state: GameState) => duration(state, balance.smeltMinutes, bothSave(helperSaves(state), practiceBonus(state, 'furnace')));
 
 export type SmeltCheck = 'ok' | 'full' | 'no_time' | 'no_ore' | 'no_wood';
 /** Či je na dávky miesto a materiál, čas pomocníka netreba rátať. */
@@ -678,6 +721,7 @@ function smelt(state: GameState, metal: Metal, batches: number, bars: number) {
 export function finishSmelting(state: GameState, metal: Metal, batches: number, score: number) {
   const helper = helperOf(state);
   state.time += smeltMinutes(state);
+  ++state.practice.furnace;
   if (helper) teach(helper, 'smelting', score);
   return smelt(state, metal, batches, balance.smeltBars(score));
 }
@@ -694,6 +738,7 @@ export function canMakeSteel(state: GameState, batches = 1): SmeltCheck | 'no_ir
 export function makeSteel(state: GameState, batches = 1) {
   if (canMakeSteel(state, batches) !== 'ok') return 0;
   state.time += smeltMinutes(state);
+  ++state.practice.furnace;
   state.goods.iron -= batches * balance.steelIron;
   state.goods.wood -= batches * balance.steelWood;
   addGood(state, 'steel', batches * balance.steelBars);
@@ -829,6 +874,7 @@ export function collect(state: GameState, good: YardGood) {
   const took = collectMinutes(state, good);
   if (count <= 0 || !fits(state, took)) return 0;
   state.time += took;
+  ++state.practice.yard;
   const helper = yardHelper(state);
   if (helper) helper.busy = true;
   state.uncollected[good] -= count;
