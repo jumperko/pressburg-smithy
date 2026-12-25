@@ -383,7 +383,16 @@ export function town() {
     if (y > 606) return ['dirt', 0.35 + (noise(x / 7, y / 5, 865) - 0.5) * 0.3];
     return y < 580 && ((x - 206) % 11 < 3 || (y - 550) % 11 < 3) ? ['iron', 0.5] : 0.12;
   }, 0);
-  person(a, 64, 508, 3, 'water', null); person(a, 104, 516, 0, 'brass', null); person(a, 246, 500, 4, 'cloth', null);
+  person(a, 246, 500, 4, 'cloth', null);
+  // Tabuľa so zákazkami pod strieškou
+  a.shadow(72, 556, 66, 12, 0.5);
+  for (const x of [20, 114]) beam(a, x, 456, x + 9, 556, 890 + x, 0.02);
+  a.shape(24, 464, 120, 528, box(24, 464, 120, 528), 'wood', (x, y) => (x < 29 || x > 115 || y < 469 || y > 523 ? grain(x, y, 892) + 0.14 : 0.34 + (noise(x / 2, y / 2, 893) - 0.5) * 0.18));
+  for (const [x, y, w, h] of [[34, 473, 22, 28], [62, 471, 20, 22], [88, 474, 22, 30], [58, 498, 25, 22]]) {
+    a.shape(x, y, x + w, y + h, box(x, y, x + w, y + h), 'plaster', (px, py) => ((py - y) % 5 === 3 && px > x + 3 && px < x + w - 4 - hash(py, x, 894) * 7 && py > y + 5 ? 0.35 : 0.9 - (py - y) / 200));
+    rivet(a, x + w / 2, y + 3, 2);
+  }
+  a.shape(6, 440, 138, 464, (x, y) => y >= 443 && y <= 462 && Math.abs(x - 72) <= 48 + (y - 443) * 0.85, 'roof', (x, y) => ((y - 443) % 7 < 1 || (x + (((y - 443) / 7) | 0) * 4) % 8 < 1 ? 0.12 : 0.6 - (x - 72) * 0.003 + (hash(x >> 3, y / 7, 895) - 0.5) * 0.25), 0.02);
   a.ambient = [1.04, 0.99, 0.92];
   a.light(376, 300, 120, WARM, 0.25);
   return a;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SaveSlots, decode, encode } from '../src/game/save';
-import { newGame, newTrade, sleep, type GameState } from '../src/rules/state';
+import { emptyOrder, newGame, newTrade, sleep, type GameState } from '../src/rules/state';
 
 const random = (limit: number) => limit >> 1;
 
@@ -10,6 +10,29 @@ function setup() {
   return { data, slots: new SaveSlots(storage, 'hra') };
 }
 const withMoney = (money: number): GameState => ({ ...newGame(random), money });
+
+/** Tvar hry pred 0.9: dva výrobky, štyri kvality, zákazky v dielni, bez ocele. */
+function before9(state: GameState) {
+  const { board: _b, ...rest } = state;
+  const noSteel = <T extends { steel: number }>({ steel: _s, ...others }: T) => others;
+  const order = { status: 'empty', product: 0, count: 0, minQuality: 0, days: 0, lastDay: 0, reward: 0 };
+  return {
+    ...rest, goods: noSteel(state.goods), trends: noSteel(state.trends), furnace: noSteel(state.furnace),
+    today: { pieces: state.today.pieces.slice(0, 2), sold: noSteel(state.today.sold), bought: noSteel(state.today.bought) },
+    stock: state.stock.slice(0, 2).map((row) => row.slice(0, 4)), demand: state.demand.slice(0, 2), sold: state.sold.slice(0, 2),
+    orders: [order, order, order], nextOfferDay: 12,
+  };
+}
+/** Čo má z tých istých údajov spraviť 0.9. */
+function after9(old: { nextOfferDay: number; goods: object; stock: number[][]; demand: number[]; sold: number[] }) {
+  const { nextOfferDay: _n, ...rest } = old;
+  const base = newGame(random);
+  return {
+    ...rest, goods: { ...old.goods, steel: 0 }, stock: base.stock.map((row, product) => row.map((_, grade) => old.stock[product]?.[grade] ?? 0)),
+    demand: base.demand.map((_, index) => old.demand[index] ?? 0), sold: base.sold.map((_, index) => old.sold[index] ?? 0),
+    orders: base.orders, board: { job: { kind: 'sharpen', product: 1 }, offers: [emptyOrder(), emptyOrder()] },
+  };
+}
 
 describe('ukladanie', () => {
   it('na začiatku nič nie je', () => expect(setup().slots.load()).toBeNull());
@@ -63,7 +86,11 @@ describe('hra z W2', () => {
     const { data, slots } = setup();
     data.set('hra.0', old);
     const state = slots.load()!;
-    expect(state).toMatchObject({ ...JSON.parse(body), goods: { iron: 7, wood: 3, food: 2, water: 2, copper: 0, seeds: 0 } });
+    const pad = (row: number[], length: number) => [...row, ...Array<number>(length - row.length).fill(0)];
+    expect(state).toMatchObject({ day: 9, energy: 40, money: 321, skillPoints: 25, reputation: 4, goods: { iron: 7, wood: 3, food: 2, water: 2, copper: 0, seeds: 0, steel: 0 } });
+    expect(state.stock.slice(0, 2)).toEqual([pad([1, 2], 16), pad([0, 1], 16)]);
+    expect(state.demand).toEqual(pad([10, -20], 7));
+    expect(state.orders[0]).toEqual({ status: 'accepted', product: 0, count: 2, minQuality: 1, days: 5, lastDay: 12, reward: 72, steel: false, hard: false });
     expect(state).toMatchObject({ upgrades: { prestige: 0, comfort: 0, design: 0 }, plots: [0, 0, 0], animals: [null, null, null, null, null] });
     slots.save(state);
     expect(slots.load()).toEqual(state);
@@ -75,7 +102,7 @@ describe('hra z W3', () => {
   it('dostane voľné miesta a prvých uchádzačov, inak sa nezmení', () => {
     const state = newGame(random);
     for (let i = 0; i < 9; ++i) sleep(state, random);
-    const { workers, candidates, sold: _s, earned: _e, debt: _d, totals: _t, trends: _r, today: _y, ...old } = state;
+    const { workers, candidates, sold: _s, earned: _e, debt: _d, totals: _t, trends: _r, today: _y, ...old } = before9(state);
     const body = JSON.stringify({ ...old, upgrades: { prestige: 1, comfort: 0, design: 2 } });
     let hash = 0x811c9dc5;
     for (const char of `2 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
@@ -83,10 +110,10 @@ describe('hra z W3', () => {
     expect(decode(file)).toEqual({
       ok: true, serial: 4,
       state: {
-        ...JSON.parse(body), workers: [null, null, null],
+        ...after9({ ...JSON.parse(body), sold: [] }), workers: [null, null, null],
         candidates: [{ name: 0, level: 1, wage: 5 }, { name: 1, level: 2, wage: 8 }, { name: 2, level: 1, wage: 5 }],
-        sold: [0, 0], earned: 0, debt: 0, totals: { since: 10, forged: 0, orders: 0, earned: 0 },
-        ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0 }, upgrades: { prestige: 1, comfort: 0, design: 2, furnace: 0, anvil: 0 },
+        earned: 0, debt: 0, totals: { since: 10, forged: 0, orders: 0, earned: 0 },
+        ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0, steel: 0 }, furnace: { ...old.furnace, steel: 0 }, upgrades: { prestige: 1, comfort: 0, design: 2, furnace: 0, anvil: 0 },
       },
     });
     expect([workers.length, candidates.length]).toEqual([3, 3]);
@@ -95,7 +122,7 @@ describe('hra z W3', () => {
 
 describe('hra z W4', () => {
   it('kto už koval, výrobok vie; ostatné zostane', () => {
-    const { sold: _s, earned: _e, debt: _d, totals: _t, trends: _r, today: _y, ...old } = newGame(random);
+    const { sold: _s, earned: _e, debt: _d, totals: _t, trends: _r, today: _y, ...old } = before9(newGame(random));
     const worker = (name: number, task: string) => ({ name, level: 2, wage: 8, days: 1, task, unpaid: 0, busy: false });
     const body = JSON.stringify({ ...old, day: 30, workers: [worker(5, 'nails'), worker(6, 'mine'), null] });
     let hash = 0x811c9dc5;
@@ -112,14 +139,14 @@ describe('hra z 0.5', () => {
   it('dostane mlieko, vajcia a čerstvý trh, ostatné zostane', () => {
     const state = newGame(random);
     for (let i = 0; i < 9; ++i) sleep(state, random);
-    const { trends: _r, today: _y, ...rest } = state;
-    const { milk: _m, eggs: _g, ...oldGoods } = state.goods;
+    const { trends: _r, today: _y, ...rest } = before9(state);
+    const { milk: _m, eggs: _g, ...oldGoods } = rest.goods;
     const old = { ...rest, goods: oldGoods, debt: 70, earned: 5 };
     const body = JSON.stringify(old);
     let hash = 0x811c9dc5;
     for (const char of `4 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
     const file = JSON.stringify({ format: 'pressburg-smithy', version: 4, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
-    expect(decode(file)).toEqual({ ok: true, serial: 4, state: { ...old, goods: { ...oldGoods, milk: 0, eggs: 0 }, ...newTrade() } });
+    expect(decode(file)).toEqual({ ok: true, serial: 4, state: { ...after9(old), goods: { ...oldGoods, milk: 0, eggs: 0, steel: 0 }, furnace: { ...old.furnace, steel: 0 }, ...newTrade() } });
   });
 });
 
@@ -128,26 +155,45 @@ describe('hra z 0.6', () => {
     const state = newGame(random);
     for (let i = 0; i < 9; ++i) sleep(state, random);
     Object.assign(state.goods, { iron: 31, copper: 7 });
-    const strip = ({ ironOre: _i, copperOre: _c, ...rest }: GameState['goods']) => rest;
-    const { furnace: _f, ...rest } = state;
+    const strip = <T extends { ironOre: number; copperOre: number }>({ ironOre: _i, copperOre: _c, ...rest }: T) => rest;
+    const shape = before9(state);
+    const { furnace: _f, ...rest } = shape;
     const { furnace: _u, anvil: _a, ...upgrades } = state.upgrades;
     const old = {
-      ...rest, upgrades, goods: strip(state.goods), trends: strip(state.trends),
-      today: { pieces: [2, 1], sold: { ...strip(state.today.sold), iron: 4 }, bought: strip(state.today.bought) },
+      ...rest, upgrades, goods: strip(shape.goods), trends: strip(shape.trends),
+      today: { pieces: [2, 1], sold: { ...strip(shape.today.sold), iron: 4 }, bought: strip(shape.today.bought) },
     };
     const body = JSON.stringify(old);
     let hash = 0x811c9dc5;
     for (const char of `5 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
     const file = JSON.stringify({ format: 'pressburg-smithy', version: 5, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
-    const none = { ironOre: 0, copperOre: 0 };
+    const none = { ironOre: 0, copperOre: 0, steel: 0 };
     expect(decode(file)).toEqual({
       ok: true, serial: 4,
       state: {
-        ...old, goods: { ...old.goods, ...none }, trends: { ...old.trends, ...none },
-        today: { pieces: [2, 1], sold: { ...old.today.sold, ...none }, bought: { ...old.today.bought, ...none } },
-        upgrades: { ...upgrades, furnace: 0, anvil: 0 }, furnace: { batches: 0, iron: 0, copper: 0 },
+        ...after9(old), goods: { ...old.goods, ...none }, trends: { ...old.trends, ...none },
+        today: { pieces: [2, 1, 0, 0, 0, 0, 0], sold: { ...old.today.sold, ...none }, bought: { ...old.today.bought, ...none } },
+        upgrades: { ...upgrades, furnace: 0, anvil: 0 }, furnace: { batches: 0, iron: 0, copper: 0, steel: 0 },
       },
     });
+  });
+});
+
+describe('hra z 0.8', () => {
+  it('prijaté zákazky platia ďalej a ponuka z dielne je na tabuli v meste', () => {
+    const order = (status: string, reward: number) => ({ status, product: 1, count: 1, minQuality: 1, days: 5, lastDay: 6, reward });
+    const old = { ...before9(newGame(random)), orders: [order('offered', 50), order('empty', 0), order('accepted', 90)], stock: [[1, 2, 3, 4], [5, 6, 7, 8]] };
+    const body = JSON.stringify(old);
+    let hash = 0x811c9dc5;
+    for (const char of `7 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const result = decode(JSON.stringify({ format: 'pressburg-smithy', version: 7, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body }));
+    if (!result.ok) throw new Error(result.reason);
+    const { state } = result;
+    expect(state.orders.map(({ status, reward }) => [status, reward])).toEqual([['accepted', 90], ...Array(5).fill(['empty', 0])]);
+    expect(state.board.offers[0]).toMatchObject({ status: 'offered', reward: 50 });
+    expect(state.stock.map((row) => row.slice(0, 4)).slice(0, 3)).toEqual([[1, 2, 3, 4], [5, 6, 7, 8], [0, 0, 0, 0]]);
+    sleep(state, random);
+    expect(decode(encode(state))).toEqual({ ok: true, serial: 0, state });
   });
 });
 
@@ -164,14 +210,15 @@ describe('záloha', () => {
     const base = newGame(random);
     const broken = [
       { ...base, money: -1 }, { ...base, day: 0 }, { ...base, energy: 1.5 }, { ...base, goods: { ...base.goods, iron: 100 } },
-      { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: [0, 90] },
+      { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: base.demand.map(() => 90) },
       { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [9, 0, 0] },
       { ...base, animals: [{ kind: 'cow', boughtDay: 1 }, null, null, null, null] }, { ...base, buildings: {} },
       { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] }, { ...base, today: {} }, { ...base, trends: { ...base.trends, iron: 90 } },
-      { ...base, furnace: { batches: 2, iron: 0, copper: 0 } },
+      { ...base, furnace: { batches: 2, iron: 0, copper: 0, steel: 0 } },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'rest', unpaid: 0, busy: false, lessons: { zvon: { count: 1, best: 5 } } }, null, null] }, { ...base, candidates: [{ name: 8, level: 1, wage: 5 }, null, null] },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'spi', unpaid: 0, busy: false, lessons: {} }, null, null] },
       { ...base, orders: base.orders.map((order) => ({ ...order, product: 7 })) },
+      { ...base, board: { ...base.board, offers: [] } }, { ...base, board: { ...base.board, job: { kind: 'spi', product: 0 } } },
     ];
     for (const state of broken) expect(decode(encode(state as GameState))).toEqual({ ok: false, reason: 'damaged' });
   });

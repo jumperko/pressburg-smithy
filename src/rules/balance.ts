@@ -8,7 +8,7 @@ export interface Spot {
 }
 
 export interface Product {
-  id: 'horseshoe' | 'sword' | 'nails';
+  id: 'horseshoe' | 'sword' | 'nails' | 'knife' | 'axe' | 'falchion' | 'longsword' | 'halberd';
   picture: number; // snímka vo workpieces.png
   spots: readonly Spot[];
   ringPeriod: number; // kruh sa stretne s cieľom po 2/3 periódy
@@ -22,6 +22,7 @@ export interface Product {
   skillLevel: number; // potrebná na kovanie
   energy: number;
   iron: number;
+  steel: number; // koľko z prútov môže byť oceľových, 0: iba železný a bez zdobenia
   wood: number;
   basePrice: number;
   customers: number; // koľko kusov za deň kúpi trh pri bežnom dopyte
@@ -48,6 +49,12 @@ export const balance = {
   strikePause: 18,
   inputLagFrames: 0,
   anvilHits: (hits: number, level: number) => Math.max(hits - level, 1), // lepšia nákova
+
+  // Materiál kusa: oceľové ostrie a medené zdobenie
+  steelPricePercent: 160,
+  decorPricePercent: 125,
+  steelCoolingPercent: 125,
+  decorCopper: 1,
 
   // Kalenie
   quenchSpeed: 1.1,
@@ -108,16 +115,27 @@ export const balance = {
   rentBase: 50,
   rentShare: 25, // percent z tržieb za týždeň
 
-  // Zákazky
-  maxOrders: 3,
-  firstOfferDay: 2,
-  offerDays: 3, // neprijatá ponuka zmizne bez trestu
+  // Zákazky: na tabuli v meste je každé ráno jedna bežná, jedna náročná a jedna drobná práca
+  orderPlaces: (prestige: number) => 3 + prestige, // koľko ich môže byť naraz prijatých
+  maxOrders: 6,
   orderDaysMin: 4,
   orderDaysMax: 7,
   orderRewardPercent: 150, // z bežnej ceny
   masterworkOrdersLevel: 3,
   reputationDone: 2,
   reputationFailed: 2,
+  hardDaysMin: 2,
+  hardDaysMax: 3,
+  hardRewardPercent: 200,
+  hardReputationDone: 3,
+  hardReputationFailed: 4,
+  hardFromBest: 3, // z koľkých najťažších výrobkov, ktoré hráč vie, sa vyberá
+
+  // Drobné práce: energia a odmena pri 0 a 100 bodoch
+  jobEnergy: { sharpen: 5, repair: 10 },
+  jobPay: { sharpen: [8, 14], repair: [12, 20] },
+  repairSpots: 4,
+  sharpening: { grindFrames: 240, grindZone: 40, grindZoneSpeed: 0.2 },
 
   // Baňa a les
   gatheringPause: 36,
@@ -134,10 +152,11 @@ export const balance = {
   smeltBars: (score: number): number => 2 + balance.smeltFrom.filter((from) => score >= from).length,
   workerSmeltBars: (level: number) => 2 + Math.trunc((level - 1) / 2),
   furnaceBatches: (level: number) => 1 + level, // za deň
+  steelIron: 4, // dávka ocele, bez minihry
+  steelWood: 4,
+  steelBars: 2,
 
   // Vylepšenia dielne
-  prestigeGapMin: [2, 2, 1, 1], // dni medzi ponukami podľa úrovne
-  prestigeGapMax: [4, 3, 3, 2],
   prestigeRewardPercent: 10,
   comfortEnergyPercent: 10, // o koľko menej energie stojí kovanie
   comfortSleepEnergy: 5,
@@ -186,6 +205,7 @@ const ware = (stall: Stall | null, start: number, buy = 0, supply = 0, sell = 0,
 /** Kde sa tovar kupuje a predáva, zásoba na začiatku, nákupná cena a denná zásoba stánku, predajná cena a denný počet kupcov. */
 export const goods = {
   iron: ware('smith', 5, 20, 8, 8, 10), // prúty
+  steel: ware('smith', 0, 55, 2, 18, 4), // prúty
   ironOre: ware('smith', 0, 0, 0, 2, 12),
   wood: ware('smith', 5, 2, 20, 1, 20),
   food: ware('food', 2, 5, 8, 3, 8),
@@ -201,8 +221,11 @@ export const goods = {
 export type Good = keyof typeof goods;
 
 /** Práca sa cez noc vyhodnotí v tomto poradí, kováč tak použije železo z toho istého dňa. */
-export const tasks = ['rest', 'mine', 'forest', 'yard', 'smelt', 'help', 'horseshoes', 'swords', 'nails', 'sell'] as const;
+export const tasks = ['rest', 'mine', 'forest', 'yard', 'smelt', 'help', 'horseshoes', 'knives', 'swords', 'axes', 'falchions', 'longswords', 'halberds', 'nails', 'sell'] as const;
 export type Task = (typeof tasks)[number];
+export const taskProduct: Partial<Record<Task, Product['id']>> = {
+  horseshoes: 'horseshoe', knives: 'knife', swords: 'sword', axes: 'axe', falchions: 'falchion', longswords: 'longsword', halberds: 'halberd', nails: 'nails',
+};
 
 export interface GatheringPlace {
   energy: number;
@@ -281,6 +304,7 @@ export const products: readonly Product[] = [
     skillLevel: 1,
     energy: 20,
     iron: 1,
+    steel: 0,
     wood: 1,
     basePrice: 24,
     customers: 6,
@@ -308,11 +332,151 @@ export const products: readonly Product[] = [
     skillLevel: 2,
     energy: 40,
     iron: 3,
+    steel: 1,
     wood: 2,
     basePrice: 90,
     customers: 2,
     orderMin: 1,
     orderMax: 2,
+  },
+  {
+    id: 'knife',
+    picture: 3,
+    spots: [
+      { x: -38, y: 0, hits: 1 },
+      { x: -20, y: 0, hits: 2 },
+      { x: -2, y: 0, hits: 1 },
+    ],
+    ringPeriod: 57,
+    perfectWindow: 2,
+    goodWindow: 6,
+    quenchDips: 1,
+    quenchZone: 36,
+    grindFrames: 240,
+    grindZone: 40,
+    grindZoneSpeed: 0.15,
+    skillLevel: 1,
+    energy: 15,
+    iron: 1,
+    steel: 1,
+    wood: 1,
+    basePrice: 20,
+    customers: 4,
+    orderMin: 2,
+    orderMax: 4,
+  },
+  {
+    id: 'axe',
+    picture: 4,
+    spots: [
+      { x: -24, y: -18, hits: 2 },
+      { x: -26, y: 0, hits: 2 },
+      { x: -24, y: 18, hits: 2 },
+      { x: -2, y: 0, hits: 2 },
+      { x: 16, y: 0, hits: 1 },
+    ],
+    ringPeriod: 54,
+    perfectWindow: 2,
+    goodWindow: 6,
+    quenchDips: 1,
+    quenchZone: 30,
+    grindFrames: 240,
+    grindZone: 38,
+    grindZoneSpeed: 0.2,
+    skillLevel: 2,
+    energy: 25,
+    iron: 2,
+    steel: 1,
+    wood: 2,
+    basePrice: 48,
+    customers: 3,
+    orderMin: 1,
+    orderMax: 3,
+  },
+  {
+    id: 'falchion',
+    picture: 5,
+    spots: [
+      { x: -48, y: -5, hits: 2 },
+      { x: -30, y: -1, hits: 3 },
+      { x: -12, y: 1, hits: 3 },
+      { x: 6, y: 1, hits: 2 },
+      { x: 23, y: 0, hits: 2 },
+    ],
+    ringPeriod: 48,
+    perfectWindow: 2,
+    goodWindow: 5,
+    quenchDips: 2,
+    quenchZone: 24,
+    grindFrames: 360,
+    grindZone: 34,
+    grindZoneSpeed: 0.35,
+    skillLevel: 3,
+    energy: 40,
+    iron: 3,
+    steel: 1,
+    wood: 2,
+    basePrice: 95,
+    customers: 2,
+    orderMin: 1,
+    orderMax: 2,
+  },
+  {
+    id: 'longsword',
+    picture: 6,
+    spots: [
+      { x: -54, y: 0, hits: 2 },
+      { x: -36, y: 0, hits: 3 },
+      { x: -18, y: 0, hits: 3 },
+      { x: 0, y: 0, hits: 3 },
+      { x: 18, y: 0, hits: 2 },
+    ],
+    ringPeriod: 48,
+    perfectWindow: 2,
+    goodWindow: 4,
+    quenchDips: 2,
+    quenchZone: 20,
+    grindFrames: 420,
+    grindZone: 30,
+    grindZoneSpeed: 0.4,
+    skillLevel: 4,
+    energy: 50,
+    iron: 5,
+    steel: 2,
+    wood: 3,
+    basePrice: 120,
+    customers: 1,
+    orderMin: 1,
+    orderMax: 1,
+  },
+  {
+    id: 'halberd',
+    picture: 7,
+    spots: [
+      { x: -50, y: 0, hits: 2 },
+      { x: -31, y: 0, hits: 2 },
+      { x: -10, y: -20, hits: 3 },
+      { x: 8, y: -20, hits: 3 },
+      { x: -1, y: 18, hits: 2 },
+      { x: 22, y: 0, hits: 2 },
+    ],
+    ringPeriod: 46,
+    perfectWindow: 2,
+    goodWindow: 4,
+    quenchDips: 2,
+    quenchZone: 20,
+    grindFrames: 420,
+    grindZone: 30,
+    grindZoneSpeed: 0.4,
+    skillLevel: 5,
+    energy: 60,
+    iron: 6,
+    steel: 2,
+    wood: 4,
+    basePrice: 150,
+    customers: 1,
+    orderMin: 1,
+    orderMax: 1,
   },
 ];
 
@@ -336,6 +500,7 @@ export const nails: Product = {
   skillLevel: 1,
   energy: 10,
   iron: 1,
+  steel: 0,
   wood: 1,
   basePrice: 0,
   customers: 0,

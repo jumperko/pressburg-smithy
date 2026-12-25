@@ -18,8 +18,8 @@ function seeded(seed = 1): RandomInt {
 }
 
 // Rovnaký automatický hráč ako v src/player_input.cpp.
-function playForging(product: Product, sloppy: boolean) {
-  const part = new Forging(product, 1);
+function playForging(product: Product, sloppy: boolean, cooling = 100) {
+  const part = new Forging(product, 1, cooling);
   let steps = 0;
   while (!part.done && ++steps < 60 * 600) {
     const c = input();
@@ -69,6 +69,12 @@ describe('celé kovanie', () => {
       totalScore(playForging(product, sloppy), playQuenching(product, sloppy), playGrinding(product, sloppy));
     expect(qualityOf(score(false))).toBe('masterwork');
     expect(qualityOf(score(true))).toBe('poor');
+  });
+});
+
+describe('oceľ', () => {
+  it.each(products.filter((product) => product.steel))('$id: chladne rýchlejšie, ale pozorný kováč ju vykuje majstrovsky', (product) => {
+    expect(playForging(product, false, balance.steelCoolingPercent)).toBeGreaterThanOrEqual(balance.masterworkFrom);
   });
 });
 

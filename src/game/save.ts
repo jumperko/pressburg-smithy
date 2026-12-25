@@ -1,12 +1,14 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
 import { ANIMAL_SLOTS, animals, balance, buildings, goods, metals, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
-import { QUALITIES, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Candidate, type Worker, type GameState } from '../rules/state';
+import { GRADES, QUALITIES, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Candidate, type Order, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
+/** Doplní nulami na dĺžku. */
+const padded = (values: unknown, length: number) => Array.from({ length }, (_, index) => (values as number[])[index] ?? 0);
 /** upgrades[n] prevedie stav z verzie n na n + 1. */
 const upgrades: Record<number, (state: Json) => Json> = {
   // W3: jedlo, voda a ďalšie suroviny, vylepšenia, dvor
@@ -45,6 +47,25 @@ const upgrades: Record<number, (state: Json) => Json> = {
   },
   // 0.8: lepšia nákova
   6: (state) => ({ ...state, upgrades: { anvil: 0, ...(state.upgrades as Json) } }),
+  // 0.9: nové výrobky, oceľ a zdobenie, tabuľa v meste. Prijaté zákazky platia ďalej, prvá ponuka z dielne je na tabuli.
+  7: ({ nextOfferDay: _, ...state }) => {
+    const today = state.today as Record<'pieces' | 'sold' | 'bought', Json>;
+    const orders = (state.orders as Order[]).map((order) => ({ ...emptyOrder(), ...order }));
+    const accepted = orders.filter((order) => order.status === 'accepted');
+    const offer = orders.find((order) => order.status === 'offered');
+    return {
+      ...state,
+      goods: { steel: 0, ...(state.goods as Json) },
+      trends: { steel: 0, ...(state.trends as Json) },
+      today: { pieces: padded(today.pieces, products.length), sold: { steel: 0, ...today.sold }, bought: { steel: 0, ...today.bought } },
+      furnace: { steel: 0, ...(state.furnace as Json) },
+      stock: products.map((_product, index) => padded((state.stock as number[][])[index] ?? [], GRADES)),
+      demand: padded(state.demand, products.length),
+      sold: padded(state.sold, products.length),
+      orders: Array.from({ length: balance.maxOrders }, (_order, index) => accepted[index] ?? emptyOrder()),
+      board: { job: { kind: 'sharpen', product: 1 }, offers: [offer ?? emptyOrder(), emptyOrder()] },
+    };
+  },
 };
 
 export interface SaveStorage {
@@ -105,6 +126,13 @@ const crafts: string[] = ['smelting', ...[...products, nails].map((product) => p
 const areLessons = (lessons: Worker['lessons']) =>
   Object.entries(lessons).every(([id, lesson]) => crafts.includes(id) && whole(lesson.count, 0, balance.teachPieces) && whole(lesson.best, 0, 100));
 
+const isOrder = (order: Order) =>
+  ['empty', 'offered', 'accepted'].includes(order.status) &&
+  whole(order.product, 0, products.length - 1) &&
+  whole(order.minQuality, 0, QUALITIES - 1) &&
+  [order.count, order.days, order.lastDay, order.reward].every((number) => whole(number)) &&
+  typeof order.steel === 'boolean' && typeof order.hard === 'boolean';
+
 const forEveryGood = (values: Record<Good, number>, min = 0, max?: number) => (Object.keys(goods) as Good[]).every((good) => whole(values[good], min, max));
 
 function isValid(value: Json) {
@@ -115,26 +143,23 @@ function isValid(value: Json) {
     whole(state.money) &&
     whole(state.skillPoints) &&
     whole(state.reputation, -1e9) &&
-    whole(state.nextOfferDay) &&
     (Object.keys(goods) as Good[]).every((good) => whole(state.goods[good], 0, good === 'water' ? balance.maxWater : balance.maxGoods)) &&
     state.stock.length === products.length &&
-    state.stock.every((row) => row.length === QUALITIES && row.every((count) => whole(count))) &&
+    state.stock.every((row) => row.length === GRADES && row.every((count) => whole(count))) &&
     state.demand.length === products.length &&
     state.demand.every((demand) => whole(demand, balance.demandMin, balance.demandMax)) &&
     state.orders.length === balance.maxOrders &&
-    state.orders.every(
-      (order) =>
-        ['empty', 'offered', 'accepted'].includes(order.status) &&
-        whole(order.product, 0, products.length - 1) &&
-        whole(order.minQuality, 0, QUALITIES - 1) &&
-        [order.count, order.days, order.lastDay, order.reward].every((number) => whole(number)),
-    ) &&
+    state.orders.every((order) => order.status !== 'offered' && isOrder(order)) &&
+    state.board.offers.length === 2 &&
+    state.board.offers.every((order) => order.status !== 'accepted' && isOrder(order)) &&
+    (state.board.job === null ||
+      (['sharpen', 'repair'].includes(state.board.job.kind) && whole(state.board.job.product, 0, products.length - 1))) &&
     Object.entries(workshopUpgrades).every(([name, levels]) =>
       whole(state.upgrades[name as keyof typeof workshopUpgrades], 0, levels.length),
     ) &&
     Object.keys(buildings).every((name) => typeof state.buildings[name as keyof typeof buildings] === 'boolean') &&
     whole(state.furnace.batches, 0, balance.furnaceBatches(state.upgrades.furnace)) &&
-    metals.every((metal) => whole(state.furnace[metal], 0, balance.maxGoods)) &&
+    [...metals, 'steel' as const].every((metal) => whole(state.furnace[metal], 0, balance.maxGoods)) &&
     state.plots.length === balance.plots &&
     state.plots.every((planted) => whole(planted, 0, state.day)) &&
     state.animals.length === ANIMAL_SLOTS &&

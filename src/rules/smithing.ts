@@ -349,7 +349,7 @@ export function totalScore(forging: number, quenching: number, grinding: number)
 
 /** Klince majú iba časť na nákove. */
 export const pieceScore = (product: Product, forging: number, quenching: number, grinding: number) =>
-  product.quenchDips ? totalScore(forging, quenching, grinding) : forging;
+  !product.spots.length ? grinding : product.quenchDips ? totalScore(forging, quenching, grinding) : forging;
 
 export function qualityOf(score: number): Quality {
   if (score >= balance.masterworkFrom) return 'masterwork';

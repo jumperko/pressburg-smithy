@@ -26,6 +26,9 @@ const GLOW_OVERHEATED: Color = [255, 244, 160];
 const GREEN = ['#c4e889', '#8fce5a', '#67b04a', '#4d9443', '#3a7a3d', '#2c6238'];
 const BLUE = ['#8fb6d8', '#5f8dbd', '#47719f', '#385b86', '#2c486d', '#223857'];
 
+/** Rukoväť zbrane sa nežeraví: od ktorého bodu snímky doprava. */
+const COLD_FROM: Record<number, number> = { 1: 180, 3: 146, 5: 176, 6: 172, 7: 214 };
+
 export class Stage {
   private readonly context: CanvasRenderingContext2D;
   private readonly piece = document.createElement('canvas');
@@ -224,7 +227,7 @@ export class Stage {
       const { data } = image;
       for (let i = 0; i < data.length; i += 4) {
         // Záštita a rukoväť meča sa nežeravia.
-        if (!data[i + 3] || (frame === 1 && (i / 4) % 256 >= 180)) continue;
+        if (!data[i + 3] || (i / 4) % 256 >= (COLD_FROM[frame] ?? 256)) continue;
         // Rozžeravený kov si nechá tieňovanie, obrys zostane tmavý.
         const light = (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) / 255;
         if (light < 0.12) continue;

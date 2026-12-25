@@ -10,6 +10,31 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.9',
+    date: '25. 12. 2026',
+    title: { sk: 'Nové zbrane, oceľ a tabuľa v meste', en: 'New weapons, steel and the town board' },
+    changes: {
+      sk: [
+        'Päť nových výrobkov: nôž, sekera, tesák, dlhý meč a halapartňa. Odomykajú sa zručnosťou.',
+        'V peci spravíš zo železných prútov oceľ. Oceľový kus sa predá drahšie, ale pri kovaní rýchlejšie chladne.',
+        'Za jeden medený prút výrobok ozdobíš a predáš drahšie.',
+        'Zákazky sa berú na novej tabuli v meste. Každé ráno je tam bežná aj náročná zákazka.',
+        'Náročná zákazka má krátky termín a platí dvojnásobok. Keď ju nestihneš, meno klesne viac.',
+        'Na tabuli je aj drobná práca: brúsenie alebo oprava. Trvá chvíľu a zákazník zaplatí hneď.',
+        'Nástenka v dielni ukazuje prijaté zákazky. Odovzdáš ich tam aj v meste.',
+      ],
+      en: [
+        'Five new products: knife, axe, falchion, longsword and halberd. Your skill unlocks them.',
+        'Make steel from iron bars in the furnace. A steel piece sells for more but cools faster on the anvil.',
+        'Decorate a piece with one copper bar and sell it for more.',
+        'Take orders from the new board in town. Every morning it has a common and a hard order.',
+        'A hard order has a short time and pays double. If you miss it, your name drops more.',
+        'The board also has a small job: sharpening or a repair. It is quick and the customer pays at once.',
+        'The board in the workshop shows accepted orders. Deliver them there or in town.',
+      ],
+    },
+  },
+  {
     version: '0.8',
     date: '24. 12. 2026',
     title: { sk: 'Kovanie jedným palcom', en: 'One-thumb forging' },

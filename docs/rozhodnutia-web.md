@@ -83,6 +83,21 @@ Kovanie jedným palcom, dohodnuté s hráčom 24. 12. 2026 (verzia 0.8, nahrádz
 - Kupuje sa na pracovnom stole a v dielni ju vidno. Uloženie má verziu 7.
 - Na mape je namiesto tlačidla Hlavná ponuka ikona nastavení v pravom dolnom rohu obrázka, vedie na tú istú ponuku.
 
+Nové výrobky, oceľ a tabuľa v meste, dohodnuté s hráčom 24. 12. 2026 (verzia 0.9):
+
+- Nôž od 1. úrovne zručnosti, sekera od 2., tesák od 3., dlhý meč od 4., halapartňa od 5. Energiu (15, 25, 40, 50, 60), materiál, ceny (20, 48, 95, 120, 150), počet kupcov a miesta úderov som určil sám.
+- Oceľ: 4 železné prúty a 4 drevá dajú do rána 2 oceľové (dohodnutý pomer 2 : 1). Zaberie jednu dávku pece, berie 10 energie a nemá minihru. V meste stojí 55, 2 denne, vykupuje sa za 18; určil som sám.
+- Z ocele je iba ostrie: nahradí 1 až 2 železné prúty. Kus sa predá o 60 % drahšie a chladne o štvrtinu rýchlejšie. Zdobenie berie 1 medený prút a pridá 25 %. Obe sa násobia. Podkova a klince sú iba železné.
+- Sklad rozlišuje prevedenie aj kvalitu, kupci a zľava trhu sú spoločné pre celý výrobok.
+- Tabuľa v meste má každé ráno drobnú prácu, bežnú a náročnú zákazku. Neprijaté ráno bez trestu zmiznú.
+- Náročná zákazka: 2 až 3 dni, oceľ alebo najlepšia bežne žiadaná kvalita (dobrá, od 3. úrovne majstrovská), dvojnásobok ceny, meno +3 alebo −4. Bežná má 4 až 7 dní, 1,5-násobok, meno ±2. Čísla mena som určil sám.
+- Naraz sa dajú prijať 3 zákazky, každá úroveň prestíže pridá jednu. Predtým prestíž zrýchľovala ponuky, tie sú teraz denné.
+- Prijaté zákazky sa odovzdávajú v dielni aj v meste. Berú sa najlacnejšie vyhovujúce kusy.
+- Brúsenie (5 energie, 8 až 14 denárov) je iba brúska, oprava (10 energie, 12 až 20 denárov) 3 až 4 údery. Zručnosť nepridávajú, pomocník ani lepšia nákova na ne nevplývajú.
+- Pomocníci sa nové výrobky učia rovnako ako meč, kujú ich zo železa bez zdobenia.
+- Uloženie má verziu 8. Prijaté zákazky zo staršej hry platia, prvá neprijatá ponuka sa presunie na tabuľu.
+- Simulácia, dobrá práca, 70 dní: sám asi 9 100 denárov, s pomocníkmi 10 100. Vo verzii 0.7 to bolo asi 6 100 a 7 800.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

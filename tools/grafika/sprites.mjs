@@ -63,6 +63,74 @@ function sword(a) {
   a.shape(234, 52, 256, 76, (x, y) => Math.hypot(x - 244, y - CY) <= 10.5, 'brass', (x, y) => 0.7 - ((x - 244) + (y - CY)) * 0.034 - (Math.hypot(x - 244, y - CY) > 7 && Math.hypot(x - 244, y - CY) < 8.2 ? 0.2 : 0), 0.02);
 }
 
+/** Čepeľ: strednica a polovičná šírka podľa x, ostrie je dole. */
+function blade(a, x0, x1, middle, half, seed, fuller = null) {
+  a.shape(x0, 0, x1, 127, (x, y) => x > x0 && x <= x1 && Math.abs(y - middle(x)) <= half(x), 'steel', (x, y) => {
+    const u = (y - middle(x)) / half(x);
+    let v = 0.7 - u * 0.12 + steel(x, y, seed);
+    if (fuller && fuller(x, u)) v = 0.32;
+    if (u > 0.5) v += 0.2; // vybrúsené ostrie
+    if (u < -0.8) v -= 0.16;
+    return v;
+  }, 0.02);
+}
+function grip(a, x0, x1, r, seed, ramp = 'leather') {
+  const CY = 64;
+  a.shape(x0, CY - r - 1, x1, CY + r + 1, (x, y) => x > x0 && x < x1 && Math.abs(y - CY) <= r, ramp, (x, y) => (ramp === 'wood' ? grain(x, y * 2, seed) : (x + (y - CY) * 0.5) % 7 < 1.6 ? 0.28 : 0.62) - ((y - CY) / r) * 0.2, 0.02);
+}
+const knob = (a, cx, cy, r) => a.shape(cx - r - 1, cy - r - 1, cx + r + 1, cy + r + 1, (x, y) => Math.hypot(x - cx, y - cy) <= r, 'brass', (x, y) => 0.72 - (x - cx + y - cy) * 0.035, 0.02);
+
+function knife(a) {
+  blade(a, 36, 148, (x) => 64 - 3 * (1 - smooth(36, 80, x)), (x) => 14 * smooth(30, 78, x) ** 0.8, 313);
+  a.shape(144, 48, 154, 80, box(145, 49, 153, 79), 'brass', (x, y) => 0.66 - (y - 64) * 0.008, 0.02);
+  grip(a, 153, 214, 9, 314, 'wood');
+  for (const x of [168, 184, 200]) rivet(a, x, 64, 2);
+}
+
+function axe(a) {
+  // Hlava sekery: vľavo ostrie, vpravo oko na násadu
+  const half = (x) => 17 + 40 * (1 - smooth(60, 138, x)) ** 1.25;
+  const edge = (y) => 60 + ((y - 64) / 56) ** 2 * 13;
+  a.shape(56, 4, 186, 124, (x, y) => x >= edge(y) && x <= 184 && Math.abs(y - 64) <= half(x), 'steel', (x, y) => {
+    const near = x - edge(y);
+    return 0.62 - (y - 64) / 260 + steel(x, y, 315) + (near < 13 ? 0.24 : near < 16 ? -0.2 : 0) + (x > 176 ? -0.12 : 0);
+  }, 0.02);
+  a.shape(156, 52, 182, 76, (x, y) => Math.hypot((x - 169) / 9, (y - 64) / 9) <= 1, 'coal', () => 0.1, 0);
+}
+
+function falchion(a) {
+  const middle = (x) => 65 - 20 * (1 - smooth(10, 110, x)) ** 1.6;
+  blade(a, 6, 178, middle, (x) => (12 + 8 * smooth(150, 60, x) * smooth(14, 60, x)) * smooth(2, 46, x) ** 0.7, 316, (x, u) => x > 70 && x < 168 && u > -0.5 && u < -0.28);
+  a.shape(176, 36, 188, 92, (x, y) => Math.abs(x - 182 + (y > 64 ? (y - 64) * 0.1 : 0)) <= 4.5 && y >= 38 && y <= 90, 'brass', (x, y) => 0.68 - (y - 64) / 120, 0.02);
+  grip(a, 187, 234, 8, 317);
+  knob(a, 238, 66, 9);
+}
+
+function longsword(a) {
+  blade(a, 1, 174, () => 64, (x) => 10.5 * smooth(1, 34, x) ** 0.7, 318, (x, u) => x > 50 && Math.abs(u) < 0.2);
+  a.shape(170, 22, 183, 106, (x, y) => Math.abs(y - 64) <= 40 && Math.abs(x - 177) <= 4, 'iron', (x, y) => 0.72 - (y - 64) / 170, 0.02);
+  for (const y of [24, 104]) knob(a, 177, y, 5);
+  grip(a, 182, 242, 6.5, 319);
+  knob(a, 246, 64, 8.5);
+}
+
+function halberd(a) {
+  // Žrď vpravo, bodec vľavo, hore sekera, dole hák
+  grip(a, 206, 255, 8, 320, 'wood');
+  const inside = (x, y) => {
+    const spike = x >= 4 && x <= 100 && Math.abs(y - 64) <= 9 * smooth(2, 60, x);
+    const socket = x > 90 && x <= 216 && Math.abs(y - 64) <= 11;
+    const axeHead = y <= 64 && y >= 4 + ((x - 126) / 44) ** 2 * 10 && Math.abs(x - 126) <= 22 + (64 - y) * 0.42;
+    const hook = y >= 64 && y <= 118 && Math.abs(x - 126 + (y - 64) * 0.32) <= 17 * (1 - (y - 64) / 56) + 2;
+    return spike || socket || axeHead || hook;
+  };
+  a.shape(2, 2, 218, 122, inside, 'steel', (x, y) => {
+    const edge = y - (4 + ((x - 126) / 44) ** 2 * 10);
+    return 0.62 - (y - 64) / 240 + steel(x, y, 325) + (y < 50 && edge < 10 ? 0.24 : y < 50 && edge < 13 ? -0.18 : 0) + (x > 96 && Math.abs(Math.abs(y - 64) - 10) < 1.2 ? -0.28 : 0) + (x < 92 && Math.abs(y - 64) < 1.5 ? 0.22 : 0);
+  }, 0.02);
+  for (const x of [168, 194]) rivet(a, x, 64, 3);
+}
+
 function hammer(a) {
   // Násada od hlavy vľavo hore doprava dole
   a.shape(16, 16, 63, 63, (x, y) => { const along = (x + y) / 2, across = (x - y) / 2; return along > 20 && along < 58 && Math.abs(across) <= 2.4 + (along > 52 ? 0.8 : 0); }, 'wood', (x, y) => 0.66 + (grain(x + y, x - y, 321) - 0.46) * 0.5 + (x - y) * 0.06, 0.03);
@@ -288,7 +356,7 @@ function bed(a, frame) {
   if (frame > 1) for (const x0 of [0, 116]) a.shape(x0, 10, x0 + 17, 150, (x, y) => box(x0, 11, x0 + 16, 140 + Math.sin(x / 2) * 5)(x, y), 'roof', (x) => 0.42 + Math.sin((x - x0) / 1.8) * 0.16);
 }
 
-/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok, jedlo, voda, meď, mäso, klince, semená, mlieko, vajcia, železná a medená ruda, nastavenia. */
+/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok, jedlo, voda, meď, mäso, klince, semená, mlieko, vajcia, železná a medená ruda, nastavenia, oceľ. */
 function icon(a, frame) {
   const disc = (cx, cy, r, ramp, paint) => a.shape(cx - r, cy - r, cx + r, cy + r, (x, y) => Math.hypot(x - cx, y - cy) <= r + 0.2, ramp, paint, 0.05);
   const poly = (points, ramp, paint) => a.shape(0, 0, 23, 23, (x, y) => {
@@ -300,7 +368,12 @@ function icon(a, frame) {
     return inside;
   }, ramp, paint, 0.03);
   const lit = (x, y) => 0.75 - (x + y - 23) * 0.022;
-  if (frame === 18) {
+  if (frame === 19) {
+    // Oceľ: modrastý prút s leskom
+    poly([[1, 20], [5, 10], [19, 10], [23, 20]], 'water', (x, y) => 0.72 - (x - 12) * 0.02 - (y - 14) * 0.01);
+    poly([[4.5, 11], [7, 5], [17, 5], [19.5, 11]], 'water', () => 0.98);
+    for (let k = -3; k <= 3; ++k) { a.px(18 + k, 5, 'plaster', 1); a.px(18, 5 + k, 'plaster', 1); }
+  } else if (frame === 18) {
     a.shape(0, 0, 23, 23, (x, y) => { const d = Math.hypot(x - 11.5, y - 11.5), t = Math.atan2(y - 11.5, x - 11.5) * 8 / (2 * Math.PI); return d >= 3.6 && d <= (Math.abs(t - Math.round(t)) < 0.24 ? 11.6 : 8.4); }, 'brass', (x, y) => lit(x, y) + 0.12, 0.05);
   } else if (frame === 0) {
     for (let i = 0; i < 8; ++i) for (let k = 8; k < 11; ++k) for (const w of [0, 1]) a.px(11.5 + Math.cos((i * Math.PI) / 4) * k + w * 0.8, 11.5 + Math.sin((i * Math.PI) / 4) * k, 'fire', 0.75);
@@ -391,8 +464,8 @@ function bellows(a, frame) {
 const dim = (art) => Object.assign(art, { ambient: [0.86, 0.76, 0.74] });
 
 export const sprites = {
-  icons: () => sheet(24, 24, 19, icon),
-  workpieces: () => sheet(256, 128, 3, (a, frame) => [horseshoe, sword, nailPieces][frame](a)),
+  icons: () => sheet(24, 24, 20, icon),
+  workpieces: () => sheet(256, 128, 8, (a, frame) => [horseshoe, sword, nailPieces, knife, axe, falchion, longsword, halberd][frame](a)),
   tools: () => sheet(64, 64, 2, tool),
   plot: () => sheet(128, 100, 4, plot),
   coop: () => sheet(188, 152, 2, coop),

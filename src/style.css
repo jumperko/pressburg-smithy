@@ -116,14 +116,32 @@ button:focus-visible {
   flex: none;
   width: calc(128px * var(--scale));
   height: calc(64px * var(--scale));
-  background: url('./assets/grafika/workpieces.png') 0 0 / 100% 300% no-repeat;
+  background: url('./assets/grafika/workpieces.png') 0 0 / 100% 800% no-repeat;
   image-rendering: pixelated;
 }
 .piece[data-product='sword'] {
-  background-position-y: 50%;
+  background-position-y: calc(100% * 1 / 7);
 }
 .piece[data-product='nails'] {
-  background-position-y: 100%;
+  background-position-y: calc(100% * 2 / 7);
+}
+.piece[data-product='knife'] {
+  background-position-y: calc(100% * 3 / 7);
+}
+.piece[data-product='axe'] {
+  background-position-y: calc(100% * 4 / 7);
+}
+.piece[data-product='falchion'] {
+  background-position-y: calc(100% * 5 / 7);
+}
+.piece[data-product='longsword'] {
+  background-position-y: calc(100% * 6 / 7);
+}
+.piece[data-product='halberd'] {
+  background-position-y: calc(100% * 7 / 7);
+}
+#list > .piece {
+  margin: 0 auto;
 }
 
 /* Ponuka */
@@ -173,7 +191,7 @@ button:focus-visible {
   display: inline-block;
   width: 24px;
   height: 24px;
-  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 456px no-repeat;
+  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 480px no-repeat;
   image-rendering: pixelated;
 }
 .amount {
@@ -276,6 +294,11 @@ button.status.down {
   box-shadow: 0 0 0 2px var(--brass), 0 0 0 4px var(--line);
   font-size: clamp(15px, 5.2cqw, 21px);
   white-space: nowrap;
+}
+/* Tabuľa je pri okraji obrázka, dlhší nápis by z neho vytŕčal. */
+.spot.left {
+  justify-content: flex-start;
+  padding-left: 2px;
 }
 .spot.down .sign,
 .spot:active .sign {
@@ -715,6 +738,19 @@ button:disabled {
   display: grid;
   justify-items: center;
   gap: 2px;
+}
+/* Voľba materiálu */
+.variant {
+  padding: 8px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.variant.main small {
+  color: inherit;
+}
+.order.hard {
+  box-shadow: 0 0 0 2px var(--line), inset 4px 0 0 var(--ember);
 }
 .task.main small {
   color: inherit;

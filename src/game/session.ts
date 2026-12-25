@@ -42,8 +42,13 @@ export class SmithingSession {
     /** Pomocník pri mechoch: železo chladne pomalšie. */
     readonly helper: { name: number; level: number } | null = null,
     anvilLevel = 0,
+    /** Oceľ chladne rýchlejšie. */
+    steel = false,
   ) {
-    this.forging = new Forging(product, skillLevel, helper ? balance.helperCoolingPercent(helper.level) : 100, anvilLevel);
+    const cooling = helper ? balance.helperCoolingPercent(helper.level) : 100;
+    this.forging = new Forging(product, skillLevel, steel ? (cooling * balance.steelCoolingPercent) / 100 : cooling, anvilLevel);
+    // Samotné brúsenie nemá časť na nákove.
+    if (!product.spots.length) this.phase = 'grinding';
     this.quenching = new Quenching(product, random);
     this.grinding = new Grinding(product);
   }
