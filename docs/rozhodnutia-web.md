@@ -144,6 +144,15 @@ Stupne kvality, mapa, večera a krčmár, dohodnuté s hráčom 25. 12. 2026 (ve
 - Určil som sám: ceny krčmára sa počas týždňa nemenia a nič nevykupuje; vopred je vybraté najlacnejšie jedlo a pitie; zákazky chcú najviac A+; S dáva rovnako bodov zručnosti a klincov ako A+.
 - Uložená hra z 0.13: majstrovské diela sú A+.
 
+Klienti pri okienku a povesť, dohodnuté s hráčom 25. 12. 2026 (verzia 0.15):
+
+- Klient príde raz alebo dvakrát za týždeň (rozostup 4 až 6 dní) a čaká iba v ten deň. Úloha: vyrobiť 1 až 3 kusy, opraviť predmet, dodať materiál alebo potraviny. Lehota je do konca nasledujúceho dňa, pri väčšej úlohe o deň viac.
+- Splnená úloha dá povesť +5, nesplnená −5, odmietnutá nič. Zákazky z tabule menia povesť ako doteraz, nič iné ju nemení.
+- Stupne povesti od 0, 15, 40, 80 a 150 bodov: Neznámy, Známy, Vážený, Slávny a Kráľovský kováč. Každý ďalší pridá 5 % k odmenám za nové zákazky a úlohy, pri poklese sa bonus stratí.
+- Klient platí o polovicu viac než trh pri bežnej cene, za opravu 30 denárov. K tomu bonus za prestíž a povesť.
+- Určil som sám: opravu klient prevezme od stupňa B, slabšia sa dá zopakovať; úrodu chce iba od toho, kto má zasiate záhony alebo dospelé zviera; meď od 2. a oceľ od 3. úrovne zručnosti; podobu klienta určuje druh úlohy.
+- Uložená hra z 0.14: prvý klient príde hneď nasledujúci deň.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

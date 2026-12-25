@@ -147,6 +147,21 @@ export const balance = {
   hardReputationFailed: 4,
   hardFromBest: 3, // z koľkých najťažších výrobkov, ktoré hráč vie, sa vyberá
 
+  // Povesť: od koľkých bodov je ktorý stupeň a o koľko percent zvýši odmeny za zákazky a úlohy
+  fameFrom: [0, 15, 40, 80, 150],
+  fameRewardPercent: 5,
+
+  // Klient pri okienku dielne: rozostup 4 až 6 dní znamená jednu alebo dve návštevy v každom týždni
+  firstVisitDay: 3,
+  visitGapMin: 4,
+  visitGapMax: 6,
+  visitReputation: 5, // za splnenú úlohu, rovnako sa stratí za nesplnenú
+  visitRewardPercent: 150, // z toho, čo zaplatí trh
+  visitRepairPay: 30,
+  visitRepairQuality: 1, // horšiu opravu klient neprevezme
+  visitMinutes: 480, // viac kovania naraz nechce
+  visitLongMinutes: 240, // dlhšia práca má deň navyše
+
   // Drobné práce: trvanie a odmena pri 0 a 100 bodoch
   jobMinutes: { sharpen: 30, repair: 60 },
   jobPay: { sharpen: [8, 14], repair: [12, 20] },
@@ -543,3 +558,14 @@ export const nails: Product = {
   orderMin: 0,
   orderMax: 0,
 };
+
+/** Čo si klient môže vypýtať zo zásob: od akej zručnosti, koľko a dokedy. */
+export const visitGoods: { good: Good; kind: 'material' | 'food'; skill: number; min: number; max: number; days: number }[] = [
+  { good: 'wood', kind: 'material', skill: 1, min: 10, max: 15, days: 1 },
+  { good: 'iron', kind: 'material', skill: 1, min: 4, max: 8, days: 2 },
+  { good: 'copper', kind: 'material', skill: 2, min: 3, max: 6, days: 2 },
+  { good: 'steel', kind: 'material', skill: 3, min: 2, max: 4, days: 2 },
+  { good: 'food', kind: 'food', skill: 1, min: 4, max: 8, days: 2 },
+  { good: 'eggs', kind: 'food', skill: 1, min: 3, max: 6, days: 2 },
+  { good: 'milk', kind: 'food', skill: 1, min: 3, max: 6, days: 2 },
+];

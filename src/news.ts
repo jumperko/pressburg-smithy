@@ -10,6 +10,27 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.15',
+    date: '25. 12. 2026',
+    title: { sk: 'Klienti pri okienku a povesť', en: 'Clients at the window and reputation' },
+    changes: {
+      sk: [
+        'Raz alebo dvakrát za týždeň zaklope na okienko dielne klient s úlohou: vyrobiť, opraviť, dodať materiál alebo potraviny.',
+        'Úlohu môžeš prijať alebo odmietnuť. Na splnenie máš čas do konca zajtrajška, pri väčšej do konca pozajtrajška.',
+        'Splnená úloha pridá 5 povesti, nesplnená 5 vezme. Odmietnutie nič nestojí.',
+        'Meno sa odteraz volá povesť. V dielni má ukazovateľ a päť stupňov, od neznámeho po kráľovského kováča.',
+        'Každý ďalší stupeň povesti pridá 5 % k odmenám za zákazky a úlohy.',
+      ],
+      en: [
+        'Once or twice a week a client knocks at the workshop window with a task: forge, mend, or supply materials or food.',
+        'You can accept or refuse. You have until the end of tomorrow, or of the day after for bigger tasks.',
+        'A finished task adds 5 reputation, a missed one takes 5. Refusing costs nothing.',
+        'Name is now called reputation. The workshop shows a bar and five ranks, from unknown to royal smith.',
+        'Each further rank adds 5 % to rewards for orders and tasks.',
+      ],
+    },
+  },
+  {
     version: '0.14',
     date: '25. 12. 2026',
     title: { sk: 'Stupne kvality a krčmár', en: 'Grades and the innkeeper' },

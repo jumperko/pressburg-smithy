@@ -5,7 +5,7 @@ import { Grinding, noControls, type RandomInt } from '../src/rules/smithing';
 import {
   acceptOffer, orderPlacesLeft, canMakeSteel, makeSteel, finishJob, jobProduct, matchingStock, materials, emptyOrder, STEEL, DECORATED, GRADES, QUALITIES, addTestGoods, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, deliverOrder, drawWater,
   buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeMinutes, harvest, newGame, plant, price, sellGood, sellPiece,
-  type GameState, cutInDay, minedInDay, paceAfter, plainDrink, plainMeal, clearDead, isDead, waterPlot, daysToLive, skillsOf, soldInDay, wageFor, yardMinutes, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
+  type GameState, cutInDay, minedInDay, acceptVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitReady, type Visit, paceAfter, plainDrink, plainMeal, clearDead, isDead, waterPlot, daysToLive, skillsOf, soldInDay, wageFor, yardMinutes, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
 } from '../src/rules/state';
 
 export function seeded(seed = 1): RandomInt {
@@ -1035,6 +1035,90 @@ describe('večera a krčmár', () => {
       expect([buyGood(state, good), state.goods[good], before - state.money]).toEqual([false, supply, supply * cost]);
       expect(sellGood(state, good)).toBe(false);
     }
+  });
+});
+
+describe('klient pri okienku a povesť', () => {
+  const withVisit = (values: Partial<Visit>) => {
+    const state = newGame(seeded());
+    state.nextVisit = 1000;
+    state.visit = { kind: 'make', status: 'waiting', product: 0, good: 'iron', count: 2, minQuality: 1, days: 1, lastDay: 1, reward: 70, ...values };
+    return state;
+  };
+
+  it('v každom týždni príde raz alebo dvakrát', () => {
+    for (let seed = 1; seed <= 20; ++seed) {
+      const random = seeded(seed);
+      const state = newGame(random);
+      const weeks = Array<number>(10).fill(0);
+      while (state.day < 70) if (sleep(state, random).client === 'came') ++weeks[Math.trunc((state.day - 1) / 7)];
+      expect(weeks.every((count) => count === 1 || count === 2)).toBe(true);
+    }
+  });
+
+  it('chce iba to, čo hráč vie a má, najviac do dvoch dní', () => {
+    const kinds = new Set<string>();
+    for (let seed = 1; seed <= 200; ++seed) {
+      const state = newGame(seeded(seed));
+      state.nextVisit = 2;
+      const rich = seed % 2 === 0;
+      if (rich) {
+        state.skillPoints = 1000;
+        state.plots[0] = { grown: 0, dry: 0, watered: true };
+      }
+      sleep(state, seeded(seed));
+      const visit = state.visit!;
+      kinds.add(`${visit.kind} ${rich}`);
+      expect(unlocked(state, products[visit.product])).toBe(true);
+      expect(visit.reward).toBeGreaterThan(0);
+      expect([1, 2]).toContain(visit.days);
+      if (visit.kind === 'make') expect(visit.count * products[visit.product].minutes).toBeLessThanOrEqual(balance.visitMinutes);
+    }
+    expect([...kinds].sort()).toEqual(['food true', 'make false', 'make true', 'material false', 'material true', 'repair false', 'repair true']);
+  });
+
+  it('odovzdaná úloha dá peniaze a povesť +5', () => {
+    const state = withVisit({});
+    expect([deliverVisit(state), acceptVisit(state), refuseVisit(state), deliverVisit(state)]).toEqual([false, true, false, false]);
+    state.stock[0] = pieces(3, 1, 1);
+    expect(visitReady(state, state.visit!)).toBe(2);
+    expect(deliverVisit(state)).toBe(true);
+    expect(state).toMatchObject({ money: 70, earned: 70, reputation: 5, visit: null, totals: { clients: 1, orders: 0 } });
+    expect(state.stock[0]).toEqual(pieces(3));
+    const goods = withVisit({ kind: 'material', good: 'wood', count: 5 });
+    acceptVisit(goods);
+    expect([deliverVisit(goods), goods.goods.wood]).toEqual([true, 0]);
+  });
+
+  it('nestihnutá úloha vezme 5, odmietnutá ani nezodpovedaná nič', () => {
+    const late = withVisit({});
+    acceptVisit(late);
+    expect([sleep(late, seeded()).client, late.reputation]).toEqual([null, 0]);
+    expect([sleep(late, seeded()).client, late.reputation, late.visit]).toEqual(['failed', -5, null]);
+    const silent = withVisit({});
+    expect([sleep(silent, seeded()).client, silent.reputation, silent.visit]).toEqual(['left', 0, null]);
+    const refused = withVisit({});
+    expect([refuseVisit(refused), refused.visit, sleep(refused, seeded()).client, refused.reputation]).toEqual([true, null, null, 0]);
+  });
+
+  it('slabú opravu neprevezme, dá sa zopakovať', () => {
+    const state = withVisit({ kind: 'repair', count: 1, reward: 30 });
+    expect(finishVisitRepair(state, 90)).toBe(false);
+    acceptVisit(state);
+    expect([finishVisitRepair(state, 44), state.time, state.money]).toEqual([false, 420, 0]);
+    expect([finishVisitRepair(state, 45), state.time]).toEqual([true, 480]);
+    expect(state).toMatchObject({ money: 30, reputation: 5, visit: null });
+  });
+
+  it('stupne povesti pridávajú po 5 % k odmene', () => {
+    const state = newGame(seeded());
+    const levels = [-9, 0, 14, 15, 39, 40, 79, 80, 149, 150, 999].map((reputation) => {
+      state.reputation = reputation;
+      return [fameLevel(state), rewardBonus(state)];
+    });
+    expect(levels).toEqual([[0, 0], [0, 0], [0, 0], [1, 5], [1, 5], [2, 10], [2, 10], [3, 15], [3, 15], [4, 20], [4, 20]]);
+    state.upgrades.prestige = 2;
+    expect(rewardBonus(state)).toBe(40);
   });
 });
 

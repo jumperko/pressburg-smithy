@@ -31,7 +31,7 @@ function before9(state: GameState) {
 /** Čo má z tých istých údajov spraviť 0.9. */
 function after9(old: { candidates?: ReturnType<typeof oldPeople>; nextOfferDay: number; furnace?: object; upgrades: object; energy: number; goods: object; stock: number[][]; demand: number[]; sold: number[] }) {
   const { nextOfferDay: _n, furnace: _f, energy, ...rest } = old;
-  const base = newGame(random);
+  const base = { ...newGame(random), nextVisit: 2 };
   return {
     ...rest, candidates: newPeople(old.candidates ?? []), upgrades: { ...old.upgrades, pickaxe: 0, axe: 0, bucket: 0 }, time: 20 * 60 - (energy / 100) * 14 * 60, pace: 100, tax: 0, goods: { ...old.goods, steel: 0 }, stock: base.stock.map((row, product) => row.map((_, grade) => old.stock[product]?.[grade] ?? 0)),
     demand: base.demand.map((_, index) => old.demand[index] ?? 0), sold: base.sold.map((_, index) => old.sold[index] ?? 0),
@@ -46,6 +46,8 @@ describe('ukladanie', () => {
     const { slots } = setup();
     const state = newGame(random);
     for (let i = 0; i < 9; ++i) sleep(state, random);
+    // Tieto hry klientov ešte nepoznali.
+    Object.assign(state, { visit: null, nextVisit: state.day + 1 });
     slots.save(state);
     expect(slots.load()).toEqual(state);
   });
@@ -107,6 +109,8 @@ describe('hra z W3', () => {
   it('dostane voľné miesta a prvých uchádzačov, inak sa nezmení', () => {
     const state = newGame(random);
     for (let i = 0; i < 9; ++i) sleep(state, random);
+    // Tieto hry klientov ešte nepoznali.
+    Object.assign(state, { visit: null, nextVisit: state.day + 1 });
     const { workers, candidates, sold: _s, earned: _e, debt: _d, totals: _t, trends: _r, today: _y, ...old } = before9(state);
     const body = JSON.stringify({ ...old, upgrades: { prestige: 1, comfort: 0, design: 2 } });
     let hash = 0x811c9dc5;
@@ -117,7 +121,7 @@ describe('hra z W3', () => {
       state: {
         ...after9({ ...JSON.parse(body), sold: [] }), workers: [null, null, null],
         candidates: [candidateOf(0, 1), candidateOf(1, 2), candidateOf(2, 1)],
-        earned: 0, debt: 0, totals: { since: 10, forged: 0, orders: 0, earned: 0 },
+        earned: 0, debt: 0, totals: { since: 10, forged: 0, orders: 0, earned: 0, clients: 0 },
         ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0, steel: 0 }, upgrades: { prestige: 1, comfort: 0, design: 2, furnace: 0, anvil: 0, pickaxe: 0, axe: 0, bucket: 0 },
       },
     });
@@ -144,6 +148,8 @@ describe('hra z 0.5', () => {
   it('dostane mlieko, vajcia a čerstvý trh, ostatné zostane', () => {
     const state = newGame(random);
     for (let i = 0; i < 9; ++i) sleep(state, random);
+    // Tieto hry klientov ešte nepoznali.
+    Object.assign(state, { visit: null, nextVisit: state.day + 1 });
     const { trends: _r, today: _y, ...rest } = before9(state);
     const { milk: _m, eggs: _g, ...oldGoods } = rest.goods;
     const old = { ...rest, goods: oldGoods, debt: 70, earned: 5 };
@@ -159,6 +165,8 @@ describe('hra z 0.6', () => {
   it('dostane pec a rudu, železo a meď sú odteraz prúty', () => {
     const state = newGame(random);
     for (let i = 0; i < 9; ++i) sleep(state, random);
+    // Tieto hry klientov ešte nepoznali.
+    Object.assign(state, { visit: null, nextVisit: state.day + 1 });
     Object.assign(state.goods, { iron: 31, copper: 7 });
     const strip = <T extends { ironOre: number; copperOre: number }>({ ironOre: _i, copperOre: _c, ...rest }: T) => rest;
     const shape = before9(state);
@@ -204,7 +212,7 @@ describe('hra z 0.8', () => {
 
 describe('hra z 0.11', () => {
   it('zelenina rastie ďalej a staré zvieratá hneď neuhynú', () => {
-    const { upgrades: { bucket: _b, ...upgrades }, ...base } = newGame(random);
+    const { upgrades: { bucket: _b, ...upgrades }, ...base } = { ...newGame(random), nextVisit: 61 };
     const old = {
       ...base, candidates: oldPeople(base.candidates), upgrades, day: 60, plots: [59, 0, 20], buildings: { coop: true, shed: true },
       animals: [{ kind: 'chicken', boughtDay: 3 }, { kind: 'chicken', boughtDay: 58 }, null, null, { kind: 'cow', boughtDay: 9 }],
@@ -226,7 +234,7 @@ describe('hra z 0.11', () => {
 
 describe('hra z 0.12', () => {
   it('pomocník si úroveň nechá vo všetkých prácach, hostia ju majú v jednej', () => {
-    const base = newGame(random);
+    const base = { ...newGame(random), nextVisit: 2 };
     const taught = { horseshoe: { count: 3, best: 90 } };
     const worker = { name: 4, task: 'horseshoes', unpaid: 0, busy: false, lessons: taught };
     const old = {
@@ -251,7 +259,7 @@ describe('hra z 0.12', () => {
 
 describe('hra z 0.13', () => {
   it('majstrovské diela sú A+, ostatné kusy a zákazky zostanú a krčmár má plnú zásobu', () => {
-    const base = newGame(random);
+    const base = { ...newGame(random), nextVisit: 2 };
     const without = <T extends { goose: number }>({ goose: _g, beer: _b, wine: _w, ...rest }: T & { beer: number; wine: number }) => rest;
     const row = [1, 2, 3, 4, 0, 0, 0, 5, 6, 0, 0, 0, 0, 0, 7, 8];
     const old = {
@@ -267,6 +275,18 @@ describe('hra z 0.13', () => {
   });
 });
 
+describe('hra z 0.14', () => {
+  it('pokračuje bez zmeny a klient príde nasledujúci deň', () => {
+    const base = { ...newGame(random), nextVisit: 2 };
+    const { visit: _v, nextVisit: _n, totals: { clients: _c, ...totals }, ...rest } = base;
+    const body = JSON.stringify({ ...rest, totals });
+    let hash = 0x811c9dc5;
+    for (const char of `13 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const file = JSON.stringify({ format: 'pressburg-smithy', version: 13, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
+    expect(decode(file)).toEqual({ ok: true, serial: 4, state: { ...base, visit: null, nextVisit: 2 } });
+  });
+});
+
 describe('záloha', () => {
   it('cudzí, poškodený a novší súbor sa odmietne', () => {
     const good = encode(withMoney(5));
@@ -277,7 +297,7 @@ describe('záloha', () => {
   });
 
   it('odmietne nezmyselné hodnoty aj so správnym súčtom', () => {
-    const base = newGame(random);
+    const base = { ...newGame(random), nextVisit: 2 };
     const broken = [
       { ...base, money: -1 }, { ...base, day: 0 }, { ...base, time: 1.5 }, { ...base, time: 1325 }, { ...base, pace: 0 }, { ...base, goods: { ...base.goods, iron: 100 } },
       { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: base.demand.map(() => 90) },

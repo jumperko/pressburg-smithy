@@ -1,6 +1,6 @@
 // Pravidlá dielne: peniaze, čas, zručnosť, trh, zákazky, vylepšenia, dvor a zamestnanci. Prenesené zo src/game_state.cpp.
 import {
-  ANIMAL_SLOTS, animals, areas, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, taskArea, taskProduct, tasks, upgrades,
+  ANIMAL_SLOTS, animals, areas, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, taskArea, taskProduct, tasks, upgrades, visitGoods,
   type AnimalKind, type Area, type Building, type Good, type Metal, type Product, type Task, type Upgrade,
 } from './balance';
 import { qualities, qualityOf, type RandomInt } from './smithing';
@@ -33,6 +33,19 @@ export interface Order {
 export interface Job {
   kind: 'sharpen' | 'repair';
   product: number;
+}
+
+/** Úloha od klienta, ktorý prišiel k okienku dielne. */
+export interface Visit {
+  kind: 'make' | 'repair' | 'material' | 'food';
+  status: 'waiting' | 'accepted';
+  product: number; // pri výrobe a oprave
+  good: Good; // pri surovinách a potravinách
+  count: number;
+  minQuality: number;
+  days: number; // koľko dní po prijatí
+  lastDay: number;
+  reward: number;
 }
 
 export interface Animal {
@@ -88,6 +101,8 @@ export interface GameState {
   demand: number[]; // percentá k cene
   orders: Order[]; // prijaté
   board: { job: Job | null; offers: Order[] }; // tabuľa v meste, každé ráno nová: bežná a náročná ponuka
+  visit: Visit | null; // klient pri okienku alebo jeho prijatá úloha
+  nextVisit: number; // deň, keď príde ďalší
   upgrades: Record<Upgrade, number>; // úrovne
   buildings: Record<Building, boolean>;
   plots: (Plot | null)[];
@@ -100,7 +115,7 @@ export interface GameState {
   earned: number; // tržby tento týždeň, z nich sa počítajú dane
   tax: number; // dane, ktoré treba dnes zaplatiť na úrade
   debt: number; // čo vyberač daní nenašiel
-  totals: { since: number; forged: number; orders: number; earned: number }; // štatistiky od dňa since
+  totals: { since: number; forged: number; orders: number; earned: number; clients: number }; // štatistiky od dňa since
 }
 
 /** Čo sa dnes na trhu predalo a kúpilo, ráno začína od nuly. */
@@ -129,6 +144,7 @@ export interface DayReport {
   newWeek: boolean;
   orderFailed: boolean;
   nameLost: number; // za nesplnené zákazky
+  client: 'came' | 'left' | 'failed' | null; // prišiel, odišiel bez odpovede, nedočkal sa úlohy
   ate: boolean;
   drank: boolean;
   overtime: number; // o koľko minút sa preto vstáva neskôr
@@ -187,7 +203,7 @@ function rollCandidates(workers: (Worker | null)[], random: RandomInt) {
 export const noWorkers = () => Array<Worker | null>(balance.maxWorkers).fill(null);
 /** Začiatok počítania trhu, daní a štatistík. */
 export const newAccounts = (day: number) => ({
-  sold: products.map(() => 0), earned: 0, tax: 0, debt: 0, totals: { since: day, forged: 0, orders: 0, earned: 0 },
+  sold: products.map(() => 0), earned: 0, tax: 0, debt: 0, totals: { since: day, forged: 0, orders: 0, earned: 0, clients: 0 },
 });
 /** Pre hry uložené pred W4, v tvare z tých čias, ďalší prevod im doplní skúsenosti. */
 export const firstCandidates = () => Array.from({ length: balance.candidates }, (_, index) => ({ name: index, level: 1 + (index % 2), wage: balance.workerWage(1 + (index % 2)) }));
@@ -205,6 +221,8 @@ export function newGame(random: RandomInt): GameState {
     demand: rollDemand(random),
     orders: Array.from({ length: balance.maxOrders }, emptyOrder),
     board: { job: null, offers: [] },
+    visit: null,
+    nextVisit: 0,
     ...emptySurroundings(),
     workers: noWorkers(),
     candidates: rollCandidates([], random),
@@ -212,6 +230,7 @@ export function newGame(random: RandomInt): GameState {
     ...newTrade(),
   };
   state.board = rollBoard(state, random);
+  state.nextVisit = balance.firstVisitDay + random(2);
   return state;
 }
 
@@ -431,7 +450,7 @@ function rollOffer(state: GameState, random: RandomInt, hard: boolean): Order {
   // Náročná chce oceľ, alebo najlepšiu prácu, akú od kováča čakajú.
   const minQuality = !hard ? random(master ? 4 : 3) : steel ? 1 + random(2) : master ? 3 : 2;
   const count = hard ? Math.min(data.orderMin + random(2), data.orderMax) : between(random, data.orderMin, data.orderMax);
-  const percent = (hard ? balance.hardRewardPercent : balance.orderRewardPercent) + state.upgrades.prestige * balance.prestigeRewardPercent;
+  const percent = (hard ? balance.hardRewardPercent : balance.orderRewardPercent) + rewardBonus(state);
   return {
     status: 'offered',
     product: products.indexOf(data),
@@ -453,6 +472,117 @@ function rollJob(random: RandomInt): Job {
 }
 
 /** Nové ponuky na dnešný deň, včerajšie bez trestu zmiznú. */
+// ---------- Povesť a klienti pri okienku ----------
+
+/** 0 až 4. */
+export const fameLevel = (state: GameState) => Math.max(balance.fameFrom.filter((from) => state.reputation >= from).length - 1, 0);
+/** O koľko percent bežnej ceny viac platia zákazníci. */
+export const rewardBonus = (state: GameState) =>
+  state.upgrades.prestige * balance.prestigeRewardPercent + fameLevel(state) * balance.fameRewardPercent;
+
+/** Úrodu chce iba od toho, kto ju má z čoho mať. */
+function canGive(state: GameState, good: Good) {
+  if (good === 'food') return state.plots.some((plot) => plot !== null);
+  if (good === 'eggs' || good === 'milk') return state.animals.some((animal) => animal && animals[animal.kind].gives === good && isAdult(state, animal) && !isDead(state, animal));
+  return true;
+}
+
+function rollVisit(state: GameState, random: RandomInt): Visit {
+  const percent = balance.visitRewardPercent + rewardBonus(state);
+  const visit: Visit = { kind: 'make', status: 'waiting', product: 0, good: 'iron', count: 1, minQuality: 0, days: 1, lastDay: state.day, reward: 0 };
+  const known = products.filter((product) => unlocked(state, product));
+  const wanted = visitGoods.filter(({ good, skill }) => skillLevel(state) >= skill && canGive(state, good));
+  const kinds = (['make', 'repair', 'material', 'food'] as const).filter((kind) => kind === 'make' || kind === 'repair' || wanted.some((entry) => entry.kind === kind));
+  visit.kind = kinds[random(kinds.length)];
+  if (visit.kind === 'make' || visit.kind === 'repair') {
+    const data = known[random(known.length)];
+    visit.product = products.indexOf(data);
+    if (visit.kind === 'repair') {
+      visit.minQuality = balance.visitRepairQuality;
+      visit.reward = Math.trunc((balance.visitRepairPay * percent) / balance.visitRewardPercent);
+      return visit;
+    }
+    visit.count = between(random, 1, Math.min(Math.max(Math.trunc(balance.visitMinutes / data.minutes), 1), 3));
+    visit.minQuality = random(skillLevel(state) >= balance.masterworkOrdersLevel ? 4 : 3);
+    visit.days = visit.count * data.minutes > balance.visitLongMinutes ? 2 : 1;
+    visit.reward = Math.trunc((visit.count * data.basePrice * gradePercent(visit.minQuality) * percent) / 10000);
+    return visit;
+  }
+  const choice = wanted.filter((entry) => entry.kind === visit.kind);
+  const { good, min, max, days } = choice[random(choice.length)];
+  Object.assign(visit, { good, days, count: between(random, min, max) });
+  visit.reward = Math.trunc((visit.count * goods[good].sell * percent) / 100);
+  return visit;
+}
+
+/** Kusy pre klienta vyberá rovnako ako pre zákazku. */
+const visitOrder = ({ product, count, minQuality }: Visit): Order => ({ ...emptyOrder(), product, count, minQuality });
+
+/** Koľko z úlohy je hotové. Oprava sa robí naraz. */
+export function visitReady(state: GameState, visit: Visit) {
+  if (visit.kind === 'repair') return 0;
+  return Math.min(visit.kind === 'make' ? matchingStock(state, visitOrder(visit)) : state.goods[visit.good], visit.count);
+}
+
+export function acceptVisit(state: GameState) {
+  const { visit } = state;
+  if (visit?.status !== 'waiting') return false;
+  visit.status = 'accepted';
+  visit.lastDay = state.day + visit.days;
+  return true;
+}
+
+/** Odmietnuť sa dá iba pred prijatím, povesť sa nezmení. */
+export function refuseVisit(state: GameState) {
+  if (state.visit?.status !== 'waiting') return false;
+  state.visit = null;
+  return true;
+}
+
+function visitDone(state: GameState, { reward }: Visit) {
+  earn(state, reward);
+  ++state.totals.clients;
+  state.reputation += balance.visitReputation;
+  state.visit = null;
+}
+
+export function deliverVisit(state: GameState) {
+  const { visit } = state;
+  if (visit?.status !== 'accepted' || visit.kind === 'repair' || visitReady(state, visit) < visit.count) return false;
+  if (visit.kind === 'make') takeFor(visitOrder(visit), state.stock[visit.product]);
+  else state.goods[visit.good] -= visit.count;
+  visitDone(state, visit);
+  return true;
+}
+
+export const visitJob = ({ product }: Visit): Job => ({ kind: 'repair', product });
+export const canRepairVisit = (state: GameState) =>
+  state.visit?.status === 'accepted' && state.visit.kind === 'repair' && fits(state, jobMinutes(state, visitJob(state.visit)));
+
+/** Zaberie čas. Slabú opravu klient neprevezme, dá sa skúsiť znova. */
+export function finishVisitRepair(state: GameState, score: number) {
+  const { visit } = state;
+  if (!visit || !canRepairVisit(state)) return false;
+  state.time += jobMinutes(state, visitJob(visit));
+  if (qualities.indexOf(qualityOf(score)) < visit.minQuality) return false;
+  visitDone(state, visit);
+  return true;
+}
+
+/** Ráno: kto nestihol, stratí povesť, kto neodpovedal, tomu klient odíde. Potom môže prísť ďalší. */
+function morningVisit(state: GameState, report: DayReport, random: RandomInt) {
+  const { visit } = state;
+  if (visit && state.day > visit.lastDay) {
+    report.client = visit.status === 'accepted' ? 'failed' : 'left';
+    if (visit.status === 'accepted') state.reputation -= balance.visitReputation;
+    state.visit = null;
+  }
+  if (state.visit || state.day < state.nextVisit) return;
+  state.visit = rollVisit(state, random);
+  state.nextVisit = state.day + between(random, balance.visitGapMin, balance.visitGapMax);
+  report.client = 'came';
+}
+
 function rollBoard(state: GameState, random: RandomInt): GameState['board'] {
   return { job: rollJob(random), offers: [rollOffer(state, random, false), rollOffer(state, random, true)] };
 }
@@ -977,7 +1107,7 @@ export const paceAfter = (supper: Supper, drink: Drink) =>
 
 export function sleep(state: GameState, random: RandomInt, supper: Supper = plainMeal(state), drink: Drink = plainDrink(state)): DayReport {
   const report: DayReport = {
-    newWeek: false, orderFailed: false, nameLost: 0,
+    newWeek: false, orderFailed: false, nameLost: 0, client: null,
     ate: false, drank: false, overtime: Math.max(state.time - balance.dayEnd, 0), eggs: 0, milk: 0, vegetables: false, dry: 0, withered: 0, old: [], wages: 0, work: [], collector: false, collected: 0,
   };
   workDay(state, report);
@@ -1025,6 +1155,7 @@ export function sleep(state: GameState, random: RandomInt, supper: Supper = plai
 
   state.reputation -= report.nameLost;
   state.board = rollBoard(state, random);
+  morningVisit(state, report, random);
   return report;
 }
 

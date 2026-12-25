@@ -227,6 +227,20 @@ button.status.down {
 }
 
 /* Všetky suroviny na mape */
+.fame {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.fame .progress {
+  flex: 1;
+  min-width: 30px;
+}
+.portrait.client {
+  background-size: 100% 400%;
+}
 .stock {
   flex: 1 0 100%;
   display: grid;
@@ -451,6 +465,10 @@ button.status.down {
 .spot.left {
   justify-content: flex-start;
   padding-left: 2px;
+}
+.spot.right {
+  justify-content: flex-end;
+  padding-right: 4px;
 }
 .spot.down .sign,
 .spot:active .sign {

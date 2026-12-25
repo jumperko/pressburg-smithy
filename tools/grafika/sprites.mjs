@@ -1,7 +1,7 @@
 // Pohyblivé obrázky, snímky pod sebou. Rozmery číta hra z grafika.json.
 import { Art, clamp, fbm, noise, smooth } from './art.mjs';
 import { barrel, beam, cells, grain, hash, randoms, rivet } from './parts.mjs';
-import { LOOKS, bust, small } from './people.mjs';
+import { CLIENTS, LOOKS, bust, client, clientWindow, small } from './people.mjs';
 import { box, house } from './places.mjs';
 
 function sheet(width, height, frames, draw) {
@@ -525,6 +525,8 @@ export const sprites = {
   bed: () => dim(sheet(134, 176, 3, bed)),
   workers: () => dim(sheet(32, 56, LOOKS, small)),
   people: () => Object.assign(sheet(88, 100, LOOKS, (a, frame) => bust(a, 44, 99, frame)), { ambient: [0.98, 0.9, 0.84] }),
+  clients: () => Object.assign(sheet(88, 100, CLIENTS, client), { ambient: [0.98, 0.9, 0.84] }),
+  client_window: () => dim(sheet(72, 78, CLIENTS, clientWindow)),
   hammer: () => sheet(64, 64, 1, hammer),
   mark: () => sheet(32, 32, 5, mark),
   ring: () => sheet(64, 64, 25, (a, frame) => circle(a, 29 - frame, 3, 'plaster', 1)),

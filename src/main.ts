@@ -13,9 +13,10 @@ import {
   DECORATED, GRADES, STEEL, VARIANTS, acceptOffer, canDoJob, canMakeSteel, finishJob, jobProduct, makeSteel, materials, orderPlacesLeft, qualityIn, variantIn, variantPercent, addTestGoods, animalAge, bucketSize, clearDead, daysToLive, isDead, forgedInDay, levelIn, lifeOf, soldInDay, wageFor, yardMinutes, needsWater, waterPlot, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
   dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeMinutes, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
+  acceptVisit, canRepairVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitJob, visitReady,
   drinks, meals, paceAfter, plainDrink, productOf, qualities, sellGood, sellPiece, setTask,
   skillLevel, slaughter, sleep, slotsOf, unlocked, vegetablesLeft, workerScore,
-  type Animal, type Candidate, type Craft, type DayReport, type ForgeCheck, type Order, type GameState, type SmeltCheck, type Drink, type Supper, type UpgradeCheck, type Worker, type WorkReport,
+  type Animal, type Candidate, type Craft, type DayReport, type ForgeCheck, type Order, type GameState, type SmeltCheck, type Drink, type Supper, type UpgradeCheck, type Visit, type Worker, type WorkReport,
 } from './rules/state';
 import { qualityOf, type Quality } from './rules/smithing';
 import { languages, setLanguage, text, type Language, type TextKey } from './texts';
@@ -23,7 +24,7 @@ import { Audio, canVibrate } from './ui/audio';
 import { readBackup, saveBackup } from './ui/backup';
 import { $, amount, el, icon, piece, setText, type IconName } from './ui/dom';
 import { loadPictures, pictures, spriteInfo } from './ui/pictures';
-import { PICTURE, places, spotMinutes, spotLabel, workerNames, type Decor, type PlaceName, type Spot, type Target } from './ui/places';
+import { PICTURE, places, spotMinutes, spotLabel, clientLook, workerNames, type Decor, type PlaceName, type Spot, type Target } from './ui/places';
 import { pause, setupPlay, startForging, startGathering, startSmelting } from './ui/play';
 import { loadSettings, saveSettings } from './ui/settings';
 import { setupTouch } from './ui/touch';
@@ -113,14 +114,26 @@ const dayName = (key: 'WEEK_SHORT' | 'WEEK_NAMES') => text(key).split(' ')[weekd
 /** Všetky suroviny na mape, v jednom riadku je osem. */
 const allGoods: Good[] = ['iron', 'steel', 'copper', 'ironOre', 'copperOre', 'wood', 'nails', 'seeds', 'food', 'eggs', 'meat', 'goose', 'water', 'milk', 'beer', 'wine'];
 
-function showStatus(more: IconName[] = [], everything = false) {
+const fameText: TextKey[] = ['FAME_1', 'FAME_2', 'FAME_3', 'FAME_4', 'FAME_5'];
+/** Stupeň povesti a pás do ďalšieho. */
+function fameBar() {
+  const { reputation } = game.state;
+  const level = fameLevel(game.state);
+  const from = balance.fameFrom[level];
+  const next = balance.fameFrom[level + 1];
+  const bar = el('span', 'progress', el('i'));
+  (bar.firstChild as HTMLElement).style.width = next ? percent(Math.max(reputation - from, 0), next - from) : '100%';
+  return el('span', 'fame', icon('reputation'), el('span', '', text(fameText[level])), bar, el('span', '', next ? `${reputation}/${next}` : String(reputation)));
+}
+
+function showStatus(more: IconName[] = [], everything = false, fame = false) {
   const { state } = game;
   const values: Partial<Record<IconName, number | string>> = {
     ...state.goods, day: `${dayName('WEEK_SHORT')} ${state.day}`, time: clock(state.time), money: state.money, skill: skillLevel(state), reputation: state.reputation,
   };
   for (const bar of document.querySelectorAll('.status')) {
     bar.replaceChildren(...(['day', 'time', 'money', ...more] as IconName[]).map((name) => amount(name, values[name] ?? 0)), el('span', 'more', 'i'),
-      everything && el('span', 'stock', ...allGoods.map((good) => { const item = amount(good, state.goods[good]); item.classList.toggle('none', !state.goods[good]); return item; })) || '');
+      everything && el('span', 'stock', ...allGoods.map((good) => { const item = amount(good, state.goods[good]); item.classList.toggle('none', !state.goods[good]); return item; })) || '', fame ? fameBar() : '');
     // Nadčas
     bar.children[1].classList.toggle('late', state.time > balance.dayEnd);
     bar.setAttribute('aria-description', text('OVERVIEW'));
@@ -193,9 +206,14 @@ let currentPlace: PlaceName = 'map';
 
 /** Kto má pomocníka bez úlohy, ten sa to v dielni dozvie. */
 const placeHint = (name: PlaceName) =>
-  text(name === 'workshop' && idleWorkers() ? 'WORKER_IDLE'
+  text(name === 'workshop' && game.state.visit?.status === 'waiting' ? 'HINT_CLIENT'
+    : (name === 'workshop' || name === 'map') && visitDue() ? 'HINT_VISIT_DUE'
+    : name === 'workshop' && idleWorkers() ? 'WORKER_IDLE'
     : (name === 'town' || name === 'map') && game.state.tax ? 'HINT_TAX'
+    : name === 'map' && game.state.visit?.status === 'waiting' ? 'HINT_CLIENT_MAP'
     : game.state.time >= balance.dayEnd ? 'HINT_LATE' : 'HINT_PLACE');
+/** Prijatú úlohu treba odovzdať ešte dnes. */
+const visitDue = () => game.state.visit?.status === 'accepted' && game.state.visit.lastDay === game.state.day;
 const idleWorkers = () => game.state.workers.filter((worker) => worker?.task === 'rest').length;
 
 function showPlace(name: PlaceName, message = placeHint(name)) {
@@ -235,7 +253,7 @@ function showPlace(name: PlaceName, message = placeHint(name)) {
   }
   $('place-back').onclick = goBack;
   $('test-tools').hidden = !testMode;
-  showStatus(place.status, name === 'map');
+  showStatus(place.status, name === 'map', name === 'workshop');
   show('place', back);
   fitScene();
 }
@@ -274,12 +292,13 @@ function decorPicture({ sprite, frame, x, y }: Decor) {
 }
 
 function spotButton(place: PlaceName, spot: Spot, label: string) {
-  const waiting = spot.target === 'orders' ? game.state.orders.filter((order) => order.status !== 'empty').length
+  const waiting = spot.target === 'client' ? Number(game.state.visit?.status === 'accepted')
+    : spot.target === 'orders' ? game.state.orders.filter((order) => order.status !== 'empty').length
     : spot.target === 'board' ? game.state.board.offers.filter((offer) => offer.status !== 'empty').length + Number(game.state.board.job !== null) : 0;
   const plot = spot.target.startsWith('plot') ? Number(spot.target.slice(4)) : -1;
   const minutes = spotMinutes(game.state, spot);
-  const sign = el('span', plot >= 0 && minutes ? 'sign tall' : isShut(spot.target) ? 'sign shut' : spot.target === 'office' && (game.state.tax || game.state.debt) ? 'sign due' : 'sign', waiting ? `${label} (${waiting})` : label, minutes > 0 && took(minutes));
-  const button = el('button', spot.target === 'board' ? 'spot left' : 'spot', sign);
+  const sign = el('span', plot >= 0 && minutes ? 'sign tall' : isShut(spot.target) ? 'sign shut' : (spot.target === 'office' && (game.state.tax || game.state.debt)) || (spot.target === 'client' && game.state.visit?.status === 'waiting') ? 'sign due' : 'sign', waiting ? `${label} (${waiting})` : label, minutes > 0 && took(minutes));
+  const button = el('button', spot.target === 'board' ? 'spot left' : spot.target === 'client' ? 'spot right' : 'spot', sign);
   const [left, top, right, bottom] = spot.area;
   button.style.left = percent(left, PICTURE.width);
   button.style.top = percent(top, PICTURE.height);
@@ -329,6 +348,7 @@ function openTarget(place: PlaceName, target: Target) {
   switch (target) {
     case 'office': return showOffice();
     case 'forge': return showForge();
+    case 'client': return showVisit();
     case 'orders': return showOrders();
     case 'board': return showBoard();
     case 'smithStall': return showStall('smith');
@@ -1196,9 +1216,10 @@ function showBoard(message = '', afterGame = false) {
   ], [backButton(back)], back, message, ['skill', 'reputation']);
 }
 
-function showJobResult({ total, quality, product, forging, grinding }: SmithingSession) {
-  const { state } = game;
-  const pay = finishJob(state, total);
+const showJobResult = (session: SmithingSession) =>
+  showRepaired(session, text('JOB_PAID', finishJob(game.state, session.total)), () => showBoard('', true));
+
+function showRepaired({ total, quality, product, forging, grinding }: SmithingSession, result: string, leave: () => void) {
   game.save();
   const sharpen = !product.spots.length;
   showQuality(`${text(sharpen ? 'JOB_SHARPEN' : 'JOB_REPAIR')}: ${text(productText[product.id])}`, quality);
@@ -1208,16 +1229,91 @@ function showJobResult({ total, quality, product, forging, grinding }: SmithingS
   setText($('score-grinding'), String(grinding.score));
   for (const part of document.querySelectorAll<HTMLElement>('#result .finishing')) part.hidden = true;
   $('result-forging').hidden = sharpen;
-  $('result-news').replaceChildren(el('p', '', text('JOB_PAID', pay)));
-  leaveResult = () => showBoard('', true);
+  $('result-news').replaceChildren(el('p', '', result));
+  leaveResult = leave;
   show('result', leaveResult);
   holdBack($<HTMLButtonElement>('done'));
+}
+
+// ---------- Klient pri okienku ----------
+
+const clientText: Record<Visit['kind'], TextKey> = { make: 'CLIENT_MAKE', repair: 'CLIENT_REPAIR', material: 'CLIENT_MATERIAL', food: 'CLIENT_FOOD' };
+const wishText: Record<Visit['kind'], TextKey> = { make: 'WISH_MAKE', repair: 'WISH_REPAIR', material: 'WISH_MATERIAL', food: 'WISH_FOOD' };
+
+function visitCard(visit: Visit, ...buttons: HTMLElement[]) {
+  const { state } = game;
+  const { kind, count, minQuality, status, reward } = visit;
+  const face = el('span', 'portrait client');
+  face.style.backgroundImage = `url("${pictures.clients.src}")`;
+  face.style.backgroundPositionY = percent(clientLook[kind], spriteInfo.clients.frames - 1);
+  const left = status === 'waiting' ? visit.days : visit.lastDay - state.day;
+  const what = kind === 'repair' ? `${text('JOB_REPAIR')}: ${productName(visit.product)}` : `${count} × ${kind === 'make' ? productName(visit.product) : text(goodText[visit.good])}`;
+  return el('div', 'order',
+    el('div', 'person', face, el('span', 'info', el('strong', '', text(clientText[kind])), el('small', '', text(wishText[kind])))),
+    el('strong', '', what),
+    kind !== 'material' && kind !== 'food' && el('span', '', ...withBadges(text('ORDER_QUALITY', `${badgeMark(minQuality)} ${text(qualityText[minQuality])}`))),
+    el('span', '', text((['ORDER_LAST_DAY', 'VISIT_TOMORROW', 'VISIT_TWO_DAYS'] as const)[left])),
+    kind !== 'repair' && el('span', '', text('ORDER_READY', visitReady(state, visit), count)),
+    el('span', 'costs', amount('money', reward), amount('reputation', `+${balance.visitReputation}`)),
+    ...buttons,
+  );
+}
+
+function showVisit(message = '', afterGame = false) {
+  const { state } = game;
+  const { visit } = state;
+  const action = (key: string, label: TextKey, main: boolean, act: () => boolean, done: () => string, failed: TextKey) => {
+    const button = el('button', main ? 'main' : '', text(label));
+    button.dataset.key = key;
+    button.addEventListener('click', () => {
+      const answer = done();
+      const ok = act();
+      audio.play(ok ? 'finish' : 'hit_poor');
+      if (ok) game.save();
+      showVisit(ok ? answer : text(failed));
+    });
+    return button;
+  };
+  const rows: Node[] = [];
+  if (visit?.status === 'waiting') {
+    rows.push(visitCard(visit,
+      action('visit-accept', 'ACCEPT', true, () => acceptVisit(state), () => text('VISIT_TAKEN'), 'NO_TIME'),
+      action('visit-refuse', 'REFUSE', false, () => refuseVisit(state), () => text('VISIT_REFUSED'), 'NO_TIME')),
+    el('p', 'detail', text('VISIT_RULES', balance.visitReputation)));
+  } else if (visit?.kind === 'repair') {
+    const button = el('button', canRepairVisit(state) ? 'main begin' : 'begin', text('BUTTON_REPAIR'), took(jobMinutes(state, visitJob(visit))));
+    button.dataset.key = 'visit-repair';
+    button.addEventListener('click', () => {
+      if (!canRepairVisit(state)) {
+        audio.play('hit_poor');
+        showVisit(text('NO_TIME'));
+        return;
+      }
+      audio.play('select');
+      startForging(jobProduct(visitJob(visit)), skillLevel(state), null, 0, false, showVisitResult);
+    });
+    if (afterGame) holdBack(button);
+    rows.push(visitCard(visit, button));
+  } else if (visit) {
+    rows.push(visitCard(visit, action('visit-deliver', 'DELIVER', visitReady(state, visit) >= visit.count, () => deliverVisit(state),
+      () => text('VISIT_DONE', visit.reward, balance.visitReputation), visit.kind === 'make' ? 'ORDER_NOT_READY' : 'VISIT_NOT_READY')));
+  } else rows.push(el('p', 'detail', text('NO_CLIENT')));
+  const bonus = rewardBonus(state);
+  rows.push(el('h3', '', text('STATUS_NAME')), el('p', 'detail', fameBar()), el('p', 'detail', text('FAME_ABOUT', balance.fameRewardPercent)), ...(bonus ? [el('p', 'detail', text('FAME_NOW', bonus))] : []));
+  showSheet(text('PLACE_WINDOW'), rows, [backButton(toWorkshop)], toWorkshop, message);
+}
+
+function showVisitResult(session: SmithingSession) {
+  const reward = game.state.visit!.reward;
+  const done = finishVisitRepair(game.state, session.total);
+  showRepaired(session, text(done ? 'VISIT_DONE' : 'VISIT_POOR', reward, balance.visitReputation), () => showVisit('', true));
 }
 
 // ---------- Spánok ----------
 
 const sleepDetail = () => [
   ...(game.state.tax ? [text('SLEEP_TAX', game.state.tax, balance.taxPenalty)] : []),
+  ...(visitDue() ? [text('SLEEP_VISIT', balance.visitReputation)] : []),
   ...(game.state.time < balance.dayEnd ? [text('SLEEP_DETAIL', clock(game.state.time), span(balance.dayEnd - game.state.time))] : []),
 ];
 
@@ -1281,6 +1377,7 @@ function goSleep(place: PlaceName, supper = plainMeal(game.state), drink = plain
   if (report.withered) lines.push(text('MORNING_WITHERED', report.withered));
   // Tri rovnaké sliepky stačí ohlásiť raz.
   lines.push(...new Set(report.old.map(({ kind, left }) => text(left > 0 ? 'MORNING_OLD' : left ? 'MORNING_DEAD' : 'MORNING_LAST', text(animalText[kind][1])))));
+  if (report.client) lines.push(text(report.client === 'came' ? 'MORNING_CLIENT' : report.client === 'left' ? 'MORNING_CLIENT_LEFT' : 'MORNING_CLIENT_FAILED', balance.visitReputation));
   if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
   if (report.orderFailed) lines.push(text('MORNING_FAILED', report.nameLost));
   const next = () => (report.collector ? showCollector(report, place) : state.tax ? showTaxDay(place) : showPlace(place));
@@ -1354,7 +1451,8 @@ function showOverview(back: () => void, message = '') {
     stat(text('PACE'), state.pace === 100 ? text('PACE_NORMAL') : signed(state.pace - 100), text('PACE_ABOUT')),
     stat(text('STATUS_MONEY'), state.money, '', 'money'),
     stat(text('STATUS_SKILL'), level, next === undefined ? '' : text('SKILL_NEXT', next - state.skillPoints), 'skill'),
-    stat(text('STATUS_NAME'), state.reputation, text('USE_NAME'), 'reputation'),
+    stat(text('STATUS_NAME'), state.reputation, text('USE_NAME', rewardBonus(state)), 'reputation'),
+    fameBar(),
     el('h3', '', text('WEEK')),
     ...weekLines().map((line) => el('p', 'detail', line)),
     el('h3', '', text('TAX')),
@@ -1379,7 +1477,7 @@ function showOverview(back: () => void, message = '') {
   if (crew.length) rows.push(el('h3', '', text('PLACE_WORKERS')), ...crew.map((worker) => stat(workerName(worker), text(taskText[worker.task]), text(worker.task === 'rest' ? 'EFFECT_REST' : 'WORKER_WAGE', wageFor(worker, worker.task)))));
   rows.push(
     el('h3', '', text('TOTALS', totals.since)),
-    stat(text('TOTAL_FORGED'), totals.forged), stat(text('TOTAL_ORDERS'), totals.orders), stat(text('TOTAL_EARNED'), totals.earned),
+    stat(text('TOTAL_FORGED'), totals.forged), stat(text('TOTAL_ORDERS'), totals.orders), stat(text('TOTAL_CLIENTS'), totals.clients), stat(text('TOTAL_EARNED'), totals.earned),
   );
   showSheet(text('OVERVIEW'), rows, [backButton(back)], back, message);
 }

@@ -79,6 +79,16 @@
     "height": 100,
     "frames": 8
   },
+  "clients": {
+    "width": 88,
+    "height": 100,
+    "frames": 4
+  },
+  "client_window": {
+    "width": 72,
+    "height": 78,
+    "frames": 4
+  },
   "hammer": {
     "width": 64,
     "height": 64,

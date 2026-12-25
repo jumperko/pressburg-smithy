@@ -14,7 +14,24 @@ const looks = [
   { shirt: 'roof', vest: 'leather', hat: 'wood' },
   { shirt: 'pine', vest: 'coal' },
   { shirt: 'plaster', vest: 'pine' }, // hostinský
+  // Klienti pri okienku: veliteľ stráže, sedliak, tesár, kuchár
+  { shirt: 'roof', vest: 'steel', hat: 'iron' },
+  { shirt: 'grass', vest: 'dirt', hat: 'brass' },
+  { shirt: 'cloth', vest: 'wood' },
+  { shirt: 'plaster', vest: null, hat: 'plaster' },
 ];
+const FIRST_CLIENT = 9;
+export const CLIENTS = 4;
+export const client = (a, frame) => bust(a, 44, 99, FIRST_CLIENT + frame);
+
+/** Otvorené okienko dielne s klientom, 72 × 78, zakryje zatvorené okno na obrázku. */
+export function clientWindow(a, frame) {
+  a.shape(0, 0, 72, 78, box(0, 0, 72, 78), 'water', (x, y) => 0.98 - y / 260);
+  bust(a, 36, 106, FIRST_CLIENT + frame);
+  const inside = (x, y) => x >= 6 && x < 66 && y >= 5 && y < 68;
+  a.shape(0, 0, 72, 78, (x, y) => x >= 0 && x < 72 && y >= 0 && y < 78 && !inside(x, y), 'wood', (x, y) =>
+    (y >= 68 ? 0.74 - (y - 68) * 0.03 : 0.5) + (grain(x < 6 || x >= 66 ? y : x, x < 6 || x >= 66 ? x : y, 1200) - 0.46) * 0.5);
+}
 export const LOOKS = 8;
 
 export function small(a, frame) {

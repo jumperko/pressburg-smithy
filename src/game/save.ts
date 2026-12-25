@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
-import { ANIMAL_SLOTS, animals, areas, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
-import { GRADES, QUALITIES, candidateOf, skillsOf, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Animal, type Candidate, type Order, type Worker, type GameState } from '../rules/state';
+import { ANIMAL_SLOTS, animals, areas, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, visitGoods, type Good } from '../rules/balance';
+import { GRADES, QUALITIES, candidateOf, skillsOf, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Animal, type Candidate, type Order, type Visit, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -118,6 +118,8 @@ const upgrades: Record<number, (state: Json) => Json> = {
       stock: (state.stock as number[][]).map((row) => [0, 4, 8, 12].flatMap((from) => [...row.slice(from, from + 4), 0])),
     };
   },
+  // 0.15: klienti pri okienku, prvý príde hneď na druhý deň
+  13: (state) => ({ ...state, visit: null, nextVisit: (state.day as number) + 1, totals: { ...(state.totals as Json), clients: 0 } }),
 };
 
 export interface SaveStorage {
@@ -186,6 +188,15 @@ const isOrder = (order: Order) =>
   [order.count, order.days, order.lastDay, order.reward].every((number) => whole(number)) &&
   typeof order.steel === 'boolean' && typeof order.hard === 'boolean';
 
+const isVisit = (visit: Visit) =>
+  ['make', 'repair', 'material', 'food'].includes(visit.kind) &&
+  ['waiting', 'accepted'].includes(visit.status) &&
+  whole(visit.product, 0, products.length - 1) &&
+  visitGoods.some(({ good }) => good === visit.good) &&
+  whole(visit.minQuality, 0, QUALITIES - 1) &&
+  whole(visit.count, 1) &&
+  [visit.days, visit.lastDay, visit.reward].every((number) => whole(number));
+
 const forEveryGood = (values: Record<Good, number>, min = 0, max?: number) => (Object.keys(goods) as Good[]).every((good) => whole(values[good], min, max));
 
 function isValid(value: Json) {
@@ -208,6 +219,8 @@ function isValid(value: Json) {
     state.board.offers.every((order) => order.status !== 'accepted' && isOrder(order)) &&
     (state.board.job === null ||
       (['sharpen', 'repair'].includes(state.board.job.kind) && whole(state.board.job.product, 0, products.length - 1))) &&
+    (state.visit === null || isVisit(state.visit)) &&
+    whole(state.nextVisit) &&
     Object.entries(workshopUpgrades).every(([name, levels]) =>
       whole(state.upgrades[name as keyof typeof workshopUpgrades], 0, levels.length),
     ) &&
@@ -229,7 +242,7 @@ function isValid(value: Json) {
     state.candidates.length === balance.candidates &&
     state.candidates.every((person) => person === null || isPerson(person)) &&
     state.sold.length === products.length &&
-    [...state.sold, state.earned, state.tax, state.debt, state.totals.forged, state.totals.orders, state.totals.earned].every((number) => whole(number)) &&
+    [...state.sold, state.earned, state.tax, state.debt, state.totals.forged, state.totals.orders, state.totals.earned, state.totals.clients].every((number) => whole(number)) &&
     whole(state.totals.since, 1, state.day) &&
     forEveryGood(state.trends, balance.demandMin, balance.demandMax) &&
     state.today.pieces.length === products.length &&

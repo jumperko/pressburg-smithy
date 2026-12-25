@@ -1,13 +1,13 @@
 // Miesta na obrázkoch. Obdĺžniky sú v bodoch obrázka 480 × 640: [vľavo, hore, vpravo, dole].
 import { balance, type AnimalKind, type Building } from '../rules/balance';
-import { isAdult, isDead, needsWater, vegetablesLeft, yardMinutes, type GameState } from '../rules/state';
+import { isAdult, isDead, needsWater, vegetablesLeft, yardMinutes, type GameState, type Visit } from '../rules/state';
 import { text, type TextKey } from '../texts';
 import type { IconName } from './dom';
 import type { PlacePicture, SpriteName } from './pictures';
 
 export type PlaceName = 'map' | 'workshop' | 'town' | 'inn' | 'well' | 'yard';
 export type Target =
-  | PlaceName | 'forge' | 'orders' | 'board' | 'office' | 'sleep' | 'smithStall' | 'foodStall' | 'bar' | 'bench' | 'mine' | 'forest' | 'water' | 'workers' | 'furnace' | Building | `plot${number}` | `guest${number}`;
+  | PlaceName | 'forge' | 'orders' | 'board' | 'office' | 'sleep' | 'client' | 'smithStall' | 'foodStall' | 'bar' | 'bench' | 'mine' | 'forest' | 'water' | 'workers' | 'furnace' | Building | `plot${number}` | `guest${number}`;
 
 export interface Spot {
   label: TextKey;
@@ -44,6 +44,8 @@ const deadFrame: Record<AnimalKind, number> = { chicken: 6, pig: 7, cow: 8 };
 /** Kde stojí zviera z daného miesta v GameState.animals. */
 const animalSpots = [[18, 236], [74, 256], [124, 230], [236, 270], [330, 276]];
 const plotX = [16, 176, 336];
+/** Podoba klienta podľa toho, čo chce. */
+export const clientLook: Record<Visit['kind'], number> = { make: 0, repair: 1, material: 2, food: 3 };
 const guestX = [46, 196, 346];
 export const workerNames = Array.from({ length: balance.workerNames }, (_, name) => `WORKER_${name + 1}` as TextKey);
 
@@ -66,6 +68,7 @@ function plotWork(state: GameState, plot: number): [string, number] {
 /** Nápis na mieste, null keď tam dnes nič nie je. */
 export function spotLabel(state: GameState, { target, label }: Spot) {
   if (target.startsWith('plot')) return plotWork(state, Number(target.slice(4)))[0];
+  if (target === 'client' && state.visit?.status === 'waiting') return text('CLIENT_WAITS');
   if (!target.startsWith('guest')) return text(label);
   const guest = state.candidates[Number(target.slice(5))];
   return guest && text(workerNames[guest.name]);
@@ -102,8 +105,10 @@ export const places: Record<PlaceName, Place> = {
       { label: 'PLACE_BENCH', target: 'bench', area: [8, 372, 176, 486] },
       { label: 'PLACE_DOOR', target: 'map', area: [2, 90, 108, 262] },
       { label: 'PLACE_WORKERS', target: 'workers', area: [8, 510, 182, 634] },
+      { label: 'PLACE_WINDOW', target: 'client', area: [366, 92, 478, 236] },
     ],
-    decor: ({ upgrades: { prestige, comfort, design, anvil, pickaxe, axe }, workers }) => [
+    decor: ({ upgrades: { prestige, comfort, design, anvil, pickaxe, axe }, workers, visit }) => [
+      ...(visit?.status === 'waiting' ? [{ sprite: 'client_window', frame: clientLook[visit.kind], x: 402, y: 92 } as const] : []),
       ...(anvil ? [{ sprite: 'anvil', frame: anvil - 1, x: 142, y: 322 } as const] : []),
       // Náradie visí na stene pod nástenkou
       ...(pickaxe ? [{ sprite: 'tools', frame: pickaxe, x: 101, y: 206 } as const] : []),
