@@ -10,6 +10,15 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.17.1',
+    date: '25. 12. 2026',
+    title: { sk: 'Krajší zápis dňa', en: 'A nicer way to write the day' },
+    changes: {
+      sk: ['Namiesto W3D6 je hore So · 3. týždeň.'],
+      en: ['Instead of W3D6 the top bar says Sat · week 3.'],
+    },
+  },
+  {
     version: '0.17',
     date: '25. 12. 2026',
     title: { sk: 'Majstrovstvo a zručnosti', en: 'Mastery and skills' },

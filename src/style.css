@@ -1032,3 +1032,11 @@ button.person.main small {
 #list h3 small {
   display: block;
 }
+
+/* Lišta s dňom sa má na najužších telefónoch zmestiť do jedného riadka */
+@media (max-width: 350px) {
+  button.status {
+    column-gap: 6px;
+    font-size: 17px;
+  }
+}

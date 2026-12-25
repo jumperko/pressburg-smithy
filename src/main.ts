@@ -119,9 +119,11 @@ const needTime = (minutes: number) => {
   item.classList.toggle('short', !fits(game.state, minutes));
   return item;
 };
-/** Týždeň a deň v ňom: 20. deň je W3D6. */
-const dayCode = (day: number) => `W${Math.ceil(day / balance.daysPerWeek)}D${((day - 1) % balance.daysPerWeek) + 1}`;
-const dayName = (key: 'WEEK_NAMES') => text(key).split(' ')[weekday(game.state)];
+/** Deň v hre: „So · 3. týždeň“, v správach „Sobota, 3. týždeň“. */
+const dayIn = (names: 'WEEK_SHORT' | 'WEEK_NAMES', day: number) => text(names).split(' ')[(day - 1) % balance.daysPerWeek];
+const weekOf = (day: number) => text('WEEK_NUMBER', Math.ceil(day / balance.daysPerWeek));
+const shortDay = (day: number) => `${dayIn('WEEK_SHORT', day)} · ${weekOf(day)}`;
+const longDay = (day: number) => `${dayIn('WEEK_NAMES', day)}, ${weekOf(day)}`;
 
 /** Deň, hodiny a peniaze vždy, k nim to, čo treba na danej obrazovke. */
 /** Všetky suroviny na mape, v jednom riadku je osem. */
@@ -142,7 +144,7 @@ function fameBar() {
 function showStatus(more: IconName[] = [], everything = false, fame = false) {
   const { state } = game;
   const values: Partial<Record<IconName, number | string>> = {
-    ...state.goods, day: dayCode(state.day), time: clock(state.time), money: state.money, skill: skillLevel(state), reputation: state.reputation,
+    ...state.goods, day: shortDay(state.day), time: clock(state.time), money: state.money, skill: skillLevel(state), reputation: state.reputation,
   };
   for (const bar of document.querySelectorAll('.status')) {
     bar.replaceChildren(...(['day', 'time', 'money', ...more] as IconName[]).map((name) => amount(name, values[name] ?? 0)), el('span', 'more', 'i'),
@@ -191,7 +193,7 @@ $('continue').addEventListener('click', () => {
 $('new-game').addEventListener('click', () => {
   audio.play('select');
   if (!game.saved) startNewGame();
-  else ask(text('ERASE_QUESTION'), text('ERASE_DETAIL', dayCode(game.state.day)), 'ERASE_YES', startNewGame, showTitle);
+  else ask(text('ERASE_QUESTION'), text('ERASE_DETAIL', longDay(game.state.day)), 'ERASE_YES', startNewGame, showTitle);
 });
 $('news').addEventListener('click', () => {
   audio.play('select');
@@ -1488,7 +1490,7 @@ function goSleep(place: PlaceName, supper = plainMeal(game.state), drink = plain
   if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
   if (report.orderFailed) lines.push(text('MORNING_FAILED', report.nameLost));
   const next = () => (report.collector ? showCollector(report, place) : state.tax ? showTaxDay(place) : showPlace(place));
-  showSheet(text('DAY', dayName('WEEK_NAMES'), dayCode(state.day)), [...lines.map((line) => el('p', 'detail', line)), ...workLines(report)], [{ label: text('CONTINUE'), main: true, action: next }], next, '', ['food', 'water']);
+  showSheet(longDay(state.day), [...lines.map((line) => el('p', 'detail', line)), ...workLines(report)], [{ label: text('CONTINUE'), main: true, action: next }], next, '', ['food', 'water']);
 }
 
 // ---------- Týždeň a dane ----------
@@ -1558,7 +1560,7 @@ const overviewRows: Record<OverviewTab, () => Node[]> = {
   day() {
     const { state } = game;
     return [
-      stat(text('STATUS_DAY'), dayCode(state.day), `${dayName('WEEK_NAMES')}. ${text('OVERVIEW_WEEK', daysToNewWeek(state))}`, 'day'),
+      stat(text('STATUS_DAY'), shortDay(state.day), text('OVERVIEW_WEEK', daysToNewWeek(state)), 'day'),
       stat(text('STATUS_TIME'), clock(state.time), text('USE_TIME', clock(balance.dayEnd), clock(balance.latest)), 'time'),
       stat(text('PACE'), state.pace === 100 ? text('PACE_NORMAL') : signed(state.pace - 100), text('PACE_ABOUT')),
       stat(text('STATUS_MONEY'), state.money, '', 'money'),
@@ -1626,7 +1628,7 @@ const overviewRows: Record<OverviewTab, () => Node[]> = {
       }),
       ...(crew.length ? [el('h3', '', text('PLACE_WORKERS'))] : []),
       ...crew.map((worker) => stat(workerName(worker), text(taskText[worker.task]), text(worker.task === 'rest' ? 'EFFECT_REST' : 'WORKER_WAGE', wageFor(worker, worker.task)))),
-      el('h3', '', text('TOTALS', dayCode(totals.since))),
+      el('h3', '', text('TOTALS', shortDay(totals.since))),
       stat(text('TOTAL_FORGED'), totals.forged), stat(text('TOTAL_ORDERS'), totals.orders), stat(text('TOTAL_CLIENTS'), totals.clients), stat(text('TOTAL_EARNED'), totals.earned),
     ];
   },
@@ -1662,7 +1664,7 @@ function showBackup(message = '') {
       audio.play('hit_poor');
       showBackup(text(backupProblem[result.reason]));
     } else if (game.saved) {
-      ask(text('RESTORE_QUESTION'), text('RESTORE_DETAIL', dayCode(result.state.day), dayCode(game.state.day)), 'RESTORE_YES', () => restore(result.state), showBackup);
+      ask(text('RESTORE_QUESTION'), text('RESTORE_DETAIL', longDay(result.state.day), longDay(game.state.day)), 'RESTORE_YES', () => restore(result.state), showBackup);
     } else {
       restore(result.state);
     }
