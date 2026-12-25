@@ -1,6 +1,6 @@
 // Miesta na obrázkoch. Obdĺžniky sú v bodoch obrázka 480 × 640: [vľavo, hore, vpravo, dole].
 import { balance, type AnimalKind, type Building } from '../rules/balance';
-import { duration, isAdult, isDead, needsWater, vegetablesLeft, type GameState } from '../rules/state';
+import { isAdult, isDead, needsWater, vegetablesLeft, yardMinutes, type GameState } from '../rules/state';
 import { text, type TextKey } from '../texts';
 import type { IconName } from './dom';
 import type { PlacePicture, SpriteName } from './pictures';
@@ -73,8 +73,8 @@ export function spotLabel(state: GameState, { target, label }: Spot) {
 
 /** Koľko minút vezme ťuknutie na miesto, 0 keď nič. */
 export function spotMinutes(state: GameState, { target }: Spot) {
-  if (target === 'water') return duration(state, balance.drawMinutes);
-  return target.startsWith('plot') ? duration(state, plotWork(state, Number(target.slice(4)))[1]) : 0;
+  if (target === 'water') return yardMinutes(state, balance.drawMinutes);
+  return target.startsWith('plot') ? yardMinutes(state, plotWork(state, Number(target.slice(4)))[1]) : 0;
 }
 
 export const places: Record<PlaceName, Place> = {
@@ -166,6 +166,7 @@ export const places: Record<PlaceName, Place> = {
       { label: 'PLACE_GATE', target: 'map', area: [170, 496, 310, 610] },
     ],
     decor: (state) => [
+      ...state.workers.flatMap((worker, index) => (worker?.task === 'yard' ? [{ sprite: 'workers' as const, frame: worker.name, x: 228 + index * 34, y: 308 }] : [])),
       { sprite: 'furnace', frame: state.upgrades.furnace * 2 + Number(state.workers.some((worker) => worker?.task === 'smelt')), x: 6, y: 484 },
       ...(['coop', 'shed'] as const).map((sprite) => ({
         sprite, frame: Number(state.buildings[sprite]), x: sprite === 'coop' ? 20 : 238, y: sprite === 'coop' ? 98 : 90,

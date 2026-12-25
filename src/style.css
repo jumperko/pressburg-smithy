@@ -755,6 +755,48 @@ button:disabled {
   background: url('./assets/grafika/people.png') 0 0 / 100% 800% no-repeat;
   image-rendering: pixelated;
 }
+button.person {
+  padding: 6px 12px;
+  text-align: left;
+}
+button.person.main small {
+  color: inherit;
+}
+/* Skúsenosti pomocníka */
+.skills {
+  justify-items: stretch;
+  gap: 10px;
+}
+.skill {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 3px 10px;
+}
+.skill.now > span:first-child {
+  color: var(--ember);
+}
+.pips {
+  display: flex;
+  gap: 4px;
+}
+.pips i {
+  width: 18px;
+  height: 14px;
+  background: var(--line);
+}
+.pips .full {
+  background: var(--ember);
+}
+.progress {
+  height: 8px;
+  background: var(--line);
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: #7fb24a;
+}
 .order .pair {
   justify-self: stretch;
   display: grid;

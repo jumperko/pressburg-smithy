@@ -10,6 +10,31 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.13',
+    date: '25. 12. 2026',
+    title: { sk: 'Skúsenosti pomocníkov', en: 'Worker experience' },
+    changes: {
+      sk: [
+        'Každý pomocník má vlastnú kartu. Otvoríš ju ťuknutím na človeka v zozname Pomocníci.',
+        'Skúsenosti rastú zvlášť v bani, v lese, na dvore, v kováčstve a v predaji. Lepší sa iba v tom, čo robí.',
+        'Každý človek z hostinca sa vyzná v inej práci.',
+        'Začiatočník zvládne polovicu práce majstra, výrobok mu trvá dva dni.',
+        'Mzda je podľa úrovne v práci, ktorú práve robí.',
+        'Na dvore už pomocník nepracuje za teba. Tvoja práca tam a pri studni trvá o 20 až 40 % kratšie a zvieratá žijú o 1 až 2 dni dlhšie.',
+        'Kto už v dielni pracuje, doterajšiu úroveň má vo všetkých prácach.',
+      ],
+      en: [
+        'Every worker has their own card. Open it by tapping a person in the Workers list.',
+        'Experience grows separately in the mine, the forest, the yard, smithing and trade. Workers get better only at what they do.',
+        'Each person at the inn is good at a different kind of work.',
+        'A beginner does half of what a master can, a piece takes them two days.',
+        'The wage depends on the level in the work they are doing.',
+        'A worker in the yard no longer works for you. Your work there and at the well takes 20 to 40 % less time and animals live 1 to 2 days longer.',
+        'Workers you already have keep their level in every kind of work.',
+      ],
+    },
+  },
+  {
     version: '0.12',
     date: '25. 12. 2026',
     title: { sk: 'Polievanie, vek zvierat a vedro', en: 'Watering, ageing animals and a bucket' },

@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
-import { ANIMAL_SLOTS, animals, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
-import { GRADES, QUALITIES, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Animal, type Candidate, type Order, type Worker, type GameState } from '../rules/state';
+import { ANIMAL_SLOTS, animals, areas, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
+import { GRADES, QUALITIES, candidateOf, skillsOf, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Animal, type Candidate, type Order, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -93,6 +93,19 @@ const upgrades: Record<number, (state: Json) => Json> = {
       upgrades: { bucket: 0, ...(state.upgrades as Json) },
     };
   },
+  // 0.13: skúsenosť zvlášť pre každú prácu. Kto už v dielni je, doterajšiu úroveň má vo všetkých.
+  11: (state) => ({
+    ...state,
+    workers: (state.workers as (Json | null)[]).map((worker) => {
+      if (!worker) return null;
+      const { level, wage: _wage, days, ...rest } = worker as Json & { level: number; days: number };
+      const skills = skillsOf(level);
+      for (const area of areas) skills[area].days = level < balance.maxWorkerLevel ? days : 0;
+      return { ...rest, skills, progress: 0 };
+    }),
+    candidates: (state.candidates as ({ name: number; level: number } | null)[]).map((person) => person && candidateOf(person.name, person.level)),
+    animals: (state.animals as (Json | null)[]).map((animal) => animal && { ...animal, extra: 0 }),
+  }),
 };
 
 export interface SaveStorage {
@@ -147,7 +160,8 @@ function fits(kind: keyof typeof animals, slot: number) {
 }
 
 const isPerson = (person: Candidate) =>
-  whole(person.name, 0, balance.workerNames - 1) && whole(person.level, 1, balance.maxWorkerLevel) && whole(person.wage);
+  whole(person.name, 0, balance.workerNames - 1) && Object.keys(person.skills).length === areas.length &&
+  areas.every((area) => whole(person.skills[area].level, 1, balance.maxWorkerLevel) && whole(person.skills[area].days));
 
 const crafts: string[] = ['smelting', ...[...products, nails].map((product) => product.id)];
 const areLessons = (lessons: Worker['lessons']) =>
@@ -191,13 +205,13 @@ function isValid(value: Json) {
       (whole(plot.grown, 0, balance.vegetablesDays) && whole(plot.dry, 0, balance.witherDays - 1) && typeof plot.watered === 'boolean')) &&
     state.animals.length === ANIMAL_SLOTS &&
     state.animals.every(
-      (animal, slot) => animal === null || (Object.hasOwn(animals, animal.kind) && fits(animal.kind, slot) && whole(animal.boughtDay, 1, state.day)),
+      (animal, slot) => animal === null || (Object.hasOwn(animals, animal.kind) && fits(animal.kind, slot) && whole(animal.boughtDay, 1, state.day) && whole(animal.extra, 0, balance.yardLifeDays(balance.maxWorkerLevel))),
     ) &&
     state.workers.length === balance.maxWorkers &&
     state.workers.every(
       (worker) =>
         worker === null ||
-        (isPerson(worker) && whole(worker.days) && tasks.includes(worker.task) && areLessons(worker.lessons) &&
+        (isPerson(worker) && whole(worker.progress, 0, 99) && tasks.includes(worker.task) && areLessons(worker.lessons) &&
           whole(worker.unpaid, 0, balance.unpaidDaysLimit - 1) && typeof worker.busy === 'boolean'),
     ) &&
     state.candidates.length === balance.candidates &&

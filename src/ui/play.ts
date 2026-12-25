@@ -38,7 +38,7 @@ const clock = new StepClock((withInput, late) => {
 });
 
 export function startForging(product: Product, skill: number, helper: Worker | null, anvilLevel: number, steel: boolean, finished: (session: SmithingSession) => void) {
-  const next = new SmithingSession(product, skill, random, playSound, helper && { name: helper.name, level: helper.level }, anvilLevel, steel);
+  const next = new SmithingSession(product, skill, random, playSound, helper && { name: helper.name, level: helper.skills.smithing.level }, anvilLevel, steel);
   start(next, () => finished(next));
 }
 

@@ -126,6 +126,15 @@ Dvor a vedro, dohodnuté s hráčom 25. 12. 2026 (verzia 0.12):
 - Pomocník na dvore aj polieva (priamo zo studne, vodu z vedra neberie) a uprace uhynuté zvieratá, mäso nespracúva. Určil som sám.
 - Uložená hra z 0.11: dni od zasadenia sa rátajú ako poliate, staršie zvieratá majú vek 5 dní, aby hneď neuhynuli.
 
+Skúsenosti pomocníkov, dohodnuté s hráčom 25. 12. 2026 (verzia 0.13, nahrádza spoločnú úroveň a prácu na dvore vyššie):
+
+- Baňa, les, dvor, kováčstvo (kovanie, pec, pomoc) a predaj majú každá vlastnú úroveň 1 až 5. Rastie iba tá, ktorú pomocník robí: na ďalšiu úroveň treba úroveň × 5 dní.
+- Mzda je podľa úrovne v práci, ktorú robí: 5, 8, 11, 14 a 17 denárov. Odpočinok je bez mzdy.
+- Na dvore pomocník sám nič nerobí. Kováčove práce na dvore a pri studni trvajú o 20, 25, 30, 35 a 40 % kratšie, zvieratá žijú o 1 deň dlhšie, od 4. úrovne o 2. Stavba kurína a búdy sa neskracuje.
+- V ostatných prácach pracuje sám, na 1. úrovni zvládne 50 % a na 5. úrovni 100 % doterajšieho množstva. Pri kovaní sa percentá sčítajú, kým nie je kus hotový. Pri peci je to jeden výpal za deň, od 3. úrovne dva.
+- Určil som sám: človek z hostinca má úroveň 1 až 3 iba v jednej práci a tá závisí od mena; zmena úlohy zahodí rozrobený kus; pomocníka na dvore vidno na obrázku.
+- Uložená hra z 0.12: najatí majú doterajšiu úroveň vo všetkých prácach, uchádzači v jednej.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

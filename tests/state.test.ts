@@ -1,11 +1,11 @@
 // Prenesené zo src/tests.cpp: test_economy, test_orders, test_long_game test_food, test_gathering, test_upgrades, test_yard, test_workers.
 import { describe, expect, it } from 'vitest';
-import { balance, goods, meatOf, nails, products, smelting, type Good } from '../src/rules/balance';
+import { areas, balance, goods, meatOf, nails, products, smelting, type Good } from '../src/rules/balance';
 import { Grinding, noControls, type RandomInt } from '../src/rules/smithing';
 import {
   acceptOffer, orderPlacesLeft, canMakeSteel, makeSteel, finishJob, jobProduct, matchingStock, materials, emptyOrder, STEEL, DECORATED, GRADES, addTestGoods, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, deliverOrder, drawWater,
   buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeMinutes, harvest, newGame, plant, price, sellGood, sellPiece,
-  type GameState, cutInDay, minedInDay, clearDead, isDead, waterPlot, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
+  type GameState, cutInDay, minedInDay, clearDead, isDead, waterPlot, daysToLive, skillsOf, soldInDay, wageFor, yardMinutes, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
 } from '../src/rules/state';
 
 export function seeded(seed = 1): RandomInt {
@@ -328,7 +328,7 @@ describe('zamestnanci', () => {
     state.upgrades.prestige = 2;
     for (const index of [0, 1, 2]) hire(state, index);
     const taught = { count: 3, best: 90 };
-    for (const worker of state.workers) Object.assign(worker!, { level: 2, wage: 8, lessons: { horseshoe: taught, sword: taught, nails: taught } });
+    for (const worker of state.workers) Object.assign(worker!, { skills: skillsOf(2), lessons: { horseshoe: taught, sword: taught, nails: taught } });
     state.money = 100;
     return { state, random, workers: state.workers };
   }
@@ -338,7 +338,8 @@ describe('zamestnanci', () => {
       const state = newGame(seeded(seed));
       expect(new Set(state.candidates.map((person) => person!.name)).size).toBe(3);
       for (const person of state.candidates) {
-        expect(person!.level >= 1 && person!.level <= 3 && person!.wage === 2 + person!.level * 3).toBe(true);
+        const best = areas[person!.name % areas.length];
+        for (const area of areas) expect(person!.skills[area].level).toBeLessThanOrEqual(area === best ? 3 : 1);
       }
       expect([hire(state, 0), hire(state, 0), hire(state, 1)]).toEqual([true, false, false]);
       state.upgrades.prestige = 2;
@@ -347,14 +348,16 @@ describe('zamestnanci', () => {
   });
 
   it('kováč pracuje z prútov, baník nosí rudu', () => {
-    const { state, random } = crew();
+    const { state, random, workers } = crew();
     state.goods.iron = 1;
     setTask(state, 0, 'horseshoes');
     setTask(state, 1, 'mine');
+    workers[0]!.progress = 40;
     expect(dailyWages(state)).toBe(16);
     const report = sleep(state, random);
-    expect(report.work).toMatchObject([{ task: 'horseshoes', first: 1, second: 1 }, { task: 'mine', first: 8, second: 0 }]);
-    expect(state).toMatchObject({ money: 84, goods: { iron: 0, ironOre: 8 } });
+    expect(report.work).toMatchObject([{ task: 'horseshoes', first: 1, second: 1 }, { task: 'mine', first: 5, second: 0 }]);
+    expect(state).toMatchObject({ money: 84, goods: { iron: 0, ironOre: 5 } });
+    expect(workers[0]!.progress).toBe(3);
     expect(report.wages).toBe(16);
   });
 
@@ -362,12 +365,14 @@ describe('zamestnanci', () => {
     const { state, random } = crew();
     setTask(state, 0, 'nails');
     setTask(state, 1, 'forest');
+    state.workers[0]!.progress = 50;
     Object.assign(state.goods, { iron: 1, wood: 0 });
     const [smith, cutter] = sleep(state, random).work;
-    expect(cutter.first).toBe(12);
+    expect(cutter.first).toBe(8);
     expect(smith.first).toBeGreaterThanOrEqual(6);
-    expect(state.goods).toMatchObject({ nails: smith.first, iron: 0, wood: 11 });
+    expect(state.goods).toMatchObject({ nails: smith.first, iron: 0, wood: 7 });
     setTask(state, 1, 'rest');
+    state.workers[0]!.progress = 50;
     const { money } = state;
     expect(sleep(state, random).work).toMatchObject([{ result: 'nothing_to_do' }]);
     expect(state.money).toBe(money);
@@ -379,8 +384,8 @@ describe('zamestnanci', () => {
     state.orders[0] = { ...emptyOrder(), status: 'accepted', product: 0, count: 3, minQuality: 1, days: 5, lastDay: state.day + 5, reward: 100 };
     state.demand[0] = 0;
     setTask(state, 0, 'sell');
-    workers[0]!.level = 5;
-    state.money = 8;
+    workers[0]!.skills.trade.level = 5;
+    state.money = 17;
     const expected = [0, 0, 2, 3, 3].reduce((sum, quality, sold) => {
       state.sold[0] = sold;
       return sum + Math.trunc((price(state, 0, quality) * 125) / 100);
@@ -397,7 +402,7 @@ describe('zamestnanci', () => {
     const { state, random, workers } = crew();
     setTask(state, 0, 'help');
     setTask(state, 1, 'help');
-    workers[0]!.level = 5;
+    workers[0]!.skills.smithing.level = 5;
     expect(helperOf(state)).toBe(workers[0]);
     expect(forgeMinutes(state, horseshoe)).toBe(95);
     state.upgrades.comfort = 3;
@@ -405,7 +410,7 @@ describe('zamestnanci', () => {
     finishForging(state, horseshoe, COMMON);
     expect(state.time).toBe(420);
     expect([setTask(state, 0, 'mine'), setTask(state, 1, 'rest')]).toEqual([false, true]);
-    expect(sleep(state, random)).toMatchObject({ wages: 8, work: [{ task: 'help', result: 'worked' }] });
+    expect(sleep(state, random)).toMatchObject({ wages: 17, work: [{ task: 'help', result: 'worked' }] });
     expect(setTask(state, 0, 'mine')).toBe(true);
   });
 
@@ -423,15 +428,16 @@ describe('zamestnanci', () => {
     expect(state.workers.map(Boolean)).toEqual([false, true, true]);
   });
 
-  it('prácou sa zlepší na 5, mzda zostane; každý týždeň prídu noví ľudia', () => {
+  it('zlepší sa iba v tom, čo robí, a podľa toho má mzdu; každý týždeň prídu noví ľudia', () => {
     const { state, random, workers } = crew();
-    Object.assign(workers[1]!, { level: 1, days: 0 });
+    Object.assign(workers[1]!, { skills: skillsOf(1) });
     setTask(state, 1, 'forest');
-    state.money = 1000;
+    state.money = 2000;
     let levels = 0;
     for (let day = 0; day < 60; ++day) levels += Number(sleep(state, random).work[0].newLevel > 0);
     expect(levels).toBe(4);
-    expect(state.workers[1]).toMatchObject({ level: 5, wage: 8 });
+    expect(state.workers[1]!.skills).toEqual(skillsOf(1, 'forest', 5));
+    expect((['forest', 'mine', 'rest'] as const).map((task) => wageFor(state.workers[1]!, task))).toEqual([17, 5, 0]);
     dismiss(state, 1);
     expect(state.workers[1]).toBeNull();
     const names = [...state.workers, ...state.candidates].flatMap((person) => (person ? [person.name] : []));
@@ -439,10 +445,10 @@ describe('zamestnanci', () => {
     expect(new Set(names).size).toBe(5);
   });
 
-  it('baník sa oplatí na každej úrovni, aj keď sa všetko iba predá', () => {
+  it('prúty z baníkovej rudy stoja v meste viac než jeho mzda na každej úrovni', () => {
     for (let level = 1; level <= balance.maxWorkerLevel; ++level) {
-      const points = balance.workerPoints(level);
-      const value = 2 * (balance.minedIronOre(points) * goods.ironOre.sell + balance.minedCopperOre(points) * goods.copperOre.sell);
+      const bars = (minedInDay(newGame(seeded()), level).ironOre / balance.smeltOre) * 3;
+      const value = bars * goods.iron.buy;
       expect(value).toBeGreaterThan(balance.workerWage(level));
     }
   });
@@ -470,14 +476,14 @@ describe('učenie pomocníka', () => {
     const state = newGame(seeded());
     hire(state, 0);
     const worker = state.workers[0]!;
-    worker.level = 5;
+    worker.skills = skillsOf(5);
     expect([setTask(state, 0, 'horseshoes'), setTask(state, 0, 'help')]).toEqual([false, true]);
     for (const score of [60, 90]) finishForging(state, horseshoe, score);
     expect(knows(worker, horseshoe.id)).toBe(false);
     finishForging(state, horseshoe, 40);
     expect(worker.lessons).toEqual({ horseshoe: { count: 3, best: 90 } });
     expect([knows(worker, horseshoe.id), knows(worker, sword.id)]).toEqual([true, false]);
-    expect([1, 2, 3, 4, 5].map((level) => ((worker.level = level), workerScore(worker, horseshoe)))).toEqual([50, 55, 60, 65, 70]);
+    expect([1, 2, 3, 4, 5].map((level) => ((worker.skills.smithing.level = level), workerScore(worker, horseshoe)))).toEqual([50, 55, 60, 65, 70]);
     worker.busy = false;
     expect([setTask(state, 0, 'swords'), setTask(state, 0, 'horseshoes')]).toEqual([false, true]);
     state.money = 100;
@@ -498,28 +504,84 @@ describe('učenie pomocníka', () => {
 });
 
 describe('pomoc na dvore', () => {
-  it('zbiera, sadí, nosí vodu a prinesie jedlo navyše', () => {
+  function helped(level: number) {
     const state = newGame(seeded());
     hire(state, 0);
-    state.workers[0]!.level = 2;
+    state.workers[0]!.skills = skillsOf(1, 'yard', level);
     setTask(state, 0, 'yard');
-    Object.assign(state, { day: 5, money: 100, plots: [{ grown: 3, dry: 0, watered: false }, null, { grown: 1, dry: 1, watered: false }], buildings: { coop: true, shed: false }, animals: [{ kind: 'chicken', boughtDay: -9 }, null, null, null, null] });
+    Object.assign(state, { money: 5000, buildings: { coop: true, shed: true } });
+    return state;
+  }
+
+  it('sám nič neurobí, iba skráti kováčovu prácu o 20 až 40 %', () => {
+    expect([1, 2, 3, 4, 5].map((level) => yardMinutes(helped(level), 100))).toEqual([80, 75, 70, 65, 60]);
+    const state = helped(5);
+    Object.assign(state, { plots: [{ grown: 3, dry: 0, watered: false }, { grown: 1, dry: 0, watered: false }, null] });
     Object.assign(state.goods, { food: 0, water: 1, seeds: 1 });
-    const report = sleep(state, seeded(), 'nothing');
-    expect(report.work).toMatchObject([{ task: 'yard', first: 6 + 2, second: 4 }]);
-    expect(state.plots).toEqual([{ grown: 1, dry: 0, watered: false }, null, { grown: 2, dry: 0, watered: false }]);
-    expect(state.animals[0]).toBeNull();
-    expect(state.goods).toMatchObject({ food: 8, water: 4, seeds: 0 });
+    const alone = structuredClone(state);
+    expect(sleep(alone, seeded(), 'nothing').work).toMatchObject([{ task: 'yard', result: 'worked', first: 0, second: 0 }]);
+    expect(alone.plots).toEqual([{ grown: 3, dry: 0, watered: false }, { grown: 1, dry: 1, watered: false }, null]);
+    expect(alone.goods).toMatchObject({ food: 0, seeds: 1, water: 0 });
+    expect([harvest(state, 0), state.time]).toEqual([true, 375]);
+    expect([waterPlot(state, 1), state.time]).toEqual([true, 380]);
+    expect([setTask(state, 0, 'mine'), state.workers[0]!.busy]).toEqual([false, true]);
+    expect(build(Object.assign(state, { buildings: { coop: false, shed: true }, goods: { ...state.goods, wood: 50, nails: 50 } }), 'coop')).toBe(true);
+    expect(state.time).toBe(500);
   });
 
-  it('na prázdnom dvore s plným vedrom nemá čo robiť', () => {
+  it.each([[1, 1], [3, 1], [4, 2], [5, 2]])('na %d. úrovni žije sliepka dlhšie o %d', (level, more) => {
+    const state = helped(level);
+    buyAnimal(state, 'chicken');
+    const reports = Array.from({ length: 7 + more }, () => sleep(state, seeded(), 'food'));
+    expect(reports.map(({ old }) => old.map(({ left }) => left)).flat()).toEqual([1, 0]);
+    expect(slaughter(structuredClone(state), 0)).toBe(3);
+    expect(sleep(state, seeded()).old).toMatchObject([{ left: -1 }]);
+  });
+
+  it('keď odíde, zviera v dni navyše ešte dožije deň a uhynuté nikto neoživí', () => {
+    const state = helped(5);
+    buyAnimal(state, 'chicken');
+    for (let i = 0; i < 8; ++i) sleep(state, seeded());
+    expect(state.animals[0]!.extra).toBe(1);
+    expect(daysToLive(state, state.animals[0]!)).toBe(1);
+    setTask(state, 0, 'rest');
+    expect(daysToLive(state, state.animals[0]!)).toBe(0);
+    sleep(state, seeded());
+    expect(isDead(state, state.animals[0]!)).toBe(true);
+    setTask(state, 0, 'yard');
+    expect(isDead(state, state.animals[0]!)).toBe(true);
+    sleep(state, seeded());
+    expect(isDead(state, state.animals[0]!)).toBe(true);
+  });
+
+  it('na prázdnom dvore nemá čo robiť', () => {
+    const state = helped(1);
+    expect(sleep(state, seeded()).work).toMatchObject([{ result: 'nothing_to_do' }]);
+    expect(state.money).toBe(5000);
+  });
+});
+
+describe('skúsenosti pomocníka', () => {
+  it('začiatočník zvládne polovicu toho, čo by mohol, majster všetko', () => {
+    const state = newGame(seeded());
+    expect([1, 2, 3, 4, 5].map(balance.workerOutput)).toEqual([50, 63, 75, 88, 100]);
+    expect([1, 5].map((level) => [minedInDay(state, level).ironOre, cutInDay(state, level), soldInDay(level)])).toEqual([[2, 5, 2], [12, 24, 12]]);
+  });
+
+  it('začiatočník kuje kus dva dni, materiál minie až pri dokončení a zmena úlohy rozrobené zahodí', () => {
     const state = newGame(seeded());
     hire(state, 0);
-    setTask(state, 0, 'yard');
+    Object.assign(state.workers[0]!, { skills: skillsOf(1), task: 'horseshoes', lessons: { horseshoe: { count: 3, best: 90 } } });
     Object.assign(state, { money: 100 });
-    state.goods.water = 5;
+    Object.assign(state.goods, { iron: 0, wood: 0 });
+    expect(sleep(state, seeded()).work).toMatchObject([{ result: 'worked', first: 0, second: 50 }]);
     expect(sleep(state, seeded()).work).toMatchObject([{ result: 'nothing_to_do' }]);
-    expect(state.money).toBe(100);
+    Object.assign(state.goods, { iron: 1, wood: 1 });
+    expect(sleep(state, seeded()).work).toMatchObject([{ result: 'worked', first: 1 }]);
+    expect(state.workers[0]!.progress).toBe(0);
+    sleep(state, seeded());
+    setTask(state, 0, 'rest');
+    expect(state.workers[0]!.progress).toBe(0);
   });
 });
 
@@ -650,7 +712,7 @@ describe('denný dopyt a ponuka', () => {
     hire(state, 0);
     setTask(state, 0, 'sell');
     Object.assign(state, { money: 100, demand: none(), stock: products.map((_, index) => pieces(0, index ? 0 : 20)) });
-    state.workers[0]!.level = 5;
+    state.workers[0]!.skills = skillsOf(5);
     for (let i = 0; i < 4; ++i) sellPiece(state, 0, 1);
     expect(sleep(state, seeded()).work).toMatchObject([{ result: 'worked', first: 2 }]);
     while (sellPiece(state, 0, 1));
@@ -721,7 +783,7 @@ describe('pec', () => {
     state.money = 500;
     hire(state, 0);
     const worker = state.workers[0]!;
-    worker.level = 1;
+    worker.skills = skillsOf(3);
     expect(setTask(state, 0, 'smelt')).toBe(false);
     setTask(state, 0, 'help');
     for (let day = 0; day < 3; ++day) {
@@ -736,24 +798,25 @@ describe('pec', () => {
     state.upgrades.furnace = 2;
     Object.assign(state.goods, { ironOre: 7, copperOre: 13, wood: 20, iron: 0, copper: 0 });
     // Dva výpaly: najprv meď, ktorej je viac, potom železo.
-    expect(sleep(state, random)).toMatchObject({ work: [{ task: 'smelt', result: 'worked', first: 2, second: 4 }] });
-    expect(state.goods).toMatchObject({ iron: 2, copper: 4, ironOre: 1, copperOre: 1, wood: 14 });
+    expect(sleep(state, random)).toMatchObject({ work: [{ task: 'smelt', result: 'worked', first: 3, second: 6 }] });
+    expect(state.goods).toMatchObject({ iron: 3, copper: 6, ironOre: 1, copperOre: 1, wood: 14 });
     const { money } = state;
     expect(sleep(state, random).work).toMatchObject([{ result: 'nothing_to_do' }]);
     expect(state.money).toBe(money);
     expect([1, 2, 3, 4, 5].map(balance.workerSmeltBars)).toEqual([2, 2, 3, 3, 4]);
   });
 
-  it('pomocník spraví za deň najviac dva výpaly', () => {
+  it('pomocník spraví za deň jeden výpal, od 3. úrovne dva', () => {
     const state = loaded();
     state.money = 100;
     hire(state, 0);
-    Object.assign(state.workers[0]!, { task: 'smelt', level: 1, lessons: { smelting: { count: 3, best: 90 } } });
+    Object.assign(state.workers[0]!, { task: 'smelt', skills: skillsOf(3), lessons: { smelting: { count: 3, best: 90 } } });
     Object.assign(state.goods, { ironOre: 40, copperOre: 0, wood: 40 });
-    expect(sleep(state, seeded()).work).toMatchObject([{ first: 4, second: 0 }]);
+    expect(sleep(state, seeded()).work).toMatchObject([{ first: 6, second: 0 }]);
+    state.workers[0]!.skills = skillsOf(1);
     state.upgrades.furnace = 2;
-    expect(sleep(state, seeded()).work).toMatchObject([{ first: 8, second: 0 }]);
-    expect(state.goods.ironOre).toBe(4);
+    expect(sleep(state, seeded()).work).toMatchObject([{ first: 6, second: 0 }]);
+    expect(state.goods.ironOre).toBe(10);
   });
 });
 
@@ -849,7 +912,7 @@ describe('vek zvierat', () => {
 describe('čas', () => {
   const ready = () => {
     const state = newGame(seeded());
-    Object.assign(state, { day: 10, money: 999, plots: [{ grown: 3, dry: 0, watered: false }, null, { grown: 1, dry: 0, watered: false }], buildings: { coop: true, shed: false }, animals: [{ kind: 'chicken', boughtDay: 5 }, { kind: 'chicken', boughtDay: 1 }, null, null, null] });
+    Object.assign(state, { day: 10, money: 999, plots: [{ grown: 3, dry: 0, watered: false }, null, { grown: 1, dry: 0, watered: false }], buildings: { coop: true, shed: false }, animals: [{ kind: 'chicken', boughtDay: 5, extra: 0 }, { kind: 'chicken', boughtDay: 1, extra: 0 }, null, null, null] });
     Object.assign(state.goods, { ironOre: 30, wood: 90, nails: 50, seeds: 5, water: 1, iron: 9 });
     return state;
   };
@@ -877,15 +940,11 @@ describe('čas', () => {
     expect(late).toEqual(before);
   });
 
-  it('pomocník pri peci šetrí čas a pomocník na dvore ho kováčovi neberie', () => {
+  it('pomocník pri peci šetrí čas', () => {
     const state = ready();
     hire(state, 0);
-    Object.assign(state.workers[0]!, { task: 'help', level: 5 });
+    Object.assign(state.workers[0]!, { task: 'help', skills: skillsOf(5) });
     expect(smeltMinutes(state)).toBe(95);
-    setTask(state, 0, 'yard');
-    sleep(state, seeded(), 'nothing');
-    expect(state.plots.every((plot) => plot !== null && plot.grown > 0)).toBe(true);
-    expect(state.time).toBe(6 * 60);
   });
 
   it('o nadčas sa ráno vstáva neskôr, posteľ pridá pol hodiny za úroveň', () => {

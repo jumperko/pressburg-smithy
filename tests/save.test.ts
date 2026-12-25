@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SaveSlots, decode, encode } from '../src/game/save';
-import { emptyOrder, newGame, newTrade, sleep, type GameState } from '../src/rules/state';
+import { candidateOf, emptyOrder, newGame, skillsOf, newTrade, sleep, type GameState } from '../src/rules/state';
 
 const random = (limit: number) => limit >> 1;
 
@@ -11,24 +11,29 @@ function setup() {
 }
 const withMoney = (money: number): GameState => ({ ...newGame(random), money });
 
+/** Ľudia v hostinci pred 0.13 mali jednu spoločnú úroveň. */
+const oldPeople = (people: GameState['candidates']) =>
+  people.map((person) => { const level = Math.max(...Object.values(person!.skills).map((skill) => skill.level)); return { name: person!.name, level, wage: 2 + level * 3 }; });
+const newPeople = (people: ReturnType<typeof oldPeople>) => people.map(({ name, level }) => candidateOf(name, level));
+
 /** Tvar hry pred 0.9: dva výrobky, štyri kvality, zákazky v dielni, bez ocele. */
 function before9(state: GameState) {
   const { board: _b, time: _t, pace: _p, tax: _x, upgrades: { pickaxe: _i, axe: _q, bucket: _w, ...upgrades }, ...rest } = state;
   const noSteel = <T extends { steel: number }>({ steel: _s, ...others }: T) => others;
   const order = { status: 'empty', product: 0, count: 0, minQuality: 0, days: 0, lastDay: 0, reward: 0 };
   return {
-    ...rest, upgrades, energy: 100, goods: noSteel(state.goods), trends: noSteel(state.trends), furnace: { batches: 1, iron: 2, copper: 0 },
+    ...rest, candidates: oldPeople(state.candidates), upgrades, energy: 100, goods: noSteel(state.goods), trends: noSteel(state.trends), furnace: { batches: 1, iron: 2, copper: 0 },
     today: { pieces: state.today.pieces.slice(0, 2), sold: noSteel(state.today.sold), bought: noSteel(state.today.bought) },
     stock: state.stock.slice(0, 2).map((row) => row.slice(0, 4)), demand: state.demand.slice(0, 2), sold: state.sold.slice(0, 2),
     orders: [order, order, order], nextOfferDay: 12,
   };
 }
 /** Čo má z tých istých údajov spraviť 0.9. */
-function after9(old: { nextOfferDay: number; furnace?: object; upgrades: object; energy: number; goods: object; stock: number[][]; demand: number[]; sold: number[] }) {
+function after9(old: { candidates?: ReturnType<typeof oldPeople>; nextOfferDay: number; furnace?: object; upgrades: object; energy: number; goods: object; stock: number[][]; demand: number[]; sold: number[] }) {
   const { nextOfferDay: _n, furnace: _f, energy, ...rest } = old;
   const base = newGame(random);
   return {
-    ...rest, upgrades: { ...old.upgrades, pickaxe: 0, axe: 0, bucket: 0 }, time: 20 * 60 - (energy / 100) * 14 * 60, pace: 100, tax: 0, goods: { ...old.goods, steel: 0 }, stock: base.stock.map((row, product) => row.map((_, grade) => old.stock[product]?.[grade] ?? 0)),
+    ...rest, candidates: newPeople(old.candidates ?? []), upgrades: { ...old.upgrades, pickaxe: 0, axe: 0, bucket: 0 }, time: 20 * 60 - (energy / 100) * 14 * 60, pace: 100, tax: 0, goods: { ...old.goods, steel: 0 }, stock: base.stock.map((row, product) => row.map((_, grade) => old.stock[product]?.[grade] ?? 0)),
     demand: base.demand.map((_, index) => old.demand[index] ?? 0), sold: base.sold.map((_, index) => old.sold[index] ?? 0),
     orders: base.orders, board: { job: { kind: 'sharpen', product: 1 }, offers: [emptyOrder(), emptyOrder()] },
   };
@@ -111,7 +116,7 @@ describe('hra z W3', () => {
       ok: true, serial: 4,
       state: {
         ...after9({ ...JSON.parse(body), sold: [] }), workers: [null, null, null],
-        candidates: [{ name: 0, level: 1, wage: 5 }, { name: 1, level: 2, wage: 8 }, { name: 2, level: 1, wage: 5 }],
+        candidates: [candidateOf(0, 1), candidateOf(1, 2), candidateOf(2, 1)],
         earned: 0, debt: 0, totals: { since: 10, forged: 0, orders: 0, earned: 0 },
         ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0, steel: 0 }, upgrades: { prestige: 1, comfort: 0, design: 2, furnace: 0, anvil: 0, pickaxe: 0, axe: 0, bucket: 0 },
       },
@@ -201,7 +206,7 @@ describe('hra z 0.11', () => {
   it('zelenina rastie ďalej a staré zvieratá hneď neuhynú', () => {
     const { upgrades: { bucket: _b, ...upgrades }, ...base } = newGame(random);
     const old = {
-      ...base, upgrades, day: 60, plots: [59, 0, 20], buildings: { coop: true, shed: true },
+      ...base, candidates: oldPeople(base.candidates), upgrades, day: 60, plots: [59, 0, 20], buildings: { coop: true, shed: true },
       animals: [{ kind: 'chicken', boughtDay: 3 }, { kind: 'chicken', boughtDay: 58 }, null, null, { kind: 'cow', boughtDay: 9 }],
     };
     const body = JSON.stringify(old);
@@ -211,9 +216,34 @@ describe('hra z 0.11', () => {
     expect(decode(file)).toEqual({
       ok: true, serial: 4,
       state: {
-        ...old, upgrades: { ...upgrades, bucket: 0 },
+        ...old, candidates: base.candidates, upgrades: { ...upgrades, bucket: 0 },
         plots: [{ grown: 1, dry: 0, watered: false }, null, { grown: 3, dry: 0, watered: false }],
-        animals: [{ kind: 'chicken', boughtDay: 55 }, { kind: 'chicken', boughtDay: 58 }, null, null, { kind: 'cow', boughtDay: 55 }],
+        animals: [{ kind: 'chicken', boughtDay: 55, extra: 0 }, { kind: 'chicken', boughtDay: 58, extra: 0 }, null, null, { kind: 'cow', boughtDay: 55, extra: 0 }],
+      },
+    });
+  });
+});
+
+describe('hra z 0.12', () => {
+  it('pomocník si úroveň nechá vo všetkých prácach, hostia ju majú v jednej', () => {
+    const base = newGame(random);
+    const taught = { horseshoe: { count: 3, best: 90 } };
+    const worker = { name: 4, task: 'horseshoes', unpaid: 0, busy: false, lessons: taught };
+    const old = {
+      ...base, workers: [{ ...worker, level: 3, wage: 11, days: 7 }, null, null], candidates: [{ name: 1, level: 2, wage: 8 }, null, { name: 7, level: 3, wage: 11 }],
+      animals: [{ kind: 'chicken', boughtDay: 1 }, null, null, null, null],
+    };
+    const body = JSON.stringify(old);
+    let hash = 0x811c9dc5;
+    for (const char of `11 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const file = JSON.stringify({ format: 'pressburg-smithy', version: 11, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
+    const skills = skillsOf(3);
+    for (const skill of Object.values(skills)) skill.days = 7;
+    expect(decode(file)).toEqual({
+      ok: true, serial: 4,
+      state: {
+        ...base, workers: [{ ...worker, skills, progress: 0 }, null, null], candidates: [candidateOf(1, 2), null, candidateOf(7, 3)],
+        animals: [{ kind: 'chicken', boughtDay: 1, extra: 0 }, null, null, null, null],
       },
     });
   });
@@ -237,7 +267,7 @@ describe('záloha', () => {
       { ...base, animals: [{ kind: 'cow', boughtDay: 1 }, null, null, null, null] }, { ...base, buildings: {} },
       { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] }, { ...base, today: {} }, { ...base, trends: { ...base.trends, iron: 90 } },
       { ...base, upgrades: { ...base.upgrades, pickaxe: 3 } },
-      { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'rest', unpaid: 0, busy: false, lessons: { zvon: { count: 1, best: 5 } } }, null, null] }, { ...base, candidates: [{ name: 8, level: 1, wage: 5 }, null, null] },
+      { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'rest', unpaid: 0, busy: false, lessons: { zvon: { count: 1, best: 5 } } }, null, null] }, { ...base, candidates: [candidateOf(8, 1), null, null] }, { ...base, candidates: [candidateOf(1, 6), null, null] },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'spi', unpaid: 0, busy: false, lessons: {} }, null, null] },
       { ...base, orders: base.orders.map((order) => ({ ...order, product: 7 })) },
       { ...base, board: { ...base.board, offers: [] } }, { ...base, board: { ...base.board, job: { kind: 'spi', product: 0 } } },

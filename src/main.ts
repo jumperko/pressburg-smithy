@@ -4,12 +4,13 @@ import type { GatheringKind } from './game/gathering';
 import type { SmithingSession } from './game/session';
 import { news } from './news';
 import {
-  animals, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, tasks, upgrades,
+  animals, areas, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, taskArea, tasks, upgrades,
+  type Area,
   type AnimalKind, type Building, type Good, type Product, type Stall, type Task, type Upgrade,
 } from './rules/balance';
 import {
   furnaceSize, canSmelt, craftOf, finishSmelting, smeltMinutes, duration, fits, jobMinutes, isOpen, openHours, waitUntil, weekday, payTax, taxSoFar, buyPrice, buyersLeft, customersLeft, customersToday, plainMeal, sellPrice, supplyLeft,
-  DECORATED, GRADES, STEEL, VARIANTS, acceptOffer, canDoJob, canMakeSteel, finishJob, jobProduct, makeSteel, materials, orderPlacesLeft, qualityIn, variantIn, variantPercent, addTestGoods, animalAge, bucketSize, clearDead, daysToLive, isDead, needsWater, waterPlot, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
+  DECORATED, GRADES, STEEL, VARIANTS, acceptOffer, canDoJob, canMakeSteel, finishJob, jobProduct, makeSteel, materials, orderPlacesLeft, qualityIn, variantIn, variantPercent, addTestGoods, animalAge, bucketSize, clearDead, daysToLive, isDead, forgedInDay, levelIn, lifeOf, soldInDay, wageFor, yardMinutes, needsWater, waterPlot, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
   dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeMinutes, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
   productOf, qualities, sellGood, sellPiece, setTask,
@@ -618,8 +619,23 @@ function portrait({ name }: { name: number }) {
 }
 
 const personCard = (person: Candidate, ...more: Node[]) =>
-  el('div', 'person', portrait(person), el('span', 'info', el('strong', '', workerName(person)),
-    el('small', '', text('WORKER_SKILL', person.level, balance.maxWorkerLevel)), el('small', '', text('WORKER_WAGE', person.wage)), ...more));
+  el('div', 'person', portrait(person), el('span', 'info', el('strong', '', workerName(person)), ...more));
+
+const areaText: Record<Area, TextKey> = { mine: 'AREA_MINE', forest: 'AREA_FOREST', yard: 'AREA_YARD', smithing: 'AREA_SMITHING', trade: 'AREA_TRADE' };
+/** Skúsenosti: päť dielikov za úrovne a pod nimi pás do ďalšej. */
+const skillRows = (person: Candidate, current: Area | null = null) => areas.map((area) => {
+  const { level, days } = person.skills[area];
+  const { maxWorkerLevel: most } = balance;
+  const needed = level * balance.workerDaysPerLevel;
+  const pips = el('span', 'pips', ...Array.from({ length: most }, (_, index) => el('i', index < level ? 'full' : '')));
+  pips.setAttribute('role', 'img');
+  pips.setAttribute('aria-label', text('SKILL_LEVEL', level, most));
+  const bar = el('span', 'progress', el('i'));
+  (bar.firstChild as HTMLElement).style.width = percent(level < most ? days : 1, level < most ? needed : 1);
+  const row = el('div', area === current ? 'skill now' : 'skill', el('span', '', text(areaText[area])), pips, bar, el('small', '', level < most ? text('SKILL_DAYS', days, needed) : text('SKILL_MASTER')));
+  row.dataset.key = `skill-${area}`;
+  return row;
+});
 
 function showInn(message = '') {
   const hint = game.state.candidates.some(Boolean) ? 'INN_HINT' : 'INN_EMPTY';
@@ -646,7 +662,8 @@ function showGuest(index: number, message = '') {
   const back = () => showInn();
   const used = state.workers.filter(Boolean).length;
   showSheet(text('PLACE_INN'), [
-    el('div', 'order', personCard(guest)), button,
+    el('div', 'order', personCard(guest, el('small', '', text('GUEST_WAGE', balance.workerWage(1), balance.workerWage(Math.max(...areas.map((area) => guest.skills[area].level))))))),
+    el('div', 'order skills', ...skillRows(guest)), button,
     el('p', 'detail', text('WORKER_PLACES', used, balance.workerPlaces(state.upgrades.prestige))),
     el('p', 'detail', text('NEW_PEOPLE', daysToNewPeople())),
   ], [backButton(back)], back, message);
@@ -661,31 +678,57 @@ function showWorkers(message = '') {
         ? el('span', 'info', text('EMPTY_PLACE'), el('small', '', text('HIRE_IN_INN')))
         : el('span', 'amount locked', icon('lock'), text('NEEDS_PRESTIGE', index)));
     }
-    const task = el('button', worker.task === 'rest' ? 'choose main' : 'choose', el('small', '', text('CHANGE_TASK')), text(taskText[worker.task]));
-    task.dataset.key = `task-${index}`;
-    task.addEventListener('click', () => {
-      audio.play(worker.busy ? 'hit_poor' : 'select');
-      if (worker.busy) showWorkers(text('WORKER_BUSY', workerName(worker)));
-      else showTasks(index, showWorkers);
-    });
-    const leave = el('button', '', text('DISMISS'));
-    leave.dataset.key = `dismiss-${index}`;
-    leave.addEventListener('click', () => {
+    const card = el('button', worker.task === 'rest' ? 'person main' : 'person', portrait(worker), el('span', 'info', el('strong', '', workerName(worker)), ...workerNotes(worker)));
+    card.dataset.key = `worker-${index}`;
+    card.addEventListener('click', () => {
       audio.play('select');
-      ask(text('DISMISS_QUESTION', workerName(worker)), text('DISMISS_DETAIL'), 'DISMISS', () => {
-        dismiss(state, index);
-        game.save();
-        showWorkers(text('DISMISSED', workerName(worker)));
-      }, () => showWorkers());
+      showWorker(index);
     });
-    const notes = [
-      ...lessonLines(worker).map((line) => el('small', '', line)),
-      ...(worker.level < balance.maxWorkerLevel ? [el('small', '', text('WORKER_DAYS', worker.level * balance.workerDaysPerLevel - worker.days))] : []),
-      ...(worker.unpaid ? [el('small', 'warning', text('WORKER_UNPAID', worker.unpaid, balance.unpaidDaysLimit))] : []),
-    ];
-    return el('div', 'order', personCard(worker, ...notes), el('div', 'pair', task, leave));
+    return card;
   });
-  showSheet(text('PLACE_WORKERS'), cards, [backButton(toWorkshop)], toWorkshop, message || text('WAGES_A_DAY', dailyWages(state)), ['iron', 'wood']);
+  showSheet(text('PLACE_WORKERS'), [...cards, el('p', 'detail', text(state.workers.some(Boolean) ? 'WORKER_HINT' : 'HIRE_IN_INN'))], [backButton(toWorkshop)], toWorkshop, message || text('WAGES_A_DAY', dailyWages(state)), ['iron', 'wood']);
+}
+
+/** Úloha, mzda a dlh na mzde. */
+const workerNotes = (worker: Worker): Node[] => [
+  el('small', '', text('TODAY_TASK', text(taskText[worker.task]))),
+  el('small', '', worker.task === 'rest' ? text('EFFECT_REST') : text('WORKER_WAGE', wageFor(worker, worker.task))),
+  ...(worker.unpaid ? [el('small', 'warning', text('WORKER_UNPAID', worker.unpaid, balance.unpaidDaysLimit))] : []),
+];
+
+/** Karta jedného pomocníka. */
+function showWorker(index: number, message = '') {
+  const { state } = game;
+  const worker = state.workers[index];
+  if (!worker) return showWorkers(message);
+  const again = (next = '') => showWorker(index, next);
+  const task = el('button', worker.task === 'rest' ? 'main' : '', text('CHANGE_TASK'));
+  task.dataset.key = `task-${index}`;
+  task.addEventListener('click', () => {
+    audio.play(worker.busy ? 'hit_poor' : 'select');
+    if (worker.busy) again(text('WORKER_BUSY', workerName(worker)));
+    else showTasks(index, again);
+  });
+  const leave = el('button', '', text('DISMISS'));
+  leave.dataset.key = `dismiss-${index}`;
+  leave.addEventListener('click', () => {
+    audio.play('select');
+    ask(text('DISMISS_QUESTION', workerName(worker)), text('DISMISS_DETAIL'), 'DISMISS', () => {
+      dismiss(state, index);
+      game.save();
+      showWorkers(text('DISMISSED', workerName(worker)));
+    }, () => again());
+  });
+  const product = productOf(worker.task);
+  const lessons = lessonLines(worker);
+  showSheet(workerName(worker), [
+    el('div', 'order', el('div', 'person', portrait(worker), el('span', 'info', ...workerNotes(worker))),
+      worker.task !== 'rest' && taskEffect(worker.task, worker),
+      product && worker.progress > 0 && el('small', '', text('WORK_PROGRESS', workerName(worker), text(productText[product.id]), worker.progress)),
+      el('div', 'pair', task, leave)),
+    el('h3', '', text('EXPERIENCE')), el('div', 'order skills', ...skillRows(worker, taskArea(worker.task))), el('p', 'detail', text('EXPERIENCE_ABOUT')),
+    el('h3', '', text('KNOWS')), ...(lessons.length ? lessons : [text('KNOWS_NOTHING')]).map((line) => el('p', 'detail', line)),
+  ], [backButton(() => showWorkers())], () => showWorkers(), message, ['iron', 'wood']);
 }
 
 /** Čo pomocník vie a čo sa práve učí. */
@@ -703,22 +746,22 @@ const scoreText = (score: number) => text('SCORE_QUALITY', score, text(qualityTe
 
 /** Čo prinesie deň práce. */
 function taskEffect(task: Task, worker: Worker): Node {
-  const { level } = worker;
+  const level = levelIn(worker, task);
   const product = productOf(task);
   const craft = craftOf(task);
   if (craft && !knows(worker, craft)) {
     return el('small', '', text('EFFECT_TEACH', worker.lessons[craft]?.count ?? 0, balance.teachPieces));
   }
-  if (task === 'smelt') return el('small', '', text('EFFECT_SMELT', balance.workerFirings, balance.workerSmeltBars(level)));
-  if (product) return el('small', '', text('EFFECT_FORGE', scoreText(workerScore(worker, product))));
+  if (task === 'smelt') return el('small', '', text('EFFECT_SMELT', balance.workerFirings(level), balance.workerSmeltBars(level)));
+  if (product) return el('small', '', text('EFFECT_FORGE', scoreText(workerScore(worker, product)), forgedInDay(worker)));
   const { ironOre, copperOre } = minedInDay(game.state, level);
   if (task === 'mine') return el('span', 'costs', amount('ironOre', `+${ironOre}`), copperOre > 0 && amount('copperOre', `+${copperOre}`));
   if (task === 'forest') return el('span', 'costs', amount('wood', `+${cutInDay(game.state, level)}`));
   return el('small', '',
     task === 'rest' ? text('EFFECT_REST')
     : task === 'help' ? text('EFFECT_HELP', balance.helperTimePercent(level), 100 - balance.helperCoolingPercent(level))
-    : task === 'yard' ? text('EFFECT_YARD', balance.yardCareFood(level))
-    : text('EFFECT_SELL', balance.workerSales(level), balance.workerPricePercent(level) - 100));
+    : task === 'yard' ? text('EFFECT_YARD', balance.yardTimePercent(level), balance.yardLifeDays(level))
+    : text('EFFECT_SELL', soldInDay(level), balance.workerPricePercent(level) - 100));
 }
 
 function showTasks(index: number, back: (message?: string) => void, message = '') {
@@ -728,7 +771,7 @@ function showTasks(index: number, back: (message?: string) => void, message = ''
   const rows = tasks.filter((task) => { const product = productOf(task); return !product || unlocked(state, product) || knows(worker, product.id); }).map((task) => {
     const craft = craftOf(task);
     const unknown = craft !== null && !knows(worker, craft);
-    const button = el('button', task === worker.task ? 'task main' : unknown ? 'task closed' : 'task', text(taskText[task]), taskEffect(task, worker));
+    const button = el('button', task === worker.task ? 'task main' : unknown ? 'task closed' : 'task', text(taskText[task]), task !== 'rest' && el('small', '', text('LEVEL_WAGE', levelIn(worker, task), wageFor(worker, task))), taskEffect(task, worker));
     button.id = `task-${task}`;
     button.addEventListener('click', () => {
       if (!setTask(state, index, task)) {
@@ -762,8 +805,9 @@ function workLines({ work, wages }: DayReport) {
       : task === 'smelt' && !second ? 'WORK_SMELT_IRON'
       : task === 'smelt' && !first ? 'WORK_SMELT_COPPER'
       : workText[task as keyof typeof workText];
-    const line = result === 'worked' ? done === 'WORK_PIECE' ? text(done, name, text(productText[productOf(task)!.id]), text(qualityText[second])) : text(done, name, first, second) : text(workProblem[result], name);
-    return newLevel ? [line, text('WORK_LEVEL', name, newLevel)] : [line];
+    const making = productOf(task);
+    const line = result === 'worked' ? making && !first ? text('WORK_PROGRESS', name, text(productText[making.id]), second) : done === 'WORK_PIECE' ? text(done, name, text(productText[productOf(task)!.id]), text(qualityText[second])) : text(done, name, first, second) : text(workProblem[result], name);
+    return newLevel ? [line, text('WORK_LEVEL', name, text(areaText[taskArea(task)!]), newLevel)] : [line];
   });
   return [el('h3', '', text('WORK_TITLE')), el('div', 'work', ...[...lines, text('WORK_WAGES', wages)].map((line) => el('p', 'detail', line)))];
 }
@@ -823,9 +867,9 @@ function showAnimals(building: Building, message = '') {
   const rows = slotsOf(building).map((slot) => {
     const animal = state.animals[slot];
     if (!animal) return el('div', 'row', el('span', 'info', text('EMPTY_PLACE'), el('small', '', text('EMPTY_ABOUT'))));
-    const { gives, daily, life, cleanMinutes } = animals[animal.kind];
+    const { gives, daily, cleanMinutes } = animals[animal.kind];
     if (isDead(state, animal)) {
-      const clean = el('button', 'narrow', text('CLEAN'), took(duration(state, cleanMinutes)));
+      const clean = el('button', 'narrow', text('CLEAN'), took(yardMinutes(state, cleanMinutes)));
       clean.addEventListener('click', () => {
         const done = clearDead(state, slot);
         audio.play(done ? 'chop' : 'hit_poor');
@@ -835,9 +879,9 @@ function showAnimals(building: Building, message = '') {
       return el('div', 'row', el('span', 'info', animalName(animal), el('small', '', text('ANIMAL_DEAD'))), clean);
     }
     const meat = meatOf(animal.kind, animalAge(state, animal));
-    const button = el('button', 'narrow', text('SLAUGHTER'), took(duration(state, balance.slaughterMinutes)));
+    const button = el('button', 'narrow', text('SLAUGHTER'), took(yardMinutes(state, balance.slaughterMinutes)));
     button.addEventListener('click', () => {
-      if (!fits(state, duration(state, balance.slaughterMinutes))) {
+      if (!fits(state, yardMinutes(state, balance.slaughterMinutes))) {
         audio.play('hit_poor');
         showAnimals(building, text('NO_TIME'));
         return;
@@ -851,7 +895,7 @@ function showAnimals(building: Building, message = '') {
       }, again);
     });
     return el('div', 'row', el('span', 'info', animalName(animal),
-      el('small', '', text('ANIMAL_AGE', animalAge(state, animal), life)),
+      el('small', '', text('ANIMAL_AGE', animalAge(state, animal), lifeOf(state, animal))),
       daysToLive(state, animal) === 0 && el('small', 'warning', text('ANIMAL_LAST')),
       el('small', '', text('ANIMAL_MEAT', meat)),
       isAdult(state, animal) && gives !== null && el('small', '', text('ANIMAL_GIVES', text(goodText[gives]), daily))), button);
@@ -1288,7 +1332,7 @@ function showOverview(back: () => void, message = '') {
     rows.push(stat(text(upgradeText[upgrade]), text('LEVEL', value, upgrades[upgrade].length), value || upgrade === 'furnace' ? upgradeEffect(upgrade, value) : ''));
   }
   const crew = state.workers.filter((worker) => worker !== null);
-  if (crew.length) rows.push(el('h3', '', text('PLACE_WORKERS')), ...crew.map((worker) => stat(workerName(worker), text(taskText[worker.task]), text('WORKER_WAGE', worker.wage))));
+  if (crew.length) rows.push(el('h3', '', text('PLACE_WORKERS')), ...crew.map((worker) => stat(workerName(worker), text(taskText[worker.task]), text(worker.task === 'rest' ? 'EFFECT_REST' : 'WORKER_WAGE', wageFor(worker, worker.task)))));
   rows.push(
     el('h3', '', text('TOTALS', totals.since)),
     stat(text('TOTAL_FORGED'), totals.forged), stat(text('TOTAL_ORDERS'), totals.orders), stat(text('TOTAL_EARNED'), totals.earned),

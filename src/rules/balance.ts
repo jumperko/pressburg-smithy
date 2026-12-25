@@ -196,12 +196,13 @@ export const balance = {
   maxWorkerLevel: 5,
   candidateMaxLevel: 3,
   unpaidDaysLimit: 3, // potom odíde
-  workerDaysPerLevel: 5, // odpracované dni na ďalšiu úroveň: úroveň × toto
+  workerDaysPerLevel: 5, // odpracované dni na ďalšiu úroveň v tej práci: úroveň × toto
+  workerOutput: (level: number) => Math.round(50 + (level - 1) * 12.5), // percent toho, čo zvládne majster
   workerPlaces: (prestige: number) => Math.min(prestige + 1, 3), // prvé miesto hneď, ďalšie za prestíž
   workerWage: (level: number) => 2 + level * 3,
   workerMineTrips: 2,
   workerForestTrips: 3,
-  workerFirings: 2, // výpaly za deň
+  workerFirings: (level: number) => (level < 3 ? 1 : 2), // výpaly za deň
   workerPoints: (level: number) => level * 2, // ako v minihre
   teachPieces: 3, // pri toľkých kusoch pomocník asistuje, kým výrobok vie
   taughtBelowBest: 20, // o koľko bodov je strop pod najlepším kusom pri učení
@@ -210,7 +211,8 @@ export const balance = {
   workerPricePercent: (level: number) => 100 + level * 5,
   helperTimePercent: (level: number) => 5 + level * 3, // ušetrený čas
   helperCoolingPercent: (level: number) => 100 - level * 10,
-  yardCareFood: (level: number) => 1 + Math.trunc(level / 2), // jedlo navyše, keď je sa o čo starať
+  yardTimePercent: (level: number) => 15 + level * 5, // o koľko kratšie trvajú kováčovi práce na dvore a pri studni
+  yardLifeDays: (level: number) => (level < 4 ? 1 : 2), // o koľko dlhšie žijú zvieratá
 
   // Skúšobný režim: čo pridá jedno ťuknutie
   testMoney: 500,
@@ -243,6 +245,11 @@ export type Good = keyof typeof goods;
 /** Práca sa cez noc vyhodnotí v tomto poradí, kováč tak použije železo z toho istého dňa. */
 export const tasks = ['rest', 'mine', 'forest', 'yard', 'smelt', 'help', 'horseshoes', 'knives', 'swords', 'axes', 'falchions', 'longswords', 'halberds', 'nails', 'sell'] as const;
 export type Task = (typeof tasks)[number];
+/** V každej práci má pomocník vlastnú úroveň. */
+export const areas = ['mine', 'forest', 'yard', 'smithing', 'trade'] as const;
+export type Area = (typeof areas)[number];
+export const taskArea = (task: Task): Area | null =>
+  task === 'rest' ? null : task === 'mine' || task === 'forest' || task === 'yard' ? task : task === 'sell' ? 'trade' : 'smithing';
 export const taskProduct: Partial<Record<Task, Product['id']>> = {
   horseshoes: 'horseshoe', knives: 'knife', swords: 'sword', axes: 'axe', falchions: 'falchion', longswords: 'longsword', halberds: 'halberd', nails: 'nails',
 };
