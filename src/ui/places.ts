@@ -99,8 +99,11 @@ export const places: Record<PlaceName, Place> = {
       { label: 'PLACE_DOOR', target: 'map', area: [2, 90, 108, 262] },
       { label: 'PLACE_WORKERS', target: 'workers', area: [8, 510, 182, 634] },
     ],
-    decor: ({ upgrades: { prestige, comfort, design, anvil }, workers }) => [
+    decor: ({ upgrades: { prestige, comfort, design, anvil, pickaxe, axe }, workers }) => [
       ...(anvil ? [{ sprite: 'anvil', frame: anvil - 1, x: 142, y: 322 } as const] : []),
+      // Náradie visí na stene pod nástenkou
+      ...(pickaxe ? [{ sprite: 'tools', frame: pickaxe, x: 101, y: 206 } as const] : []),
+      ...(axe ? [{ sprite: 'tools', frame: 3 + axe, x: 150, y: 206 } as const] : []),
       ...workers.flatMap((worker, index) => (worker ? [{ sprite: 'workers', frame: worker.name, x: 24 + index * 48, y: 536 } as const] : [])),
       ...(prestige ? [{ sprite: 'banner', frame: prestige - 1, x: 281, y: 0 } as const] : []),
       ...(design ? [{ sprite: 'shelf', frame: design - 1, x: 406, y: 36 } as const] : []),
@@ -158,7 +161,7 @@ export const places: Record<PlaceName, Place> = {
       { label: 'PLACE_GATE', target: 'map', area: [170, 496, 310, 610] },
     ],
     decor: (state) => [
-      { sprite: 'furnace', frame: state.upgrades.furnace * 2 + Number(state.furnace.batches > 0), x: 6, y: 484 },
+      { sprite: 'furnace', frame: state.upgrades.furnace * 2 + Number(state.workers.some((worker) => worker?.task === 'smelt')), x: 6, y: 484 },
       ...(['coop', 'shed'] as const).map((sprite) => ({
         sprite, frame: Number(state.buildings[sprite]), x: sprite === 'coop' ? 20 : 238, y: sprite === 'coop' ? 98 : 90,
       })),

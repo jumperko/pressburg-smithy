@@ -110,6 +110,14 @@ Nové výrobky, oceľ a tabuľa v meste, dohodnuté s hráčom 24. 12. 2026 (ver
 - Farba svetla vonku sa mení podľa hodiny.
 - Uložená hra z 0.9: zvyšok energie sa prepočíta na zvyšok dňa.
 
+Pec bez čakania a náradie, dohodnuté s hráčom 25. 12. 2026 (verzia 0.11, nahrádza pec vyššie):
+
+- Hráč stojí pri peci: jeden výpal trvá 2 hodiny a prúty sú hotové hneď. Počet výpalov za deň obmedzuje iba čas a ruda.
+- Väčšia pec zmestí na jeden výpal 6, 12 a 18 rudy, čas sa nemení. Drevo na dávku, výťažok a ceny zostali. Oceľ sa taví rovnako dlho.
+- Krompáč a sekera sa vylepšujú na stole: 200 denárov a 6 železných prútov, potom 500 denárov a 6 oceľových, 2 hodiny práce. Každá úroveň prinesie o 50 % viac, aj pomocníkom.
+- Pomocník pri peci spraví najviac dva výpaly za deň, určil som sám. Kým má túto úlohu, pec na dvore horí.
+- Uložená hra z 0.10: prúty, ktoré boli v peci, sú hotové.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

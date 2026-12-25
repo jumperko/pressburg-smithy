@@ -8,7 +8,7 @@ import {
   type AnimalKind, type Building, type Good, type Product, type Stall, type Task, type Upgrade,
 } from './rules/balance';
 import {
-  batchesLeft, canSmelt, craftOf, finishSmelting, smeltMinutes, duration, fits, jobMinutes, isOpen, openHours, waitUntil, weekday, payTax, taxSoFar, buyPrice, buyersLeft, customersLeft, customersToday, plainMeal, sellPrice, supplyLeft,
+  furnaceSize, canSmelt, craftOf, finishSmelting, smeltMinutes, duration, fits, jobMinutes, isOpen, openHours, waitUntil, weekday, payTax, taxSoFar, buyPrice, buyersLeft, customersLeft, customersToday, plainMeal, sellPrice, supplyLeft,
   DECORATED, GRADES, STEEL, VARIANTS, acceptOffer, canDoJob, canMakeSteel, finishJob, jobProduct, makeSteel, materials, orderPlacesLeft, qualityIn, variantIn, variantPercent, addTestGoods, animalAge, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
   dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeMinutes, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
@@ -518,7 +518,7 @@ function showGathering(kind: GatheringKind, message = '', afterGame = false) {
       return;
     }
     audio.play('select');
-    startGathering(kind, (points) => {
+    startGathering(kind, game.state.upgrades[mining ? 'pickaxe' : 'axe'], (points) => {
       const found = mining ? finishMining(game.state, points) : finishCutting(game.state, points);
       game.save();
       const lines = (Object.entries(found) as [Good, number][]).filter(([, count]) => count);
@@ -546,7 +546,7 @@ function takeWater() {
 
 // ---------- Pracovný stôl ----------
 
-const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN', furnace: 'FURNACE_UPGRADE', anvil: 'ANVIL_UPGRADE' };
+const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN', furnace: 'FURNACE_UPGRADE', anvil: 'ANVIL_UPGRADE', pickaxe: 'PICKAXE_UPGRADE', axe: 'AXE_UPGRADE' };
 const strikes = (product: Product, level: number) => product.spots.reduce((sum, { hits }) => sum + balance.anvilHits(hits, level), 0);
 const upgradeProblem: Record<Exclude<UpgradeCheck, 'ok'>, TextKey> = {
   finished: 'UPGRADE_FINISHED', debt: 'DEBT_FIRST', no_reputation: 'NO_NAME', no_money: 'NO_MONEY', no_material: 'NO_MATERIAL', no_time: 'NO_TIME',
@@ -556,7 +556,9 @@ const upgradeEffect = (upgrade: Upgrade, level: number) =>
   : upgrade === 'comfort' ? text('COMFORT_EFFECT', level * balance.comfortTimePercent, level * balance.comfortMorning)
   : upgrade === 'design' ? text('DESIGN_EFFECT', level * balance.designPricePercent)
   : upgrade === 'anvil' ? text('ANVIL_EFFECT', strikes(products[0], level), strikes(products[1], level))
-  : text('FURNACE_EFFECT', balance.furnaceBatches(level));
+  : upgrade === 'pickaxe' ? text('PICKAXE_EFFECT', balance.toolPercent(level) - 100)
+  : upgrade === 'axe' ? text('AXE_EFFECT', balance.toolPercent(level) - 100)
+  : text('FURNACE_EFFECT', balance.furnaceBatches(level), balance.furnaceBatches(level) * balance.smeltOre);
 
 function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) => void) {
   const { state } = game;
@@ -587,7 +589,7 @@ function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) =
   });
   card.append(
     el('span', '', text('NEXT_LEVEL', upgradeEffect(upgrade, level + 1))),
-    el('span', 'costs', took(duration(game.state, balance.buildMinutes)), amount('money', cost.money), cost.wood > 0 && amount('wood', cost.wood), amount('iron', cost.iron), cost.copper > 0 && amount('copper', cost.copper)),
+    el('span', 'costs', took(duration(game.state, balance.buildMinutes)), amount('money', cost.money), cost.wood > 0 && amount('wood', cost.wood), cost.iron > 0 && amount('iron', cost.iron), cost.copper > 0 && amount('copper', cost.copper), cost.steel > 0 && amount('steel', cost.steel)),
     ...(cost.reputation ? [el('span', '', text('NAME_NEEDED', cost.reputation))] : []),
     button,
   );
@@ -595,8 +597,8 @@ function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) =
 }
 
 function showBench(message = '') {
-  const cards = (['anvil', 'prestige', 'comfort', 'design'] as const).map((upgrade) => upgradeCard(upgrade, 'UPGRADE_DONE', showBench));
-  showSheet(text('UPGRADES'), cards, [backButton(toWorkshop)], toWorkshop, message, ['wood', 'iron', 'copper', 'reputation']);
+  const cards = (['anvil', 'pickaxe', 'axe', 'prestige', 'comfort', 'design'] as const).map((upgrade) => upgradeCard(upgrade, 'UPGRADE_DONE', showBench));
+  showSheet(text('UPGRADES'), cards, [backButton(toWorkshop)], toWorkshop, message, ['wood', 'iron', 'copper', 'steel', 'reputation']);
 }
 
 // ---------- Hostinec a pomocníci ----------
@@ -706,11 +708,11 @@ function taskEffect(task: Task, worker: Worker): Node {
   if (craft && !knows(worker, craft)) {
     return el('small', '', text('EFFECT_TEACH', worker.lessons[craft]?.count ?? 0, balance.teachPieces));
   }
-  if (task === 'smelt') return el('small', '', text('EFFECT_SMELT', balance.workerSmeltBars(level)));
+  if (task === 'smelt') return el('small', '', text('EFFECT_SMELT', balance.workerFirings, balance.workerSmeltBars(level)));
   if (product) return el('small', '', text('EFFECT_FORGE', scoreText(workerScore(worker, product))));
-  const { ironOre, copperOre } = minedInDay(level);
+  const { ironOre, copperOre } = minedInDay(game.state, level);
   if (task === 'mine') return el('span', 'costs', amount('ironOre', `+${ironOre}`), copperOre > 0 && amount('copperOre', `+${copperOre}`));
-  if (task === 'forest') return el('span', 'costs', amount('wood', `+${cutInDay(level)}`));
+  if (task === 'forest') return el('span', 'costs', amount('wood', `+${cutInDay(game.state, level)}`));
   return el('small', '',
     task === 'rest' ? text('EFFECT_REST')
     : task === 'help' ? text('EFFECT_HELP', balance.helperTimePercent(level), 100 - balance.helperCoolingPercent(level))
@@ -846,15 +848,15 @@ const smeltProblem: Record<Exclude<SmeltCheck, 'ok'>, TextKey> = { full: 'SMELT_
 
 function showFurnace(message = '', afterGame = false) {
   const { state } = game;
-  const free = batchesLeft(state);
+  const size = furnaceSize(state);
   const cards = metals.map((metal) => {
     const name = text(goodText[metal]);
     const ore = oreOf[metal];
-    // Jedna dávka vždy, viac iba keď je na ne miesto aj materiál.
-    const counts = Array.from({ length: Math.max(free, 1) }, (_, index) => index + 1).filter((count) => count === 1 || canSmelt(state, metal, count) === 'ok');
+    // Jedna dávka vždy, viac iba keď je na ne materiál.
+    const counts = Array.from({ length: size }, (_, index) => index + 1).filter((count) => count === 1 || canSmelt(state, metal, count) === 'ok');
     const buttons = counts.map((count) => {
       const button = el('button', canSmelt(state, metal, count) === 'ok' ? 'begin main' : 'begin', text('SMELT_LOAD', count),
-        el('span', 'costs', took(smeltMinutes(state, count)), amount(ore, count * balance.smeltOre), amount('wood', count * balance.smeltWood)));
+        el('span', 'costs', took(smeltMinutes(state)), amount(ore, count * balance.smeltOre), amount('wood', count * balance.smeltWood)));
       button.dataset.key = `smelt-${metal}-${count}`;
       button.addEventListener('click', () => {
         const check = canSmelt(state, metal, count);
@@ -875,9 +877,9 @@ function showFurnace(message = '', afterGame = false) {
     });
     return el('div', 'order', el('strong', '', name), ...buttons);
   });
-  const steelButtons = Array.from({ length: Math.max(free, 1) }, (_, index) => index + 1).filter((count) => count === 1 || canMakeSteel(state, count) === 'ok').map((count) => {
+  const steelButtons = Array.from({ length: size }, (_, index) => index + 1).filter((count) => count === 1 || canMakeSteel(state, count) === 'ok').map((count) => {
     const button = el('button', canMakeSteel(state, count) === 'ok' ? 'begin main' : 'begin', text('SMELT_LOAD', count),
-      el('span', 'costs', took(smeltMinutes(state, count)), amount('iron', count * balance.steelIron), amount('wood', count * balance.steelWood)));
+      el('span', 'costs', took(smeltMinutes(state)), amount('iron', count * balance.steelIron), amount('wood', count * balance.steelWood)));
     button.dataset.key = `steel-${count}`;
     button.addEventListener('click', () => {
       const check = canMakeSteel(state, count);
@@ -889,21 +891,19 @@ function showFurnace(message = '', afterGame = false) {
       const bars = makeSteel(state, count);
       audio.play('finish');
       game.save();
-      showFurnace(text('SMELT_INSIDE', text('GOOD_STEEL'), bars));
+      showFurnace(text('SMELT_READY', text('GOOD_STEEL'), bars), true);
     });
     if (afterGame) holdBack(button);
     return button;
   });
   cards.push(el('div', 'order', el('strong', '', text('GOOD_STEEL')), el('small', '', text('STEEL_ABOUT', balance.steelBars)), ...steelButtons));
-  const inside = ([...metals, 'steel'] as const).filter((metal) => state.furnace[metal]);
   showSheet(text('PLACE_FURNACE'), [
     el('p', 'detail', text('SMELT_ABOUT')),
-    el('p', 'detail', text('SMELT_LEFT', free, balance.furnaceBatches(state.upgrades.furnace))),
-    ...inside.map((metal) => el('p', 'detail finished', text('SMELT_INSIDE', text(goodText[metal]), state.furnace[metal]))),
+    el('p', 'detail', text('SMELT_SIZE', size * balance.smeltOre)),
     ...cards,
     el('p', 'detail', text('SMELT_BARS', balance.smeltFrom[0], balance.smeltFrom[1])),
     upgradeCard('furnace', 'FURNACE_DONE', showFurnace),
-  ], [backButton(toYard)], toYard, message, ['ironOre', 'copperOre', 'iron', 'wood']);
+  ], [backButton(toYard)], toYard, message, ['ironOre', 'copperOre', 'iron', 'copper', 'steel', 'wood']);
 }
 
 // ---------- Stánky ----------
@@ -1171,7 +1171,6 @@ function goSleep(place: PlaceName, supper: Supper = plainMeal(game.state)) {
   if (day === balance.weekendFrom) lines.push(text('MORNING_SATURDAY'));
   if (day === balance.restDay) lines.push(text('MORNING_SUNDAY', taxSoFar(state)));
   for (const good of ['eggs', 'milk'] as const) if (report[good]) lines.push(text('MORNING_YARD', text(goodText[good]), report[good]));
-  for (const metal of [...metals, 'steel'] as const) if (report.smelted[metal]) lines.push(text('MORNING_SMELTED', text(goodText[metal]), report.smelted[metal]));
   if (report.vegetables) lines.push(text('MORNING_VEGETABLES'));
   if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
   if (report.orderFailed) lines.push(text('MORNING_FAILED', report.nameLost));

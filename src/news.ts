@@ -10,6 +10,27 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.11',
+    date: '25. 12. 2026',
+    title: { sk: 'Rýchla pec, krompáč a sekera', en: 'A quick furnace, pickaxe and axe' },
+    changes: {
+      sk: [
+        'Prúty sú hotové hneď po výpale, už nečakáš do rána. Výpal trvá 2 hodiny a za deň ich môže byť viac.',
+        'Väčšia pec zmestí na jeden výpal viac rudy: 6, 12 alebo 18 kusov. Čas výpalu zostáva rovnaký.',
+        'Rovnako hneď je hotová aj oceľ.',
+        'Na stole v dielni si vylepšíš krompáč a sekeru. Každá úroveň prinesie o polovicu viac rudy alebo dreva.',
+        'Lepšie náradie pomáha aj pomocníkom v bani a v lese. Pomocník pri peci spraví za deň dva výpaly.',
+      ],
+      en: [
+        'Bars are ready right after the firing, no more waiting until morning. A firing takes 2 hours and you can do several a day.',
+        'A bigger furnace holds more ore in one firing: 6, 12 or 18. The firing takes the same time.',
+        'Steel is ready at once too.',
+        'Improve your pickaxe and axe at the bench in the workshop. Each level brings half as much ore or wood again.',
+        'Better tools also help workers in the mine and the forest. A worker at the furnace does two firings a day.',
+      ],
+    },
+  },
+  {
     version: '0.10',
     date: '25. 12. 2026',
     title: { sk: 'Hodiny, týždeň a dane', en: 'Hours, the week and taxes' },

@@ -42,8 +42,8 @@ export function startForging(product: Product, skill: number, helper: Worker | n
   start(next, () => finished(next));
 }
 
-export function startGathering(kind: GatheringKind, finished: (points: number) => void) {
-  const next = new GatheringSession(kind, random, playSound);
+export function startGathering(kind: GatheringKind, tool: number, finished: (points: number) => void) {
+  const next = new GatheringSession(kind, random, playSound, tool);
   start(next, () => finished(next.part.points));
 }
 

@@ -5,7 +5,7 @@ import { Grinding, noControls, type RandomInt } from '../src/rules/smithing';
 import {
   acceptOffer, orderPlacesLeft, canMakeSteel, makeSteel, finishJob, jobProduct, matchingStock, materials, emptyOrder, STEEL, DECORATED, GRADES, addTestGoods, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, deliverOrder, drawWater,
   buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeMinutes, harvest, newGame, plant, price, sellGood, sellPiece,
-  type GameState, batchesLeft, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
+  type GameState, cutInDay, minedInDay, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
 } from '../src/rules/state';
 
 export function seeded(seed = 1): RandomInt {
@@ -224,14 +224,12 @@ describe('výrobky a materiál', () => {
     expect(state.money).toBe(180);
   });
 
-  it('dávka ocele zaberie miesto v peci a je hotová ráno', () => {
+  it('dávka ocele je hotová hneď po výpale', () => {
     const state = newGame(seeded());
     expect(canMakeSteel(state)).toBe('ok');
     expect(makeSteel(state)).toBe(2);
-    expect(state).toMatchObject({ time: 420, goods: { iron: 1, wood: 1, steel: 0 } });
-    expect([canMakeSteel(state), canSmelt(state, 'iron')]).toEqual(['full', 'full']);
-    expect(sleep(state, seeded()).smelted.steel).toBe(2);
-    expect(state).toMatchObject({ goods: { steel: 2 }, furnace: { batches: 0, steel: 0 } });
+    expect(state).toMatchObject({ time: 480, goods: { iron: 1, wood: 1, steel: 2 } });
+    expect(canMakeSteel(state, 2)).toBe('full');
     expect(canMakeSteel(state)).toBe('no_iron');
   });
 });
@@ -671,28 +669,25 @@ describe('pec', () => {
     return state;
   };
 
-  it('dávka dá podľa presnosti 2, 3 alebo 4 prúty a hotové sú až ráno', () => {
+  it('dávka dá podľa presnosti 2, 3 alebo 4 prúty hneď po dvojhodinovom výpale', () => {
     for (const [score, bars] of [[0, 2], [49, 2], [50, 3], [79, 3], [80, 4], [100, 4]]) {
       const state = loaded();
       expect(finishSmelting(state, 'iron', 1, score)).toBe(bars);
-      expect(state).toMatchObject({ time: 420, goods: { ironOre: 14, wood: 8, iron: 0 } });
-      expect(sleep(state, seeded()).smelted).toEqual({ iron: bars, copper: 0, steel: 0 });
-      expect([state.goods.iron, batchesLeft(state)]).toEqual([bars, 1]);
+      expect(state).toMatchObject({ time: 480, goods: { ironOre: 14, wood: 8, iron: bars } });
+      expect(canSmelt(state, 'iron')).toBe('ok');
     }
   });
 
-  it('malá pec zvládne jednu dávku denne, väčšia dve a tri', () => {
+  it('väčšia pec zmestí na jeden výpal viac dávok za rovnaký čas', () => {
     const state = loaded();
     expect(canSmelt(state, 'iron', 2)).toBe('full');
-    finishSmelting(state, 'iron', 1, 100);
-    expect(canSmelt(state, 'copper')).toBe('full');
     Object.assign(state, { money: 500 });
     Object.assign(state.goods, { iron: 12, copper: 6, wood: 60 });
     expect([buyUpgrade(state, 'furnace'), buyUpgrade(state, 'furnace'), buyUpgrade(state, 'furnace')]).toEqual([true, true, false]);
     expect(state).toMatchObject({ money: 0, goods: { iron: 0, copper: 0, wood: 20 } });
-    expect(finishSmelting(state, 'copper', 2, 60)).toBe(6);
-    expect(batchesLeft(state)).toBe(0);
-    expect(sleep(state, seeded()).smelted).toEqual({ iron: 4, copper: 6, steel: 0 });
+    const { time } = state;
+    expect(finishSmelting(state, 'iron', 3, 60)).toBe(9);
+    expect(state).toMatchObject({ time: time + 120, goods: { iron: 9, ironOre: 2, wood: 14 } });
   });
 
   it('mechmi sa dá zóna udržať na 4 prúty, bez nich sú 2', () => {
@@ -734,8 +729,8 @@ describe('pec', () => {
     expect(setTask(state, 0, 'smelt')).toBe(true);
     state.upgrades.furnace = 2;
     Object.assign(state.goods, { ironOre: 7, copperOre: 13, wood: 20, iron: 0, copper: 0 });
-    // Tri dávky: dve z medi, ktorej je viac, a jedna zo železa.
-    expect(sleep(state, random)).toMatchObject({ smelted: { iron: 0, copper: 0 }, work: [{ task: 'smelt', result: 'worked', first: 2, second: 4 }] });
+    // Dva výpaly: najprv meď, ktorej je viac, potom železo.
+    expect(sleep(state, random)).toMatchObject({ work: [{ task: 'smelt', result: 'worked', first: 2, second: 4 }] });
     expect(state.goods).toMatchObject({ iron: 2, copper: 4, ironOre: 1, copperOre: 1, wood: 14 });
     const { money } = state;
     expect(sleep(state, random).work).toMatchObject([{ result: 'nothing_to_do' }]);
@@ -743,13 +738,38 @@ describe('pec', () => {
     expect([1, 2, 3, 4, 5].map(balance.workerSmeltBars)).toEqual([2, 2, 3, 3, 4]);
   });
 
-  it('pomocník dopĺňa iba dávky, ktoré hráč nechal voľné', () => {
+  it('pomocník spraví za deň najviac dva výpaly', () => {
     const state = loaded();
     state.money = 100;
     hire(state, 0);
     Object.assign(state.workers[0]!, { task: 'smelt', level: 1, lessons: { smelting: { count: 3, best: 90 } } });
-    finishSmelting(state, 'iron', 1, 100);
-    expect(sleep(state, seeded())).toMatchObject({ smelted: { iron: 4 }, work: [{ result: 'nothing_to_do' }] });
+    Object.assign(state.goods, { ironOre: 40, copperOre: 0, wood: 40 });
+    expect(sleep(state, seeded()).work).toMatchObject([{ first: 4, second: 0 }]);
+    state.upgrades.furnace = 2;
+    expect(sleep(state, seeded()).work).toMatchObject([{ first: 8, second: 0 }]);
+    expect(state.goods.ironOre).toBe(4);
+  });
+});
+
+describe('krompáč a sekera', () => {
+  it('každá úroveň prinesie o polovicu viac, aj pomocníkovi', () => {
+    const state = newGame(seeded());
+    const trip = () => [finishMining(state, 10), finishCutting(state, 10), minedInDay(state, 5), cutInDay(state, 5)];
+    expect(trip()).toEqual([{ ironOre: 6, copperOre: 4 }, { wood: 8 }, { ironOre: 12, copperOre: 8 }, 24]);
+    Object.assign(state.upgrades, { pickaxe: 1, axe: 1 });
+    expect(trip()).toEqual([{ ironOre: 9, copperOre: 6 }, { wood: 12 }, { ironOre: 18, copperOre: 12 }, 36]);
+    Object.assign(state.upgrades, { pickaxe: 2, axe: 2 });
+    expect(trip()).toEqual([{ ironOre: 12, copperOre: 8 }, { wood: 16 }, { ironOre: 24, copperOre: 16 }, 48]);
+  });
+
+  it('prvá úroveň stojí železo, druhá oceľ', () => {
+    const state = newGame(seeded());
+    Object.assign(state, { money: 700 });
+    Object.assign(state.goods, { iron: 6, steel: 5 });
+    expect([buyUpgrade(state, 'pickaxe'), canUpgrade(state, 'pickaxe')]).toEqual([true, 'no_material']);
+    state.goods.steel = 6;
+    expect([buyUpgrade(state, 'pickaxe'), canUpgrade(state, 'pickaxe'), canUpgrade(state, 'axe')]).toEqual([true, 'finished', 'no_money']);
+    expect(state).toMatchObject({ money: 0, time: 600, goods: { iron: 0, steel: 0 } });
   });
 });
 
@@ -761,7 +781,7 @@ describe('čas', () => {
     return state;
   };
   const works: [string, number, (state: GameState) => unknown][] = [
-    ['tavenie', 60, (state) => canSmelt(state, 'iron') === 'ok' && finishSmelting(state, 'iron', 1, 90)],
+    ['tavenie', 120, (state) => canSmelt(state, 'iron') === 'ok' && finishSmelting(state, 'iron', 1, 90)],
     ['sadenie', 25, (state) => plant(state, 1)],
     ['zber', 25, (state) => harvest(state, 0)],
     ['voda', 10, (state) => drawWater(state)],
@@ -786,7 +806,7 @@ describe('čas', () => {
     const state = ready();
     hire(state, 0);
     Object.assign(state.workers[0]!, { task: 'help', level: 5 });
-    expect([smeltMinutes(state, 1), smeltMinutes(state, 2)]).toEqual([50, 95]);
+    expect(smeltMinutes(state)).toBe(95);
     setTask(state, 0, 'yard');
     sleep(state, seeded(), 'nothing');
     expect(state.plots.every((planted) => planted === 10)).toBe(true);

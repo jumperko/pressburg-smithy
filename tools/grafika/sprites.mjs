@@ -199,12 +199,17 @@ function nailPieces(a) {
 }
 
 /** Čakan a sekera, hlava vľavo hore ako pri kladive. */
-function tool(a, frame) {
+/** Krompáč a sekera, každé obyčajné, lepšie a oceľové. */
+function tool(a, index) {
+  const frame = index > 2, level = index % 3;
   a.shape(12, 12, 63, 63, (x, y) => { const along = (x + y) / 2, across = (x - y) / 2; return along > 15 && along < 58 && Math.abs(across) <= 2.4 + (along > 52 ? 0.8 : 0); }, 'wood', (x, y) => 0.66 + (grain(x + y, x - y, 351) - 0.46) * 0.5 + (x - y) * 0.06, 0.03);
   const inside = frame
     ? (x, y) => { const along = (x + y) / 2 - 18, across = (y - x) / 2; return across >= -5 && across <= 14 && Math.abs(along) <= 5 + Math.max(0, across) * 0.55; }
     : (x, y) => { const along = (x + y) / 2 - 17 - ((y - x) / 2) ** 2 * 0.022, across = Math.abs(y - x) / 2; return across <= 21 && Math.abs(along) <= 4.6 - across * 0.17; };
-  a.shape(0, 0, 60, 60, inside, 'steel', (x, y) => { const along = (x + y) / 2 - 17, across = (y - x) / 2; return 0.6 - along * 0.05 + steel(x, y, 352) + (frame ? (across > 11 ? 0.32 : 0) : Math.abs(across) > 14 ? 0.2 : 0); }, 0.02);
+  a.shape(0, 0, 60, 60, inside, 'steel', (x, y) => { const along = (x + y) / 2 - 17, across = (y - x) / 2; return 0.6 - along * 0.05 + steel(x, y, 352) + (frame ? (across > 11 ? 0.32 : 0) : Math.abs(across) > 14 ? 0.2 : 0) + level * 0.06; }, 0.02);
+  // Lepšie má mosadzné obruče, oceľové modrý kov a jasné ostrie
+  if (level) for (const at of level === 2 ? [27, 31, 50] : [27, 50]) a.shape(8, 8, 63, 63, (x, y) => { const along = (x + y) / 2, across = (x - y) / 2; return Math.abs(along - at) <= 1.2 && Math.abs(across) <= 3.6; }, 'brass', () => 0.85, 0.02);
+  if (level === 2) a.shape(0, 0, 60, 60, (x, y) => inside(x, y) && !(frame ? (y - x) / 2 > 10.5 : Math.abs(y - x) / 2 > 13), 'water', (x, y) => 0.72 - ((x + y) / 2 - 17) * 0.05, 0.02);
 }
 
 /** Záhon: prázdny, zasiaty, rastie, zrelý. */
@@ -472,7 +477,7 @@ const dim = (art) => Object.assign(art, { ambient: [0.86, 0.76, 0.74] });
 export const sprites = {
   icons: () => sheet(24, 24, 20, icon),
   workpieces: () => sheet(256, 128, 8, (a, frame) => [horseshoe, sword, nailPieces, knife, axe, falchion, longsword, halberd][frame](a)),
-  tools: () => sheet(64, 64, 2, tool),
+  tools: () => sheet(64, 64, 6, tool),
   plot: () => sheet(128, 100, 4, plot),
   coop: () => sheet(188, 152, 2, coop),
   shed: () => sheet(228, 180, 2, shed),

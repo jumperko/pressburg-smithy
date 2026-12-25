@@ -164,7 +164,7 @@ export class Stage {
     this.background(kind === 'mine' ? 'bg_mine' : 'bg_forest');
     // Po údere je náradie dole, potom sa zdvihne.
     const raised = part.pause > balance.gatheringPause - 10 ? 8 : 22;
-    drawSprite(this.context, 'tools', GATHER_X + raised, GATHER_Y - raised + 6, kind === 'mine' ? 0 : 1);
+    drawSprite(this.context, 'tools', GATHER_X + raised, GATHER_Y - raised + 6, (kind === 'mine' ? 0 : 3) + session.tool);
     if (sinceStrike < 28) {
       const x = GATHER_X * DENSITY;
       const y = GATHER_Y * DENSITY;

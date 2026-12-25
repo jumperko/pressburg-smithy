@@ -103,7 +103,7 @@ export const balance = {
   weekendFrom: 5,
 
   // Trvanie ostatných prác v minútach. Kovanie, baňa a les ho majú pri sebe, obchod a zákazky čas neberú.
-  smeltMinutes: 60, // za dávku
+  smeltMinutes: 120, // jeden výpal, bez ohľadu na počet dávok
   plantMinutes: 25,
   harvestMinutes: 25,
   drawMinutes: 10,
@@ -166,7 +166,9 @@ export const balance = {
   smeltFrom: [50, 80], // percentá času v správnom žiari na 3 a 4 prúty
   smeltBars: (score: number): number => 2 + balance.smeltFrom.filter((from) => score >= from).length,
   workerSmeltBars: (level: number) => 2 + Math.trunc((level - 1) / 2),
-  furnaceBatches: (level: number) => 1 + level, // za deň
+  furnaceBatches: (level: number) => 1 + level, // na jeden výpal
+  /** Lepší krompáč a sekera: o polovicu viac za každú úroveň. */
+  toolPercent: (level: number) => 100 + level * 50,
   steelIron: 4, // dávka ocele, bez minihry
   steelWood: 4,
   steelBars: 2,
@@ -197,6 +199,7 @@ export const balance = {
   workerWage: (level: number) => 2 + level * 3,
   workerMineTrips: 2,
   workerForestTrips: 3,
+  workerFirings: 2, // výpaly za deň
   workerPoints: (level: number) => level * 2, // ako v minihre
   teachPieces: 3, // pri toľkých kusoch pomocník asistuje, kým výrobok vie
   taughtBelowBest: 20, // o koľko bodov je strop pod najlepším kusom pri učení
@@ -264,9 +267,10 @@ export interface UpgradeCost {
   iron: number;
   copper: number;
   reputation: number; // stačí mať, neminie sa
+  steel: number;
 }
-const cost = (money: number, wood: number, iron: number, copper: number, reputation = 0): UpgradeCost => ({
-  money, wood, iron, copper, reputation,
+const cost = (money: number, wood: number, iron: number, copper: number, reputation = 0, steel = 0): UpgradeCost => ({
+  money, wood, iron, copper, reputation, steel,
 });
 export const upgrades = {
   prestige: [cost(80, 10, 2, 2, 2), cost(200, 20, 5, 6, 8), cost(450, 25, 10, 12, 18)],
@@ -274,6 +278,8 @@ export const upgrades = {
   design: [cost(100, 10, 3, 4), cost(250, 20, 6, 8), cost(500, 30, 10, 15)],
   furnace: [cost(150, 15, 4, 0), cost(350, 25, 8, 6)],
   anvil: [cost(400, 0, 10, 0), cost(900, 0, 20, 0)],
+  pickaxe: [cost(200, 0, 6, 0), cost(500, 0, 0, 0, 0, 6)],
+  axe: [cost(200, 0, 6, 0), cost(500, 0, 0, 0, 0, 6)],
 } as const;
 export type Upgrade = keyof typeof upgrades;
 

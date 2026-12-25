@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
-import { ANIMAL_SLOTS, animals, balance, buildings, goods, metals, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
+import { ANIMAL_SLOTS, animals, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
 import { GRADES, QUALITIES, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Candidate, type Order, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -35,14 +35,13 @@ const upgrades: Record<number, (state: Json) => Json> = {
   5: (state) => {
     const { trends, today } = newTrade();
     const old = state.today as Record<'pieces' | 'sold' | 'bought', Json>;
-    const { furnace } = emptySurroundings();
     return {
       ...state,
       goods: { ironOre: 0, copperOre: 0, ...(state.goods as Json) },
       trends: { ...trends, ...(state.trends as Json) },
       today: { pieces: old.pieces, sold: { ...today.sold, ...old.sold }, bought: { ...today.bought, ...old.bought } },
       upgrades: { furnace: 0, ...(state.upgrades as Json) },
-      furnace,
+      furnace: { batches: 0, iron: 0, copper: 0 },
     };
   },
   // 0.8: lepšia nákova
@@ -71,6 +70,17 @@ const upgrades: Record<number, (state: Json) => Json> = {
     ...state, tax: 0, pace: 100,
     time: Math.max(Math.round((balance.dayEnd - ((energy as number) / 100) * (balance.dayEnd - balance.dayStart)) / balance.timeStep) * balance.timeStep, balance.dayStart),
   }),
+  // 0.11: prúty sú hotové hneď po výpale. Čo bolo v peci, je hotové.
+  9: ({ furnace, ...state }) => {
+    const inside = furnace as Record<'iron' | 'copper' | 'steel', number>;
+    const stored = state.goods as Record<Good, number>;
+    const ready = (metal: keyof typeof inside) => Math.min(stored[metal] + inside[metal], balance.maxGoods);
+    return {
+      ...state,
+      goods: { ...stored, iron: ready('iron'), copper: ready('copper'), steel: ready('steel') },
+      upgrades: { pickaxe: 0, axe: 0, ...(state.upgrades as Json) },
+    };
+  },
 };
 
 export interface SaveStorage {
@@ -164,8 +174,6 @@ function isValid(value: Json) {
       whole(state.upgrades[name as keyof typeof workshopUpgrades], 0, levels.length),
     ) &&
     Object.keys(buildings).every((name) => typeof state.buildings[name as keyof typeof buildings] === 'boolean') &&
-    whole(state.furnace.batches, 0, balance.furnaceBatches(state.upgrades.furnace)) &&
-    [...metals, 'steel' as const].every((metal) => whole(state.furnace[metal], 0, balance.maxGoods)) &&
     state.plots.length === balance.plots &&
     state.plots.every((planted) => whole(planted, 0, state.day)) &&
     state.animals.length === ANIMAL_SLOTS &&

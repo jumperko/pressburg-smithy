@@ -15,6 +15,8 @@ export class GatheringSession {
     readonly kind: GatheringKind,
     random: RandomInt,
     private readonly onSound: (name: SoundName, volume?: number) => void = () => {},
+    /** Úroveň krompáča alebo sekery, iba na obrázok. */
+    readonly tool = 0,
   ) {
     this.part = new Gathering(kind === 'mine' ? mine : forest, random);
   }
