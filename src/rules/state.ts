@@ -3,9 +3,10 @@ import {
   ANIMAL_SLOTS, animals, areas, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, taskArea, taskProduct, tasks, upgrades,
   type AnimalKind, type Area, type Building, type Good, type Metal, type Product, type Task, type Upgrade,
 } from './balance';
-import { qualityOf, type Quality, type RandomInt } from './smithing';
+import { qualities, qualityOf, type RandomInt } from './smithing';
+export { qualities };
 
-export const QUALITIES = 4;
+export const QUALITIES = qualities.length;
 /** Prevedenie kusa: bit 1 oceľ, bit 2 medené zdobenie. */
 export const VARIANTS = 4;
 export const STEEL = 1;
@@ -14,7 +15,6 @@ export const DECORATED = 2;
 export const GRADES = QUALITIES * VARIANTS;
 export const qualityIn = (grade: number) => grade % QUALITIES;
 export const variantIn = (grade: number) => Math.trunc(grade / QUALITIES);
-export const qualities: Quality[] = ['poor', 'common', 'fine', 'masterwork'];
 export type OrderStatus = 'empty' | 'offered' | 'accepted';
 
 export interface Order {
@@ -110,8 +110,11 @@ export interface Today {
   bought: Record<Good, number>;
 }
 
-export type Meal = 'food' | 'meat' | 'milk' | 'eggs';
-export type Supper = 'nothing' | Meal;
+/** Od najlacnejšieho. */
+export const meals = ['food', 'eggs', 'meat', 'goose'] as const;
+export const drinks = ['water', 'milk', 'beer', 'wine'] as const;
+export type Supper = 'nothing' | (typeof meals)[number];
+export type Drink = 'nothing' | (typeof drinks)[number];
 
 export interface WorkReport {
   result: 'worked' | 'nothing_to_do' | 'not_paid' | 'left';
@@ -153,7 +156,7 @@ function rollPercent(random: RandomInt) {
 }
 const rollDemand = (random: RandomInt) => products.map(() => rollPercent(random));
 
-const forGoods = (value: () => number) => Object.fromEntries(Object.keys(goods).map((good) => [good, value()])) as Record<Good, number>;
+const forGoods = (value: (good: Good) => number) => Object.fromEntries((Object.keys(goods) as Good[]).map((good) => [good, value(good)])) as Record<Good, number>;
 const newToday = (): Today => ({ pieces: products.map(() => 0), sold: forGoods(() => 0), bought: forGoods(() => 0) });
 /** Bežné ceny a nedotknutý trh, platí v prvom týždni a po prevode staršej hry. */
 export const newTrade = () => ({ trends: forGoods(() => 0), today: newToday() });
@@ -964,10 +967,15 @@ function newTax(state: GameState) {
 // ---------- Noc ----------
 
 /** Bežná večera, na ktorú sa netreba pýtať. Najprv to, čo má najnižšiu cenu. */
-const plainMeals = ['food', 'eggs', 'milk'] as const;
-export const plainMeal = (state: GameState): Supper => plainMeals.find((meal) => state.goods[meal] > 0) ?? 'nothing';
+/** Čo by si dal, keby nevyberal: najlacnejšie z toho, čo má. */
+export const plainMeal = (state: GameState): Supper => meals.find((meal) => state.goods[meal] > 0) ?? 'nothing';
+export const plainDrink = (state: GameState): Drink => drinks.find((drink) => state.goods[drink] > 0) ?? 'nothing';
 
-export function sleep(state: GameState, random: RandomInt, supper: Supper = plainMeal(state)): DayReport {
+/** Tempo práce na druhý deň v percentách. */
+export const paceAfter = (supper: Supper, drink: Drink) =>
+  100 + (supper === 'nothing' ? balance.hungrySlower : -balance.mealFaster[supper]) + (drink === 'nothing' ? balance.thirstySlower : -balance.drinkFaster[drink]);
+
+export function sleep(state: GameState, random: RandomInt, supper: Supper = plainMeal(state), drink: Drink = plainDrink(state)): DayReport {
   const report: DayReport = {
     newWeek: false, orderFailed: false, nameLost: 0,
     ate: false, drank: false, overtime: Math.max(state.time - balance.dayEnd, 0), eggs: 0, milk: 0, vegetables: false, dry: 0, withered: 0, old: [], wages: 0, work: [], collector: false, collected: 0,
@@ -980,11 +988,11 @@ export function sleep(state: GameState, random: RandomInt, supper: Supper = plai
     --state.goods[supper];
     report.ate = true;
   }
-  if (state.goods.water) {
-    --state.goods.water;
+  if (drink !== 'nothing' && state.goods[drink]) {
+    --state.goods[drink];
     report.drank = true;
   }
-  state.pace = 100 + (!report.ate ? balance.hungrySlower : supper === 'meat' ? -balance.meatFaster : 0) + (report.drank ? 0 : balance.thirstySlower);
+  state.pace = paceAfter(report.ate ? supper : 'nothing', report.drank ? drink : 'nothing');
 
   for (const animal of state.animals) {
     if (!animal) continue;
@@ -1003,7 +1011,7 @@ export function sleep(state: GameState, random: RandomInt, supper: Supper = plai
   if (weekday(state) === balance.taxDay) {
     newTax(state);
     state.demand = rollDemand(random);
-    state.trends = forGoods(() => rollPercent(random));
+    state.trends = forGoods((good) => (goods[good].stall === 'inn' ? 0 : rollPercent(random)));
     state.candidates = rollCandidates(state.workers, random);
     report.newWeek = true;
   }

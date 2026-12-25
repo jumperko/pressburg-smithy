@@ -439,7 +439,22 @@ function icon(a, frame) {
     a.shape(15, 6, 23, 18, (x, y) => { const d = Math.hypot(x - 17, y - 12); return d <= 5.5 && d > 3 && x >= 16; }, 'leather', () => 0.75, 0.05);
     a.shape(3, 3, 18, 23, (x, y) => y >= 3 && y <= 22 && Math.abs(x - 10.5) <= (y < 8 ? 4.5 : Math.min(4.5 + (y - 8) * 0.8, 7)), 'leather', (x, y) => (y < 6 ? ['plaster', 1] : 0.85 - (x - 10) * 0.035));
   } else if (frame === 15) for (const [x, y] of [[7, 9], [16, 8], [11, 16]]) a.shape(x - 6, y - 7, x + 6, y + 7, (px, py) => Math.hypot((px - x) / (py < y ? 4.4 : 5.2), (py - y) / 6.4) <= 1, 'plaster', (px, py) => 0.92 - (px - x + py - y) * 0.03, 0.15);
-  else if (frame === 16 || frame === 17) {
+  else if (frame === 20) {
+    // Pečená hus na tanieri
+    a.shape(0, 15, 24, 23, (x, y) => Math.hypot((x - 11.5) / 11, (y - 18.5) / 3.8) <= 1, 'plaster', (x, y) => 0.95 - (y - 15) * 0.05);
+    a.shape(3, 4, 19, 20, (x, y) => Math.hypot((x - 10.5) / 7.6, (y - 12.5) / 6.4) <= 1, 'brass', (x, y) => 0.62 - (x + y - 23) * 0.03 + (Math.hypot(x - 8, y - 9) < 2 ? 0.25 : 0));
+    poly([[14, 11], [21, 4], [23, 6], [17, 15]], 'leather', (x, y) => 0.85 - (y - 8) * 0.03);
+    a.shape(20, 1, 24, 7, (x, y) => Math.hypot(x - 21.5, y - 4) <= 2.2, 'plaster', () => 0.95, 0.1);
+  } else if (frame === 21) {
+    // Krígeľ piva
+    a.shape(14, 7, 23, 20, (x, y) => { const d = Math.hypot(x - 16, y - 13.5); return d <= 6 && d > 3.4 && x >= 16; }, 'wood', () => 0.8, 0.05);
+    a.shape(3, 6, 18, 23, (x, y) => y >= 7 && y <= 22 && Math.abs(x - 10) <= 6.5, 'brass', (x, y) => (y === 11 || y === 19 ? ['iron', 0.6] : 0.78 - (x - 10) * 0.04));
+    for (const [x, y, q] of [[6, 5, 3.4], [11, 4, 3.8], [15, 6, 2.8]]) a.shape(x - 4, y - 4, x + 4, y + 4, (px, py) => Math.hypot(px - x, py - y) <= q, 'plaster', () => 0.98, null);
+  } else if (frame === 22) {
+    // Džbánok a pohár vína
+    a.shape(1, 1, 12, 23, (x, y) => y >= 1 && y <= 22 && Math.abs(x - 6) <= (y < 8 ? 1.8 : Math.min(1.8 + (y - 8) * 0.9, 5)), 'grass', (x, y) => (y < 3 ? ['wood', 0.9] : y > 13 && y < 19 ? ['plaster', 0.9] : 0.6 - (x - 6) * 0.06));
+    a.shape(12, 8, 24, 23, (x, y) => (y >= 9 && y <= 16 && Math.abs(x - 18) <= 4.6 - Math.max(y - 13, 0) * 0.9) || (y > 16 && y < 21 && Math.abs(x - 18) < 1) || (y >= 21 && y <= 22 && Math.abs(x - 18) <= 3.6), 'plaster', (x, y) => (y >= 11 && y <= 16 && Math.abs(x - 18) <= 3.8 ? ['roof', 0.4 - (x - 18) * 0.03] : 0.95));
+  } else if (frame === 16 || frame === 17) {
     // Kus skaly so žilou kovu
     const metal = frame === 16 ? 'steel' : 'roof';
     poly([[2, 14], [5, 6], [12, 2], [19, 5], [22, 13], [19, 21], [9, 22]], 'cliff', (x, y) => 0.55 - (x + y - 24) * 0.02 + (x + y < 15 ? 0.15 : 0));
@@ -494,7 +509,7 @@ function bellows(a, frame) {
 const dim = (art) => Object.assign(art, { ambient: [0.86, 0.76, 0.74] });
 
 export const sprites = {
-  icons: () => sheet(24, 24, 20, icon),
+  icons: () => sheet(24, 24, 23, icon),
   workpieces: () => sheet(256, 128, 8, (a, frame) => [horseshoe, sword, nailPieces, knife, axe, falchion, longsword, halberd][frame](a)),
   tools: () => sheet(64, 64, 6, tool),
   plot: () => sheet(128, 100, 8, plot),

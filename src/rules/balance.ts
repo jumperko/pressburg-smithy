@@ -77,9 +77,7 @@ export const balance = {
   forgingWeight: 60,
   quenchingWeight: 20,
   grindingWeight: 20,
-  commonFrom: 45,
-  fineFrom: 70,
-  masterworkFrom: 90,
+  qualityFrom: [0, 45, 70, 85, 95], // body, od ktorých je kus C, B, A, A+ a S
 
   // Deň v minútach od polnoci. Po konci dňa sa dá robiť nadčas, o ten sa ráno vstáva neskôr.
   dayStart: 6 * 60,
@@ -89,7 +87,9 @@ export const balance = {
   // Tempo na ďalší deň: o koľko percent dlhšie trvá práca
   hungrySlower: 15,
   thirstySlower: 10,
-  meatFaster: 10,
+  // O koľko percent kratšie trvá práca na druhý deň
+  mealFaster: { food: 0, eggs: 0, meat: 10, goose: 15 },
+  drinkFaster: { water: 0, milk: 3, beer: 6, wine: 10 },
 
   // Týždeň, deň 1 je pondelok
   daysPerWeek: 7,
@@ -112,13 +112,13 @@ export const balance = {
   waterMinutes: 10, // poliať jeden záhon
 
   // Zručnosť: body za kus podľa kvality a body potrebné na úroveň
-  skillPoints: [1, 2, 3, 4],
+  skillPoints: [1, 2, 3, 4, 4],
   skillLevelPoints: [0, 20, 50, 90, 140],
 
   // Trh
   maxGoods: 99, // z každého druhu
   bucketWater: [5, 8, 12], // podľa úrovne vedra
-  qualityPercent: [75, 100, 130, 170],
+  qualityPercent: [75, 100, 130, 160, 210],
   demandMin: -30,
   demandMax: 40,
   demandStep: 10,
@@ -187,7 +187,7 @@ export const balance = {
   witherDays: 2, // toľko nepoliatych dní za sebou zelenina nevydrží
   adultDays: 5,
 
-  nailsMade: [6, 8, 10, 12], // podľa kvality
+  nailsMade: [6, 8, 10, 12, 12], // podľa kvality
 
   // Zamestnanci
   maxWorkers: 3,
@@ -221,7 +221,7 @@ export const balance = {
   testReputation: 5,
 } as const;
 
-export type Stall = 'smith' | 'food';
+export type Stall = 'smith' | 'food' | 'inn';
 const ware = (stall: Stall | null, start: number, buy = 0, supply = 0, sell = 0, customers = 0) => ({ stall, start, buy, supply, sell, customers });
 
 /** Kde sa tovar kupuje a predáva, zásoba na začiatku, nákupná cena a denná zásoba stánku, predajná cena a denný počet kupcov. */
@@ -239,6 +239,10 @@ export const goods = {
   seeds: ware('food', 0, 2, 9),
   milk: ware('food', 0, 6, 4, 4, 6),
   eggs: ware('food', 0, 5, 6, 3, 6),
+  // Predáva iba krčmár a stále za rovnakú cenu.
+  goose: ware('inn', 0, 30, 2),
+  beer: ware('inn', 0, 10, 4),
+  wine: ware('inn', 0, 20, 2),
 } as const;
 export type Good = keyof typeof goods;
 

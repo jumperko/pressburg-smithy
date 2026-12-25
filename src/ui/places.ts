@@ -7,7 +7,7 @@ import type { PlacePicture, SpriteName } from './pictures';
 
 export type PlaceName = 'map' | 'workshop' | 'town' | 'inn' | 'well' | 'yard';
 export type Target =
-  | PlaceName | 'forge' | 'orders' | 'board' | 'office' | 'sleep' | 'smithStall' | 'foodStall' | 'bench' | 'mine' | 'forest' | 'water' | 'workers' | 'furnace' | Building | `plot${number}` | `guest${number}`;
+  | PlaceName | 'forge' | 'orders' | 'board' | 'office' | 'sleep' | 'smithStall' | 'foodStall' | 'bar' | 'bench' | 'mine' | 'forest' | 'water' | 'workers' | 'furnace' | Building | `plot${number}` | `guest${number}`;
 
 export interface Spot {
   label: TextKey;
@@ -138,6 +138,7 @@ export const places: Record<PlaceName, Place> = {
       { label: 'PLACE_INN', target: 'guest1', area: [168, 326, 312, 506] },
       { label: 'PLACE_INN', target: 'guest2', area: [316, 326, 464, 506] },
       { label: 'PLACE_DOOR', target: 'town', area: [16, 56, 134, 296] },
+      { label: 'PLACE_BAR', target: 'bar', area: [146, 110, 474, 306] },
     ],
     decor: ({ candidates }) =>
       candidates.flatMap((guest, index) => (guest ? [{ sprite: 'people', frame: guest.name, x: guestX[index], y: 340 }] : [])),

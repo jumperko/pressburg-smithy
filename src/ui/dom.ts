@@ -20,6 +20,7 @@ const icons = {
   skill: 'STATUS_SKILL', reputation: 'STATUS_NAME', lock: 'CLOSED',
   food: 'GOOD_FOOD', water: 'GOOD_WATER', copper: 'GOOD_COPPER', meat: 'GOOD_MEAT', nails: 'GOOD_NAILS', seeds: 'GOOD_SEEDS',
   milk: 'GOOD_MILK', eggs: 'GOOD_EGGS', ironOre: 'GOOD_IRON_ORE', copperOre: 'GOOD_COPPER_ORE', settings: 'SETTINGS', steel: 'GOOD_STEEL',
+  goose: 'GOOD_GOOSE', beer: 'GOOD_BEER', wine: 'GOOD_WINE',
 } satisfies Record<string, TextKey>;
 export type IconName = keyof typeof icons;
 

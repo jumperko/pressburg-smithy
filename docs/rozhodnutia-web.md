@@ -135,6 +135,15 @@ Skúsenosti pomocníkov, dohodnuté s hráčom 25. 12. 2026 (verzia 0.13, nahrá
 - Určil som sám: človek z hostinca má úroveň 1 až 3 iba v jednej práci a tá závisí od mena; zmena úlohy zahodí rozrobený kus; pomocníka na dvore vidno na obrázku.
 - Uložená hra z 0.12: najatí majú doterajšiu úroveň vo všetkých prácach, uchádzači v jednej.
 
+Stupne kvality, mapa, večera a krčmár, dohodnuté s hráčom 25. 12. 2026 (verzia 0.14):
+
+- Kvalita: C do 44 bodov, B od 45, A od 70, A+ od 85, S od 95. Cena je 75, 100, 130, 160 a 210 % základnej. Názvy: Učňovská, Tovarišská a Majstrovská práca, Cechový a Kráľovský skvost. S má fialový pohyblivý prechod, pri obmedzenom pohybe v telefóne stojí.
+- Mapa nemá spodný pás. Horná lišta ukazuje všetky suroviny, dôležitý oznam je na obrázku hore.
+- Jedlo a pitie sa vyberajú každý večer zvlášť. O koľko je práca na druhý deň kratšia: mäso 10 %, hus 15 %, mlieko 3 %, pivo 6 %, víno 10 %. Bez jedla je o 15 % dlhšia, bez pitia o 10 %. Účinky sa sčítajú.
+- Krčmár má denne 2 husi po 30, 4 pivá po 10 a 2 vína po 20 denárov, otvorené má ako hostinec.
+- Určil som sám: ceny krčmára sa počas týždňa nemenia a nič nevykupuje; vopred je vybraté najlacnejšie jedlo a pitie; zákazky chcú najviac A+; S dáva rovnako bodov zručnosti a klincov ako A+.
+- Uložená hra z 0.13: majstrovské diela sú A+.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

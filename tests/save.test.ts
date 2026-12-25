@@ -93,7 +93,7 @@ describe('hra z W2', () => {
     const state = slots.load()!;
     const pad = (row: number[], length: number) => [...row, ...Array<number>(length - row.length).fill(0)];
     expect(state).toMatchObject({ day: 9, time: 865, pace: 100, tax: 0, money: 321, skillPoints: 25, reputation: 4, goods: { iron: 7, wood: 3, food: 2, water: 2, copper: 0, seeds: 0, steel: 0 } });
-    expect(state.stock.slice(0, 2)).toEqual([pad([1, 2], 16), pad([0, 1], 16)]);
+    expect(state.stock.slice(0, 2)).toEqual([pad([1, 2], 20), pad([0, 1], 20)]);
     expect(state.demand).toEqual(pad([10, -20], 7));
     expect(state.orders[0]).toEqual({ status: 'accepted', product: 0, count: 2, minQuality: 1, days: 5, lastDay: 12, reward: 72, steel: false, hard: false });
     expect(state).toMatchObject({ upgrades: { prestige: 0, comfort: 0, design: 0 }, plots: [null, null, null], animals: [null, null, null, null, null] });
@@ -246,6 +246,24 @@ describe('hra z 0.12', () => {
         animals: [{ kind: 'chicken', boughtDay: 1, extra: 0 }, null, null, null, null],
       },
     });
+  });
+});
+
+describe('hra z 0.13', () => {
+  it('majstrovské diela sú A+, ostatné kusy a zákazky zostanú a krčmár má plnú zásobu', () => {
+    const base = newGame(random);
+    const without = <T extends { goose: number }>({ goose: _g, beer: _b, wine: _w, ...rest }: T & { beer: number; wine: number }) => rest;
+    const row = [1, 2, 3, 4, 0, 0, 0, 5, 6, 0, 0, 0, 0, 0, 7, 8];
+    const old = {
+      ...base, goods: without(base.goods), trends: without(base.trends), stock: base.stock.map(() => row),
+      today: { ...base.today, sold: without(base.today.sold), bought: without(base.today.bought) },
+    };
+    const body = JSON.stringify(old);
+    let hash = 0x811c9dc5;
+    for (const char of `12 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const file = JSON.stringify({ format: 'pressburg-smithy', version: 12, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
+    const converted = [1, 2, 3, 4, 0, 0, 0, 0, 5, 0, 6, 0, 0, 0, 0, 0, 0, 7, 8, 0];
+    expect(decode(file)).toEqual({ ok: true, serial: 4, state: { ...base, stock: base.stock.map(() => converted) } });
   });
 });
 

@@ -191,7 +191,7 @@ button:focus-visible {
   display: inline-block;
   width: 24px;
   height: 24px;
-  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 480px no-repeat;
+  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 552px no-repeat;
   image-rendering: pixelated;
 }
 .amount {
@@ -224,6 +224,129 @@ button.status.down {
   padding: 0 9px;
   color: var(--brass);
   box-shadow: inset 0 0 0 2px var(--brass);
+}
+
+/* Všetky suroviny na mape */
+.stock {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px 0;
+  font-size: 18px;
+}
+.stock .amount {
+  gap: 2px;
+  justify-content: center;
+}
+.stock .none {
+  opacity: 0.45;
+}
+@media (max-width: 379px) {
+  .stock .amount {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1;
+  }
+}
+#place[data-place='map'] :is(#place-name, #place-message) {
+  display: none;
+}
+.map-note {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  pointer-events: none;
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--stone);
+  box-shadow: 0 0 0 2px var(--line);
+  text-align: center;
+  line-height: 1.2;
+}
+
+/* Stupne kvality */
+.grade-c { --grade: #b9ab99; }
+.grade-b { --grade: #8fd069; }
+.grade-a { --grade: #6fbcff; }
+.grade-ap { --grade: #ffcf4a; }
+.grade-s { --grade: #b58cff; }
+[class*='grade-']:not(.badge),
+.badge span {
+  color: var(--grade);
+}
+.badge {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 0.3em;
+  background: var(--night);
+  box-shadow: inset 0 0 0 2px var(--grade);
+  font-weight: inherit;
+  line-height: 1.3;
+  text-align: center;
+}
+.title,
+#result-product {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#result-product {
+  justify-content: center;
+}
+.grade-s:not(.badge),
+.grade-s.badge span {
+  background: linear-gradient(90deg, #a77bff, #ff9df2, #8f9bff, #d38bff, #a77bff) 0 0 / 300% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: shine 6s linear infinite;
+}
+.grade-s.badge {
+  animation: glow 6s ease-in-out infinite;
+}
+@keyframes shine {
+  to {
+    background-position: -300% 0;
+  }
+}
+@keyframes glow {
+  33% {
+    --grade: #ff9df2;
+  }
+  66% {
+    --grade: #8f9bff;
+  }
+}
+@property --grade {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #b9ab99;
+}
+@media (prefers-reduced-motion: reduce) {
+  .grade-s,
+  .grade-s span {
+    animation: none !important;
+  }
+}
+/* Jedlo a pitie pred spaním */
+.meals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.meals .task {
+  margin: 0;
+  font-size: 18px;
+  padding: 4px 6px;
+  align-content: center;
+}
+/* Späť a Spať vedľa seba, aby sa zmestilo viac jedla */
+#sheet-buttons.pair {
+  grid-template-columns: 1fr 2fr;
+}
+.meals .task.main small {
+  color: inherit;
 }
 
 /* Obrázky miest */
@@ -592,11 +715,8 @@ button:disabled {
   --scale: 2;
 }
 #result-quality {
-  font-size: 40px;
+  font-size: 28px;
   line-height: 1.1;
-}
-#result-quality[data-quality='masterwork'] {
-  color: #ffd95a;
 }
 #result dl {
   width: 100%;
@@ -708,7 +828,7 @@ button:disabled {
     --scale: 0.75;
   }
   #result-quality {
-    font-size: 30px;
+    font-size: 24px;
   }
   #result-news {
     display: flex;

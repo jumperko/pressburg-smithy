@@ -25,7 +25,9 @@ export const noControls = (): Controls => ({
 });
 
 export type StrikeResult = 'none' | 'perfect' | 'good' | 'poor' | 'cold' | 'overworked';
-export type Quality = 'poor' | 'common' | 'fine' | 'masterwork';
+/** Od najhoršej. */
+export const qualities = ['C', 'B', 'A', 'A+', 'S'] as const;
+export type Quality = (typeof qualities)[number];
 
 /** Kladivo chodí z miesta na miesto samo, aj cez hotové. Hráč určuje iba chvíľu úderu. */
 export class Forging {
@@ -351,8 +353,4 @@ export function totalScore(forging: number, quenching: number, grinding: number)
 export const pieceScore = (product: Product, forging: number, quenching: number, grinding: number) =>
   !product.spots.length ? grinding : product.quenchDips ? totalScore(forging, quenching, grinding) : forging;
 
-export function qualityOf(score: number): Quality {
-  if (score >= balance.masterworkFrom) return 'masterwork';
-  if (score >= balance.fineFrom) return 'fine';
-  return score >= balance.commonFrom ? 'common' : 'poor';
-}
+export const qualityOf = (score: number): Quality => qualities[balance.qualityFrom.filter((from) => score >= from).length - 1];

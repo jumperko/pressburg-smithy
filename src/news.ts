@@ -10,6 +10,29 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.14',
+    date: '25. 12. 2026',
+    title: { sk: 'Stupne kvality a krčmár', en: 'Grades and the innkeeper' },
+    changes: {
+      sk: [
+        'Kvalita výrobkov má päť farebných stupňov: C, B, A, A+ a S. Kráľovský skvost S treba vykovať aspoň na 95 bodov.',
+        'Mapa ukazuje hore všetky suroviny, spodný pás zmizol. Čo ti chýba, je stmavené.',
+        'Pred spaním si vyberieš jedlo aj pitie. Lepšia večera zrýchli prácu na druhý deň.',
+        'Krčmár v hostinci predáva pečenú hus, pivo a víno.',
+        'Mlieko je odteraz na pitie, nie na jedenie.',
+        'Doterajšie majstrovské diela majú stupeň A+.',
+      ],
+      en: [
+        'Pieces have five coloured grades: C, B, A, A+ and S. A royal treasure, S, needs at least 95 points.',
+        'The map shows all your goods at the top and the bottom bar is gone. What you are missing is dimmed.',
+        'Before sleep you choose both food and drink. A better supper makes work faster the next day.',
+        'The innkeeper sells roast goose, beer and wine.',
+        'Milk is now a drink, not a meal.',
+        'The masterworks you already have are grade A+.',
+      ],
+    },
+  },
+  {
     version: '0.13',
     date: '25. 12. 2026',
     title: { sk: 'Skúsenosti pomocníkov', en: 'Worker experience' },

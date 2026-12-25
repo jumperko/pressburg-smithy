@@ -3,7 +3,7 @@ import { ANIMAL_SLOTS, animals, areas, balance, buildings, goods, nails, product
 import { GRADES, QUALITIES, candidateOf, skillsOf, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Animal, type Candidate, type Order, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -58,7 +58,7 @@ const upgrades: Record<number, (state: Json) => Json> = {
       trends: { steel: 0, ...(state.trends as Json) },
       today: { pieces: padded(today.pieces, products.length), sold: { steel: 0, ...today.sold }, bought: { steel: 0, ...today.bought } },
       furnace: { steel: 0, ...(state.furnace as Json) },
-      stock: products.map((_product, index) => padded((state.stock as number[][])[index] ?? [], GRADES)),
+      stock: products.map((_product, index) => padded((state.stock as number[][])[index] ?? [], 16)),
       demand: padded(state.demand, products.length),
       sold: padded(state.sold, products.length),
       orders: Array.from({ length: balance.maxOrders }, (_order, index) => accepted[index] ?? emptyOrder()),
@@ -106,6 +106,18 @@ const upgrades: Record<number, (state: Json) => Json> = {
     candidates: (state.candidates as ({ name: number; level: number } | null)[]).map((person) => person && candidateOf(person.name, person.level)),
     animals: (state.animals as (Json | null)[]).map((animal) => animal && { ...animal, extra: 0 }),
   }),
+  // 0.14: päť stupňov kvality a krčmár. Majstrovské diela sú odteraz A+.
+  12: (state) => {
+    const none = { goose: 0, beer: 0, wine: 0 };
+    const today = state.today as Record<'pieces' | 'sold' | 'bought', Json>;
+    return {
+      ...state,
+      goods: { ...none, ...(state.goods as Json) },
+      trends: { ...none, ...(state.trends as Json) },
+      today: { pieces: today.pieces, sold: { ...none, ...today.sold }, bought: { ...none, ...today.bought } },
+      stock: (state.stock as number[][]).map((row) => [0, 4, 8, 12].flatMap((from) => [...row.slice(from, from + 4), 0])),
+    };
+  },
 };
 
 export interface SaveStorage {

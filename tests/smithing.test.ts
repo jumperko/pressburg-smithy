@@ -67,14 +67,14 @@ describe('celé kovanie', () => {
   it.each(products)('$id: pozorný kováč majstrovské dielo, nedbalý zlý kus', (product) => {
     const score = (sloppy: boolean) =>
       totalScore(playForging(product, sloppy), playQuenching(product, sloppy), playGrinding(product, sloppy));
-    expect(qualityOf(score(false))).toBe('masterwork');
-    expect(qualityOf(score(true))).toBe('poor');
+    expect(qualityOf(score(false))).toBe('S');
+    expect(qualityOf(score(true))).toBe('C');
   });
 });
 
 describe('oceľ', () => {
   it.each(products.filter((product) => product.steel))('$id: chladne rýchlejšie, ale pozorný kováč ju vykuje majstrovsky', (product) => {
-    expect(playForging(product, false, balance.steelCoolingPercent)).toBeGreaterThanOrEqual(balance.masterworkFrom);
+    expect(playForging(product, false, balance.steelCoolingPercent)).toBeGreaterThanOrEqual(90);
   });
 });
 
@@ -280,8 +280,8 @@ describe('brúsenie', () => {
 describe('kvalita a čísla', () => {
   it('váhy 60 / 20 / 20 a hranice kvality', () => {
     expect(totalScore(100, 50, 25)).toBe(75);
-    expect([0, 44, 45, 69, 70, 89, 90, 100].map(qualityOf)).toEqual([
-      'poor', 'poor', 'common', 'common', 'fine', 'fine', 'masterwork', 'masterwork',
+    expect([0, 44, 45, 69, 70, 84, 85, 94, 95, 100].map(qualityOf)).toEqual([
+      'C', 'C', 'B', 'B', 'A', 'A', 'A+', 'A+', 'S', 'S',
     ]);
   });
 
