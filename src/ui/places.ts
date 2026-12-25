@@ -42,7 +42,7 @@ export const PICTURE = { width: 480, height: 640 };
 const animalFrame: Record<AnimalKind, number> = { chicken: 0, pig: 2, cow: 4 };
 const deadFrame: Record<AnimalKind, number> = { chicken: 6, pig: 7, cow: 8 };
 /** Kde stojí zviera z daného miesta v GameState.animals. */
-const animalSpots = [[18, 236], [74, 256], [124, 230], [236, 270], [330, 276]];
+const animalSpots = [[14, 234], [64, 258], [116, 232], [-10, 272], [150, 268], [36, 296], [88, 292], [136, 300], [232, 262], [322, 276], [374, 246], [278, 294], [384, 300]];
 const plotX = [16, 176, 336];
 /** Podoba klienta podľa toho, čo chce. */
 export const clientLook: Record<Visit['kind'], number> = { make: 0, repair: 1, material: 2, food: 3 };
@@ -175,7 +175,7 @@ export const places: Record<PlaceName, Place> = {
       ...state.workers.flatMap((worker, index) => (worker?.task === 'yard' ? [{ sprite: 'workers' as const, frame: worker.name, x: 228 + index * 34, y: 308 }] : [])),
       { sprite: 'furnace', frame: state.upgrades.furnace * 2 + Number(state.workers.some((worker) => worker?.task === 'smelt')), x: 6, y: 484 },
       ...(['coop', 'shed'] as const).map((sprite) => ({
-        sprite, frame: Number(state.buildings[sprite]), x: sprite === 'coop' ? 20 : 238, y: sprite === 'coop' ? 98 : 90,
+        sprite, frame: state.buildings[sprite], x: sprite === 'coop' ? 20 : 238, y: sprite === 'coop' ? 78 : 70,
       })),
       ...state.plots.map((_, plot) => ({ sprite: 'plot' as const, frame: plotFrame(state, plot), x: plotX[plot], y: 366 })),
       ...state.animals.flatMap((animal, slot) =>

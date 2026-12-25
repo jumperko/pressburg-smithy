@@ -98,7 +98,7 @@ describe('hra z W2', () => {
     expect(state.stock.slice(0, 2)).toEqual([pad([1, 2], 20), pad([0, 1], 20)]);
     expect(state.demand).toEqual(pad([10, -20], 7));
     expect(state.orders[0]).toEqual({ status: 'accepted', product: 0, count: 2, minQuality: 1, days: 5, lastDay: 12, reward: 72, steel: false, hard: false });
-    expect(state).toMatchObject({ upgrades: { prestige: 0, comfort: 0, design: 0 }, plots: [null, null, null], animals: [null, null, null, null, null] });
+    expect(state).toMatchObject({ upgrades: { prestige: 0, comfort: 0, design: 0 }, plots: [null, null, null], animals: Array(13).fill(null), buildings: { coop: 0, shed: 0 }, uncollected: { eggs: 0, milk: 0 } });
     slots.save(state);
     expect(slots.load()).toEqual(state);
     expect(data.get('hra.0')).toBe(old);
@@ -226,7 +226,8 @@ describe('hra z 0.11', () => {
       state: {
         ...old, candidates: base.candidates, upgrades: { ...upgrades, bucket: 0 },
         plots: [{ grown: 1, dry: 0, watered: false }, null, { grown: 3, dry: 0, watered: false }],
-        animals: [{ kind: 'chicken', boughtDay: 55, extra: 0 }, { kind: 'chicken', boughtDay: 58, extra: 0 }, null, null, { kind: 'cow', boughtDay: 55, extra: 0 }],
+        animals: [{ kind: 'chicken', boughtDay: 55, extra: 0 }, { kind: 'chicken', boughtDay: 58, extra: 0 }, ...Array(7).fill(null), { kind: 'cow', boughtDay: 55, extra: 0 }, null, null, null],
+        buildings: { coop: 1, shed: 1 },
       },
     });
   });
@@ -251,7 +252,7 @@ describe('hra z 0.12', () => {
       ok: true, serial: 4,
       state: {
         ...base, workers: [{ ...worker, skills, progress: 0 }, null, null], candidates: [candidateOf(1, 2), null, candidateOf(7, 3)],
-        animals: [{ kind: 'chicken', boughtDay: 1, extra: 0 }, null, null, null, null],
+        animals: [{ kind: 'chicken', boughtDay: 1, extra: 0 }, ...Array(12).fill(null)],
       },
     });
   });
@@ -287,6 +288,24 @@ describe('hra z 0.14', () => {
   });
 });
 
+describe('hra z 0.15', () => {
+  it('stavby majú prvú úroveň a zvieratá zostanú na svojich miestach', () => {
+    const base = newGame(random);
+    const { uncollected: _u, ...rest } = base;
+    const chicken = { kind: 'chicken', boughtDay: 1, extra: 0 };
+    const cow = { ...chicken, kind: 'cow' };
+    const pig = { ...chicken, kind: 'pig' };
+    const body = JSON.stringify({ ...rest, buildings: { coop: true, shed: true }, animals: [null, null, chicken, cow, pig] });
+    let hash = 0x811c9dc5;
+    for (const char of `14 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const file = JSON.stringify({ format: 'pressburg-smithy', version: 14, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
+    expect(decode(file)).toEqual({
+      ok: true, serial: 4,
+      state: { ...base, buildings: { coop: 1, shed: 1 }, animals: [null, null, chicken, null, null, null, null, null, cow, pig, null, null, null] },
+    });
+  });
+});
+
 describe('záloha', () => {
   it('cudzí, poškodený a novší súbor sa odmietne', () => {
     const good = encode(withMoney(5));
@@ -302,7 +321,7 @@ describe('záloha', () => {
       { ...base, money: -1 }, { ...base, day: 0 }, { ...base, time: 1.5 }, { ...base, time: 1325 }, { ...base, pace: 0 }, { ...base, goods: { ...base.goods, iron: 100 } },
       { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: base.demand.map(() => 90) },
       { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [{ grown: 4, dry: 0, watered: false }, null, null] }, { ...base, plots: [{ grown: 1, dry: 2, watered: false }, null, null] },
-      { ...base, animals: [{ kind: 'cow', boughtDay: 1 }, null, null, null, null] }, { ...base, buildings: {} },
+      { ...base, animals: [{ kind: 'cow', boughtDay: 1, extra: 0 }, ...Array(12).fill(null)] }, { ...base, buildings: {} },
       { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] }, { ...base, today: {} }, { ...base, trends: { ...base.trends, iron: 90 } },
       { ...base, upgrades: { ...base.upgrades, pickaxe: 3 } },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'rest', unpaid: 0, busy: false, lessons: { zvon: { count: 1, best: 5 } } }, null, null] }, { ...base, candidates: [candidateOf(8, 1), null, null] }, { ...base, candidates: [candidateOf(1, 6), null, null] },

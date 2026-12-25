@@ -944,6 +944,13 @@ button.person.main small {
 .warning {
   color: #ffb4a0;
 }
+/* Čo hráčovi chýba na nákup alebo prácu. */
+.short {
+  padding: 0 5px;
+  background: #5a0f0c;
+  box-shadow: 0 0 0 1px #d8452f;
+  color: #ff9c8a;
+}
 .task {
   padding: 8px 12px;
   display: grid;

@@ -244,22 +244,38 @@ function site(a, x0, y0, x1, y1) {
   for (let i = 0; i < 4; ++i) beam(a, cx - 34 + (i % 2) * 6, (y0 + y1) / 2 - 12 + i * 7, cx + 30 + (i % 2) * 6, (y0 + y1) / 2 - 6 + i * 7, 380 + i, 0.05);
 }
 function coop(a, frame) {
-  if (!frame) return site(a, 22, 84, 166, 142);
-  for (const x of [34, 144]) beam(a, x, 122, x + 9, 146, 390 + x, -0.05);
-  house(a, { x0: 26, x1: 162, ridge: 22, eave: 68, base: 128, seed: 391, walls: 'plaster', tile: 7, over: 10 });
-  for (let y = 72; y < 128; ++y) for (let x = 27; x < 162; ++x) a.px(x, y, 'wood', grain(x, y, 392) + 0.06 - ((y - 72) % 11 < 1 ? 0.3 : 0) - (y < 78 ? 0.2 : 0));
-  a.shape(42, 86, 72, 128, (x, y) => Math.abs(x - 57) <= 13 && y >= 100 - Math.sqrt(Math.max(0, 169 - (x - 57) ** 2)) && y <= 128, 'coal', () => 0.1);
-  beam(a, 38, 126, 76, 131, 393, 0.1);
-  for (let i = 0; i < 20; ++i) for (let k = 0; k < 24; ++k) a.px(44 + k - i * 0.5, 130 + i, 'wood', i % 5 === 0 ? 0.85 : 0.45);
-  for (const x of [92, 126]) a.shape(x, 88, x + 24, 108, box(x, 88, x + 24, 108), 'wood', (px, py) => (px - x < 3 || x + 24 - px < 3 || py < 91 || py > 105 ? 0.75 : (px + py) % 6 < 1 || (px - py + 90) % 6 < 1 ? ['steel', 0.6] : ['coal', 0.12]));
+  if (!frame) return site(a, 22, 104, 166, 162);
+  // Každé zväčšenie je širšie, najväčší kurín má poschodie a kohútika na streche.
+  const [x0, x1, ridge, eave] = [[26, 162, 42, 88], [14, 174, 30, 86], [8, 180, 18, 62]][frame - 1];
+  for (const x of [x0 + 8, x1 - 18]) beam(a, x, 142, x + 9, 166, 390 + x, -0.05);
+  house(a, { x0, x1, ridge, eave, base: 148, seed: 391, walls: 'plaster', tile: 7, over: frame > 1 ? 7 : 10 });
+  for (let y = eave + 4; y < 148; ++y) for (let x = x0 + 1; x < x1; ++x) a.px(x, y, 'wood', grain(x, y, 392) + 0.06 - ((y - eave - 4) % 11 < 1 ? 0.3 : 0) - (y < eave + 10 ? 0.2 : 0));
+  a.shape(42, 106, 72, 148, (x, y) => Math.abs(x - 57) <= 13 && y >= 120 - Math.sqrt(Math.max(0, 169 - (x - 57) ** 2)) && y <= 148, 'coal', () => 0.1);
+  beam(a, 38, 146, 76, 151, 393, 0.1);
+  for (let i = 0; i < 20; ++i) for (let k = 0; k < 24; ++k) a.px(44 + k - i * 0.5, 150 + i, 'wood', i % 5 === 0 ? 0.85 : 0.45);
+  if (frame > 2) {
+    beam(a, x0, 100, x1, 104, 394, 0.12);
+    for (let y = 2; y < 18; ++y) a.px(94, y, 'steel', 0.6);
+    a.shape(84, 0, 106, 12, (x, y) => Math.hypot((x - 94) / 7, (y - 6) / 4) <= 1 || Math.hypot(x - 102, y - 3) <= 3 || (x < 90 && Math.abs(y - x + 83) < 2), 'brass', () => 0.75);
+  }
+  const holes = [[[92, 108], [126, 108]], [[84, 108], [114, 108], [144, 108]], [[84, 112], [114, 112], [146, 112], [22, 74], [58, 74], [100, 74], [140, 74]]][frame - 1];
+  for (const [x, y] of holes) a.shape(x, y, x + 24, y + 20, box(x, y, x + 24, y + 20), 'wood', (px, py) => (px - x < 3 || x + 24 - px < 3 || py < y + 3 || py > y + 17 ? 0.75 : (px + py) % 6 < 1 || (px - py + 90) % 6 < 1 ? ['steel', 0.6] : ['coal', 0.12]));
 }
 function shed(a, frame) {
-  if (!frame) return site(a, 16, 102, 212, 176);
-  house(a, { x0: 18, x1: 210, ridge: 22, eave: 82, base: 174, seed: 401, walls: 'stone', tile: 8, over: 12 });
-  a.shape(60, 100, 168, 175, (x, y) => box(62, 102, 166, 174)(x, y), 'coal', (x, y) => (x < 68 || x > 160 || y < 108 ? ['wood', 0.6] : y > 156 ? ['brass', 0.5 + (noise(x / 7, y / 1.6, 402) - 0.5) * 0.5] : 0.14));
-  for (const y of [138, 154]) beam(a, 68, y, 160, y + 6, 403 + y, 0.05);
-  a.shape(98, 40, 130, 70, (x, y) => Math.hypot(x - 114, y - 55) <= 12, 'wood', (x, y) => (Math.hypot(x - 114, y - 55) > 9 ? 0.7 : ['coal', 0.1]));
-  for (const x of [28, 176]) a.shape(x, 112, x + 24, 134, box(x, 112, x + 24, 134), 'wood', (px, py) => (px - x < 3 || x + 24 - px < 3 || py < 115 || py > 131 || Math.abs(px - x - 12) < 1 ? 0.65 : ['coal', 0.15]));
+  if (!frame) return site(a, 16, 122, 212, 196);
+  // Každé zväčšenie je širšie a vyššie, najväčšia búda má nad vrátami senník.
+  const [x0, x1, ridge, eave, over] = [[18, 210, 42, 102, 12], [11, 217, 28, 98, 9], [7, 221, 8, 76, 6]][frame - 1];
+  house(a, { x0, x1, ridge, eave, base: 194, seed: 401, walls: 'stone', tile: 8, over });
+  a.shape(60, 120, 168, 195, (x, y) => box(62, 122, 166, 194)(x, y), 'coal', (x, y) => (x < 68 || x > 160 || y < 128 ? ['wood', 0.6] : y > 176 ? ['brass', 0.5 + (noise(x / 7, y / 1.6, 402) - 0.5) * 0.5] : 0.14));
+  for (const y of [158, 174]) beam(a, 68, y, 160, y + 6, 403 + y, 0.05);
+  if (frame > 1) for (const x of [14, 206]) beam(a, x, eave + 2, x + 6, 193, 407 + x, 0.05);
+  if (frame > 2) {
+    beam(a, x0, 112, x1, 117, 409, 0.1);
+    a.shape(88, 84, 140, 112, box(88, 84, 140, 112), 'wood', (x, y) => (x < 92 || x > 136 || y < 88 ? 0.6 : y > 98 + noise(x / 5, 1, 410) * 6 ? ['brass', 0.5 + (noise(x / 5, y / 1.6, 411) - 0.5) * 0.5] : ['coal', 0.12]));
+  }
+  const cy = (ridge + eave) / 2 + 3;
+  a.shape(98, cy - 15, 130, cy + 15, (x, y) => Math.hypot(x - 114, y - cy) <= 12, 'wood', (x, y) => (Math.hypot(x - 114, y - cy) > 9 ? 0.7 : ['coal', 0.1]));
+  for (const [x, y] of [[28, 132], [176, 132], ...(frame > 2 ? [[34, 86], [170, 86]] : [])]) a.shape(x, y, x + 24, y + 22, box(x, y, x + 24, y + 22), 'wood', (px, py) => (px - x < 3 || x + 24 - px < 3 || py < y + 3 || py > y + 19 || Math.abs(px - x - 12) < 1 ? 0.65 : ['coal', 0.15]));
 }
 
 /** Kuriatko, sliepka, prasiatko, prasa, teľa, krava. */
@@ -513,8 +529,8 @@ export const sprites = {
   workpieces: () => sheet(256, 128, 8, (a, frame) => [horseshoe, sword, nailPieces, knife, axe, falchion, longsword, halberd][frame](a)),
   tools: () => sheet(64, 64, 6, tool),
   plot: () => sheet(128, 100, 8, plot),
-  coop: () => sheet(188, 152, 2, coop),
-  shed: () => sheet(228, 180, 2, shed),
+  coop: () => sheet(188, 172, 4, coop),
+  shed: () => sheet(228, 200, 4, shed),
   furnace: () => sheet(156, 138, 6, furnace),
   bellows: () => Object.assign(sheet(180, 120, 3, bellows), { ambient: [0.95, 0.85, 0.78] }),
   animals: () => sheet(96, 72, 9, animal),

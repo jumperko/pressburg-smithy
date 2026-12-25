@@ -153,6 +153,14 @@ Klienti pri okienku a povesť, dohodnuté s hráčom 25. 12. 2026 (verzia 0.15):
 - Určil som sám: opravu klient prevezme od stupňa B, slabšia sa dá zopakovať; úrodu chce iba od toho, kto má zasiate záhony alebo dospelé zviera; meď od 2. a oceľ od 3. úrovne zručnosti; podobu klienta určuje druh úlohy.
 - Uložená hra z 0.14: prvý klient príde hneď nasledujúci deň.
 
+Zber, dojenie a väčšie stavby, dohodnuté s hráčom 25. 12. 2026 (verzia 0.16):
+
+- Vajcia a mlieko ráno pribudnú na dvore, nie v zásobách. Všetky vajcia sa pozbierajú naraz za 10 minút, dojenie trvá 15 minút na každú dospelú kravu. Pomocník na dvore prácu skráti ako doteraz.
+- Nepozbierané počká najviac v množstve dvoch denných znášok.
+- Kurín má 3, 5 a 8 miest, búda 2, 3 a 5. Zväčšenie kurína stojí 60 denárov, 20 dreva a 15 klincov, potom 150, 35 a 25. Búda 120, 35 a 25, potom 300, 60 a 40. Každé trvá 2 hodiny a pri dlhu sa zväčšovať nedá, ako iné vylepšenia.
+- Chýbajúce peniaze, suroviny, čas a povesť sú pri cenách červené.
+- Určil som sám: po uhynutých alebo spracovaných zvieratách čakajúce vajcia a mlieko zostanú.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

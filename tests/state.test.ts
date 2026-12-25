@@ -5,7 +5,7 @@ import { Grinding, noControls, type RandomInt } from '../src/rules/smithing';
 import {
   acceptOffer, orderPlacesLeft, canMakeSteel, makeSteel, finishJob, jobProduct, matchingStock, materials, emptyOrder, STEEL, DECORATED, GRADES, QUALITIES, addTestGoods, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, deliverOrder, drawWater,
   buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeMinutes, harvest, newGame, plant, price, sellGood, sellPiece,
-  type GameState, cutInDay, minedInDay, acceptVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitReady, type Visit, paceAfter, plainDrink, plainMeal, clearDead, isDead, waterPlot, daysToLive, skillsOf, soldInDay, wageFor, yardMinutes, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
+  type GameState, cutInDay, minedInDay, acceptVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitReady, type Visit, paceAfter, plainDrink, plainMeal, clearDead, isDead, waterPlot, daysToLive, skillsOf, soldInDay, wageFor, yardMinutes, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, collect, collectMinutes, canBuild, slotsOf, sleep, unlocked,
 } from '../src/rules/state';
 
 export function seeded(seed = 1): RandomInt {
@@ -283,8 +283,9 @@ describe('dvor', () => {
     expect(buyAnimal(state, 'chicken')).toBe(false);
     expect(build(state, 'coop')).toBe(false);
     Object.assign(state.goods, { wood: 45, nails: 30 });
-    expect([build(state, 'coop'), build(state, 'coop'), build(state, 'shed')]).toEqual([true, false, true]);
-    expect(state.goods).toMatchObject({ wood: 0, nails: 0 });
+    expect([build(state, 'coop'), build(state, 'coop'), build(state, 'shed')]).toEqual([true, true, false]);
+    expect(state.goods).toMatchObject({ wood: 10, nails: 5 });
+    Object.assign(state, { money: 1000, buildings: { coop: 1, shed: 1 } });
     expect((['chicken', 'chicken', 'chicken', 'chicken', 'cow', 'pig', 'pig'] as const).map((kind) => buyAnimal(state, kind)))
       .toEqual([true, true, true, false, true, true, false]);
     expect(state.money).toBe(1000 - 45 - 120 - 60);
@@ -301,19 +302,21 @@ describe('dvor', () => {
     expect(days.map((report) => report.vegetables)).toEqual([false, false, true, false, false]);
     expect(days.map((report) => [report.eggs, report.milk])).toEqual([[0, 0], [0, 0], [0, 0], [0, 0], [3, 2]]);
     expect([harvest(state, 0), harvest(state, 0)]).toEqual([true, false]);
+    expect(state.goods).toMatchObject({ food: 6, eggs: 0, milk: 0 });
+    expect([collect(state, 'eggs'), collect(state, 'milk'), collect(state, 'eggs')]).toEqual([3, 2, 0]);
     expect(state.goods).toMatchObject({ food: 6, eggs: 3, milk: 2 });
 
-    expect([slaughter(state, 4), slaughter(state, 4), slaughter(state, 0)]).toEqual([12, 0, 3]);
+    expect([slaughter(state, 9), slaughter(state, 9), slaughter(state, 0)]).toEqual([12, 0, 3]);
     expect(state.goods.meat).toBe(15);
     state.goods.water = 0;
     sleep(state, random, 'meat', 'nothing');
-    expect(state).toMatchObject({ pace: 100, goods: { meat: 14, food: 6, eggs: 5, milk: 4 } });
+    expect(state).toMatchObject({ pace: 100, goods: { meat: 14, food: 6, eggs: 3, milk: 2 }, uncollected: { eggs: 2, milk: 2 } });
     sleep(state, random, 'nothing', 'nothing');
     expect(state).toMatchObject({ pace: 125, goods: { meat: 14 } });
     for (let day = 0; day < 100; ++day) sleep(state, random);
-    expect(state.animals.map((animal) => animal?.kind)).toEqual([undefined, 'chicken', 'chicken', 'cow', undefined]);
+    expect(state.animals.map((animal) => animal?.kind)).toEqual([undefined, 'chicken', 'chicken', ...Array(5).fill(undefined), 'cow', ...Array(4).fill(undefined)]);
     expect(state.goods.food).toBe(0);
-    expect([1, 2, 3].map((slot) => isDead(state, state.animals[slot]!))).toEqual([true, true, true]);
+    expect([1, 2, 8].map((slot) => isDead(state, state.animals[slot]!))).toEqual([true, true, true]);
   });
 
   it('staršie zviera má viac mäsa', () => {
@@ -509,7 +512,7 @@ describe('pomoc na dvore', () => {
     hire(state, 0);
     state.workers[0]!.skills = skillsOf(1, 'yard', level);
     setTask(state, 0, 'yard');
-    Object.assign(state, { money: 5000, buildings: { coop: true, shed: true } });
+    Object.assign(state, { money: 5000, buildings: { coop: 1, shed: 1 } });
     return state;
   }
 
@@ -525,7 +528,7 @@ describe('pomoc na dvore', () => {
     expect([harvest(state, 0), state.time]).toEqual([true, 375]);
     expect([waterPlot(state, 1), state.time]).toEqual([true, 380]);
     expect([setTask(state, 0, 'mine'), state.workers[0]!.busy]).toEqual([false, true]);
-    expect(build(Object.assign(state, { buildings: { coop: false, shed: true }, goods: { ...state.goods, wood: 50, nails: 50 } }), 'coop')).toBe(true);
+    expect(build(Object.assign(state, { buildings: { coop: 0, shed: 1 }, goods: { ...state.goods, wood: 50, nails: 50 } }), 'coop')).toBe(true);
     expect(state.time).toBe(500);
   });
 
@@ -893,10 +896,15 @@ describe('polievanie', () => {
 describe('vek zvierat', () => {
   it.each([['chicken', 7, 3, 0], ['pig', 14, 0, 0], ['cow', 28, 0, 48]] as const)('%s žije %d dní', (kind, life, eggs, milk) => {
     const state = newGame(seeded());
-    Object.assign(state, { money: 200, buildings: { coop: true, shed: true } });
+    Object.assign(state, { money: 200, buildings: { coop: 1, shed: 1 } });
     buyAnimal(state, kind);
     const slot = state.animals.findIndex(Boolean);
-    const reports = Array.from({ length: life }, () => sleep(state, seeded(), 'nothing'));
+    const reports = Array.from({ length: life }, () => {
+      const report = sleep(state, seeded(), 'nothing');
+      collect(state, 'eggs');
+      collect(state, 'milk');
+      return report;
+    });
     expect(reports.flatMap(({ old }) => old)).toEqual([{ kind, left: 1 }, { kind, left: 0 }]);
     expect([isDead(state, state.animals[slot]!), clearDead(state, slot)]).toEqual([false, false]);
     expect(slaughter(structuredClone(state), slot)).toBeGreaterThan(0);
@@ -912,7 +920,7 @@ describe('vek zvierat', () => {
 describe('čas', () => {
   const ready = () => {
     const state = newGame(seeded());
-    Object.assign(state, { day: 10, money: 999, plots: [{ grown: 3, dry: 0, watered: false }, null, { grown: 1, dry: 0, watered: false }], buildings: { coop: true, shed: false }, animals: [{ kind: 'chicken', boughtDay: 5, extra: 0 }, { kind: 'chicken', boughtDay: 1, extra: 0 }, null, null, null] });
+    Object.assign(state, { day: 10, money: 999, plots: [{ grown: 3, dry: 0, watered: false }, null, { grown: 1, dry: 0, watered: false }], buildings: { coop: 1, shed: 0 }, animals: [{ kind: 'chicken', boughtDay: 5, extra: 0 }, { kind: 'chicken', boughtDay: 1, extra: 0 }, ...Array(11).fill(null)], uncollected: { eggs: 2, milk: 2 } });
     Object.assign(state.goods, { ironOre: 30, wood: 90, nails: 50, seeds: 5, water: 1, iron: 9 });
     return state;
   };
@@ -925,6 +933,9 @@ describe('čas', () => {
     ['vylepšenie', 120, (state) => buyUpgrade(state, 'comfort')],
     ['spracovanie mäsa', 30, (state) => slaughter(state, 0)],
     ['polievanie', 10, (state) => waterPlot(state, 2)],
+    ['zber vajec', 10, (state) => collect(state, 'eggs')],
+    ['dojenie', 15, (state) => collect(state, 'milk')],
+    ['väčší kurín', 120, (state) => build(state, 'coop')],
     ['upratanie', 30, (state) => clearDead(state, 1)],
   ];
 
@@ -1149,5 +1160,64 @@ describe('dlhá hra', () => {
     }
     expect(weeks).toBe(42);
     expect(state.totals.forged).toBeGreaterThanOrEqual(300);
+  });
+});
+
+describe('zber a väčšie stavby', () => {
+  const farm = () => {
+    const state = newGame(seeded());
+    Object.assign(state, { day: 10, money: 2000, buildings: { coop: 1, shed: 1 } });
+    Object.assign(state.goods, { wood: 99, nails: 99 });
+    for (const kind of ['chicken', 'chicken', 'cow', 'cow'] as const) buyAnimal(state, kind);
+    for (const animal of state.animals) if (animal) animal.boughtDay = 5;
+    return state;
+  };
+
+  it('nepozbierané počká najviac dva dni znášky', () => {
+    const state = farm();
+    expect([1, 2].map(() => { const { eggs, milk } = sleep(state, seeded(), 'food'); return [eggs, milk]; })).toEqual([[2, 4], [4, 8]]);
+    // Sliepky na tretí deň uhynuli, vajcia po nich zostali.
+    expect([sleep(state, seeded(), 'food').eggs, state.uncollected]).toEqual([4, { eggs: 4, milk: 8 }]);
+    state.goods.eggs = 97;
+    expect([collect(state, 'eggs'), state.uncollected.eggs, collect(state, 'eggs')]).toEqual([2, 2, 0]);
+    // Dve kravy po 15 minút v bežnom tempe
+    state.pace = 100;
+    const { time } = state;
+    expect([collect(state, 'milk'), state.time - time]).toEqual([8, 30]);
+  });
+
+  it('pomocník na dvore zber skráti', () => {
+    const state = farm();
+    state.uncollected.milk = 4;
+    hire(state, 0);
+    state.workers[0]!.skills = skillsOf(1, 'yard', 5);
+    setTask(state, 0, 'yard');
+    expect(collectMinutes(state, 'milk')).toBe(20);
+    expect([collect(state, 'milk'), state.workers[0]!.busy]).toEqual([4, true]);
+  });
+
+  it('kurín má 3, 5 a 8 miest, búda 2, 3 a 5', () => {
+    const state = farm();
+    const places = () => [slotsOf(state, 'coop').length, slotsOf(state, 'shed').length];
+    const seen = [places()];
+    for (let i = 0; i < 2; ++i) {
+      Object.assign(state, { time: 360 });
+      Object.assign(state.goods, { wood: 99, nails: 99 });
+      expect([build(state, 'coop'), build(state, 'shed')]).toEqual([true, true]);
+      seen.push(places());
+    }
+    expect(seen).toEqual([[3, 2], [5, 3], [8, 5]]);
+    expect(state.money).toBe(2000 - 270 - 60 - 120 - 150 - 300);
+    expect([canBuild(state, 'coop'), build(state, 'shed')]).toEqual(['finished', false]);
+    expect(Array.from({ length: 7 }, () => buyAnimal(state, 'chicken')).filter(Boolean)).toHaveLength(6);
+    expect(Array.from({ length: 4 }, () => buyAnimal(state, 'pig')).filter(Boolean)).toHaveLength(3);
+  });
+
+  it('na zväčšenie treba peniaze, materiál a nesmie byť dlh', () => {
+    const state = farm();
+    expect([{ debt: 5 }, { debt: 0, money: 59 }].map((change) => canBuild(Object.assign(state, change), 'coop'))).toEqual(['debt', 'no_money']);
+    Object.assign(state, { money: 60 });
+    state.goods.nails = 14;
+    expect([canBuild(state, 'coop'), build(state, 'coop')]).toEqual(['no_material', false]);
   });
 });

@@ -88,6 +88,9 @@ export const balance = {
   hungrySlower: 15,
   thirstySlower: 10,
   // O koľko percent kratšie trvá práca na druhý deň
+  eggMinutes: 10, // pozbierať všetky vajcia
+  milkMinutes: 15, // podojiť jednu kravu
+  yardKeepsDays: 2, // koľko denných znášok počká na zber
   mealFaster: { food: 0, eggs: 0, meat: 10, goose: 15 },
   drinkFaster: { water: 0, milk: 3, beer: 6, wine: 10 },
 
@@ -312,13 +315,18 @@ export const upgrades = {
 } as const;
 export type Upgrade = keyof typeof upgrades;
 
-/** Miesta stavby v GameState.animals: slots od firstSlot. */
+/** Miesta stavby v GameState.animals od firstSlot. Prvá úroveň je postavenie, ďalšie zväčšenie, slots je počet miest po nej. */
 export const buildings = {
-  coop: { wood: 15, nails: 10, firstSlot: 0, slots: 3 },
-  shed: { wood: 30, nails: 20, firstSlot: 3, slots: 2 },
+  coop: { firstSlot: 0, gives: 'eggs', levels: [
+    { money: 0, wood: 15, nails: 10, slots: 3 }, { money: 60, wood: 20, nails: 15, slots: 5 }, { money: 150, wood: 35, nails: 25, slots: 8 },
+  ] },
+  shed: { firstSlot: 8, gives: 'milk', levels: [
+    { money: 0, wood: 30, nails: 20, slots: 2 }, { money: 120, wood: 35, nails: 25, slots: 3 }, { money: 300, wood: 60, nails: 40, slots: 5 },
+  ] },
 } as const;
 export type Building = keyof typeof buildings;
-export const ANIMAL_SLOTS = 5;
+export type YardGood = (typeof buildings)[Building]['gives'];
+export const ANIMAL_SLOTS = 13;
 
 /** life je vek v dňoch, v ktorom má zviera posledný deň. cleanMinutes trvá upratať uhynuté. */
 export const animals = {

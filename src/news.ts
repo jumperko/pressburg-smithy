@@ -10,6 +10,25 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.16',
+    date: '25. 12. 2026',
+    title: { sk: 'Zber vajec, dojenie a väčší kurín a búda', en: 'Egg collecting, milking and a bigger coop and shed' },
+    changes: {
+      sk: [
+        'Čo ti na nákup, vylepšenie, kovanie či stavbu chýba, je odteraz červené.',
+        'Vajcia v kuríne treba pozbierať a kravy v búde podojiť. Počet čakajúcich vidíš priamo na dvore.',
+        'Nepozbierané vajcia a mlieko počkajú najviac 2 dni, viac sa ich nenahromadí.',
+        'Kurín aj búda sa dajú dvakrát zväčšiť. Do kurína sa zmestí 3, 5 a 8 sliepok, do búdy 2, 3 a 5 veľkých zvierat.',
+      ],
+      en: [
+        'Whatever you lack for buying, upgrading, forging or building is now shown in red.',
+        'Eggs must be collected in the coop and cows milked in the shed. The yard shows how much is waiting.',
+        'Eggs and milk left behind wait for 2 days at most, no more will pile up.',
+        'The coop and the shed can each be enlarged twice. The coop holds 3, 5 and 8 hens, the shed 2, 3 and 5 large animals.',
+      ],
+    },
+  },
+  {
     version: '0.15',
     date: '25. 12. 2026',
     title: { sk: 'Klienti pri okienku a povesť', en: 'Clients at the window and reputation' },

@@ -21,13 +21,13 @@
   },
   "coop": {
     "width": 188,
-    "height": 152,
-    "frames": 2
+    "height": 172,
+    "frames": 4
   },
   "shed": {
     "width": 228,
-    "height": 180,
-    "frames": 2
+    "height": 200,
+    "frames": 4
   },
   "furnace": {
     "width": 156,

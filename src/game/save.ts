@@ -3,7 +3,7 @@ import { ANIMAL_SLOTS, animals, areas, balance, buildings, goods, nails, product
 import { GRADES, QUALITIES, candidateOf, skillsOf, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Animal, type Candidate, type Order, type Visit, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -120,6 +120,14 @@ const upgrades: Record<number, (state: Json) => Json> = {
   },
   // 0.15: klienti pri okienku, prvý príde hneď na druhý deň
   13: (state) => ({ ...state, visit: null, nextVisit: (state.day as number) + 1, totals: { ...(state.totals as Json), clients: 0 } }),
+  // 0.16: väčší kurín a búda, vajcia a mlieko čakajú na zber. Búda mala miesta 3 a 4.
+  14: (state) => {
+    const { coop, shed } = state.buildings as Record<'coop' | 'shed', unknown>;
+    const old = state.animals as (Animal | null)[];
+    const places = Array<Animal | null>(ANIMAL_SLOTS).fill(null);
+    old.slice(0, 5).forEach((animal, slot) => (places[slot < 3 ? slot : buildings.shed.firstSlot + slot - 3] = animal));
+    return { ...state, buildings: { coop: Number(coop), shed: Number(shed) }, animals: places, uncollected: { eggs: 0, milk: 0 } };
+  },
 };
 
 export interface SaveStorage {
@@ -169,8 +177,8 @@ const whole = (value: unknown, min = 0, max = 1e9): value is number =>
   Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
 
 function fits(kind: keyof typeof animals, slot: number) {
-  const { firstSlot, slots } = buildings[animals[kind].building];
-  return slot >= firstSlot && slot < firstSlot + slots;
+  const { firstSlot, levels } = buildings[animals[kind].building];
+  return slot >= firstSlot && slot < firstSlot + levels[levels.length - 1].slots;
 }
 
 const isPerson = (person: Candidate) =>
@@ -224,7 +232,8 @@ function isValid(value: Json) {
     Object.entries(workshopUpgrades).every(([name, levels]) =>
       whole(state.upgrades[name as keyof typeof workshopUpgrades], 0, levels.length),
     ) &&
-    Object.keys(buildings).every((name) => typeof state.buildings[name as keyof typeof buildings] === 'boolean') &&
+    Object.entries(buildings).every(([name, { levels }]) => whole(state.buildings[name as keyof typeof buildings], 0, levels.length)) &&
+    whole(state.uncollected.eggs, 0, balance.maxGoods) && whole(state.uncollected.milk, 0, balance.maxGoods) &&
     state.plots.length === balance.plots &&
     state.plots.every((plot) => plot === null ||
       (whole(plot.grown, 0, balance.vegetablesDays) && whole(plot.dry, 0, balance.witherDays - 1) && typeof plot.watered === 'boolean')) &&

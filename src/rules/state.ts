@@ -1,7 +1,7 @@
 // Pravidlá dielne: peniaze, čas, zručnosť, trh, zákazky, vylepšenia, dvor a zamestnanci. Prenesené zo src/game_state.cpp.
 import {
   ANIMAL_SLOTS, animals, areas, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, products, taskArea, taskProduct, tasks, upgrades, visitGoods,
-  type AnimalKind, type Area, type Building, type Good, type Metal, type Product, type Task, type Upgrade,
+  type AnimalKind, type Area, type Building, type Good, type Metal, type Product, type Task, type Upgrade, type YardGood,
 } from './balance';
 import { qualities, qualityOf, type RandomInt } from './smithing';
 export { qualities };
@@ -104,7 +104,8 @@ export interface GameState {
   visit: Visit | null; // klient pri okienku alebo jeho prijatá úloha
   nextVisit: number; // deň, keď príde ďalší
   upgrades: Record<Upgrade, number>; // úrovne
-  buildings: Record<Building, boolean>;
+  buildings: Record<Building, number>; // úroveň, 0 nestojí
+  uncollected: Record<YardGood, number>; // vajcia a mlieko, ktoré čakajú na zber
   plots: (Plot | null)[];
   animals: (Animal | null)[];
   workers: (Worker | null)[];
@@ -148,7 +149,7 @@ export interface DayReport {
   ate: boolean;
   drank: boolean;
   overtime: number; // o koľko minút sa preto vstáva neskôr
-  eggs: number; // z dvora
+  eggs: number; // čaká na dvore
   milk: number;
   vegetables: boolean; // niektorá zelenina práve dorástla
   dry: number; // záhony, ktoré dnes bez vody uschnú
@@ -180,7 +181,8 @@ export const newTrade = () => ({ trends: forGoods(() => 0), today: newToday() })
 /** Dielňa bez vylepšení a prázdny dvor. */
 export const emptySurroundings = () => ({
   upgrades: { prestige: 0, comfort: 0, design: 0, furnace: 0, anvil: 0, pickaxe: 0, axe: 0, bucket: 0 },
-  buildings: { coop: false, shed: false },
+  buildings: { coop: 0, shed: 0 },
+  uncollected: { eggs: 0, milk: 0 },
   plots: Array<Plot | null>(balance.plots).fill(null),
   animals: Array<Animal | null>(ANIMAL_SLOTS).fill(null),
 });
@@ -253,14 +255,6 @@ export function duration(state: GameState, minutes: number, saved = 0) {
 
 /** Či sa práca stihne ešte dnes, aj s nadčasom. */
 export const fits = (state: GameState, minutes: number) => state.time + minutes <= balance.latest;
-
-/** Spraví prácu, ktorá trvá daný čas, ak sa ešte stihne. */
-function spend(state: GameState, minutes: number) {
-  const took = duration(state, minutes);
-  if (!fits(state, took)) return false;
-  state.time += took;
-  return true;
-}
 
 const yardSaves = (state: GameState) => { const helper = yardHelper(state); return helper ? balance.yardTimePercent(helper.skills.yard.level) : 0; };
 /** Práca na dvore alebo pri studni, pomocník na dvore ju skráti. */
@@ -483,7 +477,7 @@ export const rewardBonus = (state: GameState) =>
 /** Úrodu chce iba od toho, kto ju má z čoho mať. */
 function canGive(state: GameState, good: Good) {
   if (good === 'food') return state.plots.some((plot) => plot !== null);
-  if (good === 'eggs' || good === 'milk') return state.animals.some((animal) => animal && animals[animal.kind].gives === good && isAdult(state, animal) && !isDead(state, animal));
+  if (good === 'eggs' || good === 'milk') return state.animals.some((animal) => animal && givesNow(state, animal, good));
   return true;
 }
 
@@ -780,12 +774,27 @@ export function harvest(state: GameState, plot: number) {
   return true;
 }
 
+/** Cena postavenia alebo ďalšieho zväčšenia, undefined keď je stavba najväčšia. */
+export const nextBuilding = (state: GameState, building: Building) => buildings[building].levels.at(state.buildings[building]);
+
+export function canBuild(state: GameState, building: Building): UpgradeCheck {
+  const cost = nextBuilding(state, building);
+  if (!cost) return 'finished';
+  if (cost.money && state.debt) return 'debt';
+  if (state.money < cost.money) return 'no_money';
+  if (state.goods.wood < cost.wood || state.goods.nails < cost.nails) return 'no_material';
+  return fits(state, duration(state, balance.buildMinutes)) ? 'ok' : 'no_time';
+}
+
+/** Postaví stavbu alebo ju zväčší. */
 export function build(state: GameState, building: Building) {
-  const cost = buildings[building];
-  if (state.buildings[building] || state.goods.wood < cost.wood || state.goods.nails < cost.nails || !spend(state, balance.buildMinutes)) return false;
+  const cost = nextBuilding(state, building);
+  if (!cost || canBuild(state, building) !== 'ok') return false;
+  state.time += duration(state, balance.buildMinutes);
+  state.money -= cost.money;
   state.goods.wood -= cost.wood;
   state.goods.nails -= cost.nails;
-  state.buildings[building] = true;
+  ++state.buildings[building];
   return true;
 }
 
@@ -803,12 +812,33 @@ export const daysToLive = (state: GameState, animal: Animal) => lifeOf(state, an
 export const isDead = (state: GameState, animal: Animal) => daysToLive(state, animal) < 0;
 
 /** Poradové čísla miest, ktoré patria stavbe. */
-export const slotsOf = (building: Building) =>
-  Array.from({ length: buildings[building].slots }, (_, index) => buildings[building].firstSlot + index);
+export const slotsOf = (state: GameState, building: Building) => {
+  const { firstSlot, levels } = buildings[building];
+  return Array.from({ length: levels[state.buildings[building] - 1]?.slots ?? 0 }, (_, index) => firstSlot + index);
+};
+
+const givesNow = (state: GameState, animal: Animal, good: YardGood) => animals[animal.kind].gives === good && isAdult(state, animal) && !isDead(state, animal);
+/** Vajcia sa zbierajú naraz, dojí sa každá krava zvlášť. */
+export const collectMinutes = (state: GameState, good: YardGood) =>
+  yardMinutes(state, good === 'eggs' ? balance.eggMinutes
+    : balance.milkMinutes * Math.max(state.animals.filter((animal) => animal && givesNow(state, animal, good)).length, 1));
+
+/** Pozbiera vajcia alebo podojí. Vráti počet, čo sa nezmestí do zásob, zostane čakať. */
+export function collect(state: GameState, good: YardGood) {
+  const count = Math.min(state.uncollected[good], balance.maxGoods - state.goods[good]);
+  const took = collectMinutes(state, good);
+  if (count <= 0 || !fits(state, took)) return 0;
+  state.time += took;
+  const helper = yardHelper(state);
+  if (helper) helper.busy = true;
+  state.uncollected[good] -= count;
+  addGood(state, good, count);
+  return count;
+}
 
 export function buyAnimal(state: GameState, kind: AnimalKind) {
   const { building, price: cost } = animals[kind];
-  const slot = slotsOf(building).find((index) => !state.animals[index]);
+  const slot = slotsOf(state, building).find((index) => !state.animals[index]);
   if (!state.buildings[building] || state.money < cost || slot === undefined) return false;
   state.animals[slot] = { kind, boughtDay: state.day, extra: 0 };
   state.money -= cost;
@@ -1133,8 +1163,11 @@ export function sleep(state: GameState, random: RandomInt, supper: Supper = plai
     if (left >= -1 && left <= 1) report.old.push({ kind: animal.kind, left });
     if (gives && left >= 0 && isAdult(state, animal)) report[gives] += daily;
   }
-  addGood(state, 'eggs', report.eggs);
-  addGood(state, 'milk', report.milk);
+  for (const good of ['eggs', 'milk'] as const) {
+    const waiting = state.uncollected[good];
+    report[good] = Math.max(waiting, Math.min(waiting + report[good], report[good] * balance.yardKeepsDays));
+    state.uncollected[good] = report[good];
+  }
   growPlots(state, report);
 
   collectTax(state, report);

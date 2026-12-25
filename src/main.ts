@@ -13,7 +13,7 @@ import {
   DECORATED, GRADES, STEEL, VARIANTS, acceptOffer, canDoJob, canMakeSteel, finishJob, jobProduct, makeSteel, materials, orderPlacesLeft, qualityIn, variantIn, variantPercent, addTestGoods, animalAge, bucketSize, clearDead, daysToLive, isDead, forgedInDay, levelIn, lifeOf, soldInDay, wageFor, yardMinutes, needsWater, waterPlot, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
   dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeMinutes, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
-  acceptVisit, canRepairVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitJob, visitReady,
+  canBuild, collect, collectMinutes, nextBuilding, acceptVisit, canRepairVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitJob, visitReady,
   drinks, meals, paceAfter, plainDrink, productOf, qualities, sellGood, sellPiece, setTask,
   skillLevel, slaughter, sleep, slotsOf, unlocked, vegetablesLeft, workerScore,
   type Animal, type Candidate, type Craft, type DayReport, type ForgeCheck, type Order, type GameState, type SmeltCheck, type Drink, type Supper, type UpgradeCheck, type Visit, type Worker, type WorkReport,
@@ -108,6 +108,17 @@ const clock = (minutes: number) => `${Math.trunc(minutes / 60)}:${String(minutes
 const span = (minutes: number) => (minutes < 60 ? `${minutes}\u00a0min` : `${minutes % 60 ? clock(minutes) : minutes / 60}\u00a0h`);
 /** Koľko času práca vezme. */
 const took = (minutes: number) => amount('time', span(minutes));
+/** Čo treba na nákup alebo prácu, červené keď to hráč nemá. */
+function need(name: 'money' | Good, value: number) {
+  const item = amount(name, value);
+  item.classList.toggle('short', (name === 'money' ? game.state.money : game.state.goods[name]) < value);
+  return item;
+}
+const needTime = (minutes: number) => {
+  const item = took(minutes);
+  item.classList.toggle('short', !fits(game.state, minutes));
+  return item;
+};
 const dayName = (key: 'WEEK_SHORT' | 'WEEK_NAMES') => text(key).split(' ')[weekday(game.state)];
 
 /** Deň, hodiny a peniaze vždy, k nim to, čo treba na danej obrazovke. */
@@ -292,7 +303,8 @@ function decorPicture({ sprite, frame, x, y }: Decor) {
 }
 
 function spotButton(place: PlaceName, spot: Spot, label: string) {
-  const waiting = spot.target === 'client' ? Number(game.state.visit?.status === 'accepted')
+  const waiting = spot.target === 'coop' ? game.state.uncollected.eggs : spot.target === 'shed' ? game.state.uncollected.milk
+    : spot.target === 'client' ? Number(game.state.visit?.status === 'accepted')
     : spot.target === 'orders' ? game.state.orders.filter((order) => order.status !== 'empty').length
     : spot.target === 'board' ? game.state.board.offers.filter((offer) => offer.status !== 'empty').length + Number(game.state.board.job !== null) : 0;
   const plot = spot.target.startsWith('plot') ? Number(spot.target.slice(4)) : -1;
@@ -444,7 +456,7 @@ function showForge(message = '') {
   const rows = [...bySkill, nails].map((product) => {
     const open = unlocked(state, product);
     const costs = open
-      ? el('span', 'costs', took(forgeMinutes(state, product)), amount('iron', product.iron), amount('wood', product.wood))
+      ? el('span', 'costs', needTime(forgeMinutes(state, product)), need('iron', product.iron), need('wood', product.wood))
       : el('span', 'costs', icon('lock'), text('NEEDS_SKILL', product.skillLevel));
     const button = el('button', open ? 'product' : 'product closed', piece(product.id), el('span', 'info', text(productText[product.id]), product === nails && el('small', '', text('NAILS_USE')), costs));
     button.id = `forge-${product.id}`;
@@ -476,10 +488,10 @@ const forge = (product: Product, variant: number) => {
 function showVariants(product: Product, message = '') {
   const { state } = game;
   const rows = Array.from({ length: VARIANTS }, (_, variant) => {
-    const need = materials(product, variant);
+    const used = materials(product, variant);
     const names = [text(variant & STEEL ? 'VARIANT_STEEL' : 'VARIANT_IRON'), ...(variant & DECORATED ? [text('VARIANT_DECORATED')] : [])];
     const button = el('button', canForge(state, product, variant) === 'ok' ? 'variant main' : 'variant', names.join(', '),
-      el('span', 'costs', took(forgeMinutes(state, product)), ...(['iron', 'steel', 'copper', 'wood'] as const).map((good) => need[good] > 0 && amount(good, need[good]))),
+      el('span', 'costs', needTime(forgeMinutes(state, product)), ...(['iron', 'steel', 'copper', 'wood'] as const).map((good) => used[good] > 0 && need(good, used[good]))),
       variant > 0 && el('small', '', text('VARIANT_PRICE', Math.round(variantPercent(variant) - 100))));
     button.id = `variant-${variant}`;
     button.addEventListener('click', () => {
@@ -558,7 +570,7 @@ function showGathering(kind: GatheringKind, message = '', afterGame = false) {
   const minutes = duration(game.state, (mining ? mine : forest).minutes);
   const banner = el('div', 'banner');
   banner.style.backgroundImage = `url("${pictures[mining ? 'bg_mine' : 'bg_forest'].src}")`;
-  const begin = el('button', 'main begin', text(mining ? 'MINE_START' : 'FOREST_START'), took(minutes));
+  const begin = el('button', 'main begin', text(mining ? 'MINE_START' : 'FOREST_START'), needTime(minutes));
   begin.addEventListener('click', () => {
     if (!fits(game.state, minutes)) {
       audio.play('hit_poor');
@@ -638,8 +650,8 @@ function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) =
   });
   card.append(
     el('span', '', text('NEXT_LEVEL', upgradeEffect(upgrade, level + 1))),
-    el('span', 'costs', took(duration(game.state, balance.buildMinutes)), amount('money', cost.money), cost.wood > 0 && amount('wood', cost.wood), cost.iron > 0 && amount('iron', cost.iron), cost.copper > 0 && amount('copper', cost.copper), cost.steel > 0 && amount('steel', cost.steel)),
-    ...(cost.reputation ? [el('span', '', text('NAME_NEEDED', cost.reputation))] : []),
+    el('span', 'costs', needTime(duration(game.state, balance.buildMinutes)), need('money', cost.money), ...(['wood', 'iron', 'copper', 'steel'] as const).map((good) => cost[good] > 0 && need(good, cost[good]))),
+    ...(cost.reputation ? [el('span', state.reputation < cost.reputation ? 'short' : '', text('NAME_NEEDED', cost.reputation))] : []),
     button,
   );
   return card;
@@ -888,18 +900,22 @@ function usePlot(plot: number) {
   showPlace('yard', message);
 }
 
-const buildingText = { coop: ['PLACE_COOP', 'BUILD_COOP'], shed: ['PLACE_SHED', 'BUILD_SHED'] } satisfies Record<Building, TextKey[]>;
+const buildingText = { coop: ['PLACE_COOP', 'BUILD_COOP', 'BIGGER_COOP'], shed: ['PLACE_SHED', 'BUILD_SHED', 'BIGGER_SHED'] } satisfies Record<Building, TextKey[]>;
+
+const buildCosts = (cost: { money: number; wood: number; nails: number }) =>
+  el('span', 'costs', needTime(duration(game.state, balance.buildMinutes)), cost.money > 0 && need('money', cost.money), need('wood', cost.wood), need('nails', cost.nails));
 
 function showBuild(building: Building, message = '') {
-  const { wood, nails: nailsCost } = buildings[building];
-  const button = el('button', 'main begin', text('BUILD'), el('span', 'costs', took(duration(game.state, balance.buildMinutes)), amount('wood', wood), amount('nails', nailsCost)));
+  const { state } = game;
+  const button = el('button', canBuild(state, building) === 'ok' ? 'main begin' : 'begin', text('BUILD'), buildCosts(nextBuilding(state, building)!));
   button.addEventListener('click', () => {
-    if (!build(game.state, building)) {
+    const check = canBuild(state, building);
+    if (check !== 'ok') {
       audio.play('hit_poor');
-      const { goods: have } = game.state;
-      showBuild(building, text(have.wood < wood || have.nails < nailsCost ? 'NO_MATERIAL' : 'NO_TIME'));
+      showBuild(building, text(upgradeProblem[check]));
       return;
     }
+    build(state, building);
     audio.play('finish');
     game.save();
     showPlace('yard', text('BUILT'));
@@ -908,15 +924,64 @@ function showBuild(building: Building, message = '') {
   showSheet(text(title), [el('p', 'detail', text(about)), button], [backButton(toYard)], toYard, message, ['wood', 'nails']);
 }
 
+/** Zväčšenie kurína alebo búdy. */
+function biggerCard(building: Building) {
+  const { state } = game;
+  const level = state.buildings[building];
+  const cost = nextBuilding(state, building);
+  const card = el('div', 'order', el('strong', '', text(buildingText[building][2])), el('small', '', text('LEVEL', level, buildings[building].levels.length)));
+  if (!cost) {
+    card.append(el('span', 'finished', text('UPGRADE_FINISHED')));
+    return card;
+  }
+  const button = el('button', canBuild(state, building) === 'ok' ? 'main' : '', text('UPGRADE'));
+  button.dataset.key = `bigger-${building}`;
+  button.addEventListener('click', () => {
+    const check = canBuild(state, building);
+    if (check !== 'ok') {
+      audio.play('hit_poor');
+      showAnimals(building, text(upgradeProblem[check]));
+      return;
+    }
+    build(state, building);
+    audio.play('finish');
+    game.save();
+    showPlace('yard', text('BIGGER_DONE'));
+  });
+  card.append(el('span', '', text('BUILDING_PLACES', slotsOf(state, building).length, cost.slots)), buildCosts(cost), button);
+  return card;
+}
+
+/** Zber vajec alebo dojenie, keď je čo. */
+function collectButton(building: Building) {
+  const { state } = game;
+  const good = buildings[building].gives;
+  const count = state.uncollected[good];
+  if (!count) return null;
+  const minutes = collectMinutes(state, good);
+  const button = el('button', fits(state, minutes) ? 'main begin' : 'begin', text(good === 'eggs' ? 'COLLECT_EGGS' : 'MILK_COWS'), el('span', 'costs', needTime(minutes), amount(good, `+${count}`)));
+  button.dataset.key = `collect-${good}`;
+  button.addEventListener('click', () => {
+    const late = !fits(state, minutes);
+    const got = collect(state, good);
+    audio.play(got ? 'finish' : 'hit_poor');
+    if (got) game.save();
+    showAnimals(building, got ? text('FOUND', text(goodText[good]), got) : text(late ? 'NO_TIME' : 'STORE_FULL'));
+  });
+  return button;
+}
+
+/** Zvieratá v kuríne alebo v búde. */
 function showAnimals(building: Building, message = '') {
   const { state } = game;
   const again = () => showAnimals(building);
-  const rows = slotsOf(building).map((slot) => {
-    const animal = state.animals[slot];
-    if (!animal) return el('div', 'row', el('span', 'info', text('EMPTY_PLACE'), el('small', '', text('EMPTY_ABOUT'))));
+  const slots = slotsOf(state, building);
+  const empty = slots.filter((slot) => !state.animals[slot]).length;
+  const rows = slots.filter((slot) => state.animals[slot]).map((slot) => {
+    const animal = state.animals[slot]!;
     const { gives, daily, cleanMinutes } = animals[animal.kind];
     if (isDead(state, animal)) {
-      const clean = el('button', 'narrow', text('CLEAN'), took(yardMinutes(state, cleanMinutes)));
+      const clean = el('button', 'narrow', text('CLEAN'), needTime(yardMinutes(state, cleanMinutes)));
       clean.addEventListener('click', () => {
         const done = clearDead(state, slot);
         audio.play(done ? 'chop' : 'hit_poor');
@@ -926,7 +991,7 @@ function showAnimals(building: Building, message = '') {
       return el('div', 'row', el('span', 'info', animalName(animal), el('small', '', text('ANIMAL_DEAD'))), clean);
     }
     const meat = meatOf(animal.kind, animalAge(state, animal));
-    const button = el('button', 'narrow', text('SLAUGHTER'), took(yardMinutes(state, balance.slaughterMinutes)));
+    const button = el('button', 'narrow', text('SLAUGHTER'), needTime(yardMinutes(state, balance.slaughterMinutes)));
     button.addEventListener('click', () => {
       if (!fits(state, yardMinutes(state, balance.slaughterMinutes))) {
         audio.play('hit_poor');
@@ -947,7 +1012,10 @@ function showAnimals(building: Building, message = '') {
       el('small', '', text('ANIMAL_MEAT', meat)),
       isAdult(state, animal) && gives !== null && el('small', '', text('ANIMAL_GIVES', text(goodText[gives]), daily))), button);
   });
-  showSheet(text(buildingText[building][0]), rows, [backButton(toYard)], toYard, message, ['meat', 'milk', 'eggs']);
+  if (empty) rows.push(el('div', 'row', el('span', 'info', text('EMPTY_PLACES', empty), el('small', '', text('EMPTY_ABOUT')))));
+  const button = collectButton(building);
+  showSheet(text(buildingText[building][0]), [...(button ? [button] : []), ...rows, biggerCard(building)], [backButton(toYard)], toYard, message,
+    building === 'coop' ? ['eggs', 'meat', 'wood', 'nails'] : ['milk', 'meat', 'wood', 'nails']);
 }
 
 // ---------- Pec ----------
@@ -964,7 +1032,7 @@ function showFurnace(message = '', afterGame = false) {
     const counts = Array.from({ length: size }, (_, index) => index + 1).filter((count) => count === 1 || canSmelt(state, metal, count) === 'ok');
     const buttons = counts.map((count) => {
       const button = el('button', canSmelt(state, metal, count) === 'ok' ? 'begin main' : 'begin', text('SMELT_LOAD', count),
-        el('span', 'costs', took(smeltMinutes(state)), amount(ore, count * balance.smeltOre), amount('wood', count * balance.smeltWood)));
+        el('span', 'costs', needTime(smeltMinutes(state)), need(ore, count * balance.smeltOre), need('wood', count * balance.smeltWood)));
       button.dataset.key = `smelt-${metal}-${count}`;
       button.addEventListener('click', () => {
         const check = canSmelt(state, metal, count);
@@ -987,7 +1055,7 @@ function showFurnace(message = '', afterGame = false) {
   });
   const steelButtons = Array.from({ length: size }, (_, index) => index + 1).filter((count) => count === 1 || canMakeSteel(state, count) === 'ok').map((count) => {
     const button = el('button', canMakeSteel(state, count) === 'ok' ? 'begin main' : 'begin', text('SMELT_LOAD', count),
-      el('span', 'costs', took(smeltMinutes(state)), amount('iron', count * balance.steelIron), amount('wood', count * balance.steelWood)));
+      el('span', 'costs', needTime(smeltMinutes(state)), need('iron', count * balance.steelIron), need('wood', count * balance.steelWood)));
     button.dataset.key = `steel-${count}`;
     button.addEventListener('click', () => {
       const check = canMakeSteel(state, count);
@@ -1036,7 +1104,7 @@ function showStall(stall: Stall, message = '', shown = new Set<string>()) {
     showStall(stall, result, shown);
   };
   const row = (key: string, image: IconName | null, name: Node | string, details: (Node | string)[], cost: number, enabled: boolean, action: () => void) => {
-    const button = el('button', '', text(side === 'sell' ? 'MARKET_SELL' : 'MARKET_BUY'), amount('money', cost));
+    const button = el('button', '', text(side === 'sell' ? 'MARKET_SELL' : 'MARKET_BUY'), side === 'sell' ? amount('money', cost) : need('money', cost));
     button.dataset.key = key;
     button.disabled = !enabled;
     button.addEventListener('click', action);
@@ -1111,10 +1179,10 @@ function youngAnimals(trade: (done: boolean, result: string) => void) {
   const { state } = game;
   const young = (Object.keys(animals) as AnimalKind[]).filter((kind) => state.buildings[animals[kind].building]).map((kind) => {
     const { price: cost, building } = animals[kind];
-    const slots = slotsOf(building);
+    const slots = slotsOf(state, building);
     const used = slots.filter((slot) => state.animals[slot]).length;
     const name = text(animalText[kind][0]);
-    const button = el('button', '', text('MARKET_BUY'), amount('money', cost));
+    const button = el('button', '', text('MARKET_BUY'), need('money', cost));
     button.dataset.key = `buy-${kind}`;
     button.addEventListener('click', () => {
       const poor = state.money < cost;
@@ -1281,7 +1349,7 @@ function showVisit(message = '', afterGame = false) {
       action('visit-refuse', 'REFUSE', false, () => refuseVisit(state), () => text('VISIT_REFUSED'), 'NO_TIME')),
     el('p', 'detail', text('VISIT_RULES', balance.visitReputation)));
   } else if (visit?.kind === 'repair') {
-    const button = el('button', canRepairVisit(state) ? 'main begin' : 'begin', text('BUTTON_REPAIR'), took(jobMinutes(state, visitJob(visit))));
+    const button = el('button', canRepairVisit(state) ? 'main begin' : 'begin', text('BUTTON_REPAIR'), needTime(jobMinutes(state, visitJob(visit))));
     button.dataset.key = 'visit-repair';
     button.addEventListener('click', () => {
       if (!canRepairVisit(state)) {
@@ -1371,7 +1439,7 @@ function goSleep(place: PlaceName, supper = plainMeal(game.state), drink = plain
   if (day === balance.marketDay) lines.push(text('MORNING_MARKET'));
   if (day === balance.weekendFrom) lines.push(text('MORNING_SATURDAY'));
   if (day === balance.restDay) lines.push(text('MORNING_SUNDAY', taxSoFar(state)));
-  for (const good of ['eggs', 'milk'] as const) if (report[good]) lines.push(text('MORNING_YARD', text(goodText[good]), report[good]));
+  for (const good of ['eggs', 'milk'] as const) if (report[good]) lines.push(text(good === 'eggs' ? 'MORNING_EGGS' : 'MORNING_MILK', report[good]));
   if (report.vegetables) lines.push(text('MORNING_VEGETABLES'));
   if (report.dry) lines.push(text('MORNING_DRY', report.dry));
   if (report.withered) lines.push(text('MORNING_WITHERED', report.withered));
@@ -1419,7 +1487,7 @@ function showOffice(message = '') {
       if (paid) game.save();
       showOffice(text(paid ? done : 'NO_MONEY'));
     });
-    return el('div', 'order', el('strong', '', text(title)), el('span', '', about), amount('money', sum), element);
+    return el('div', 'order', el('strong', '', text(title)), el('span', '', about), need('money', sum), element);
   };
   showSheet(text('PLACE_OFFICE'), [
     ...(state.tax ? [payment('pay-tax', 'TAX_TODAY', text('TAX_DAY_WARNING', balance.taxPenalty), state.tax, 'PAY_TAX', payTax, 'TAX_PAID')] : []),
