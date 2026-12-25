@@ -20,7 +20,7 @@ export interface Product {
   grindZone: number;
   grindZoneSpeed: number;
   skillLevel: number; // potrebná na kovanie
-  energy: number;
+  minutes: number; // koľko trvá
   iron: number;
   steel: number; // koľko z prútov môže byť oceľových, 0: iba železný a bez zdobenia
   wood: number;
@@ -81,20 +81,34 @@ export const balance = {
   fineFrom: 70,
   masterworkFrom: 90,
 
-  // Deň a energia. Jedlo a voda sú iba bonus na ďalší deň.
-  energyMax: 100,
-  foodEnergy: 20,
-  meatEnergy: 40,
-  waterEnergy: 10,
-  daysPerWeek: 7,
+  // Deň v minútach od polnoci. Po konci dňa sa dá robiť nadčas, o ten sa ráno vstáva neskôr.
+  dayStart: 6 * 60,
+  dayEnd: 20 * 60,
+  latest: 22 * 60,
+  timeStep: 5, // na koľko minút sa zaokrúhľuje trvanie
+  // Tempo na ďalší deň: o koľko percent dlhšie trvá práca
+  hungrySlower: 15,
+  thirstySlower: 10,
+  meatFaster: 10,
 
-  // Výdaj ostatných prác. Kovanie, baňa a les ho majú pri sebe, obchod a zákazky sú zadarmo.
-  smeltEnergy: 10, // za dávku
-  plantEnergy: 4,
-  harvestEnergy: 4,
-  drawEnergy: 2,
-  buildEnergy: 20, // aj vylepšenie
-  slaughterEnergy: 5,
+  // Týždeň, deň 1 je pondelok
+  daysPerWeek: 7,
+  taxDay: 0,
+  marketDay: 2,
+  marketDayCustomers: 150, // percent bežného počtu kupcov
+  restDay: 6, // stánky sú zavreté
+  stallsFrom: 8 * 60,
+  stallsTo: 18 * 60,
+  innFrom: 17 * 60, // cez víkend celý deň
+  weekendFrom: 5,
+
+  // Trvanie ostatných prác v minútach. Kovanie, baňa a les ho majú pri sebe, obchod a zákazky čas neberú.
+  smeltMinutes: 60, // za dávku
+  plantMinutes: 25,
+  harvestMinutes: 25,
+  drawMinutes: 10,
+  buildMinutes: 120, // aj vylepšenie
+  slaughterMinutes: 30,
 
   // Zručnosť: body za kus podľa kvality a body potrebné na úroveň
   skillPoints: [1, 2, 3, 4],
@@ -111,9 +125,10 @@ export const balance = {
   glutPercent: 3, // o koľko zlacnie výrobok každým predaným kusom do nového týždňa
   glutMax: 45,
 
-  // Činža za dielňu, raz za týždeň
-  rentBase: 50,
-  rentShare: 25, // percent z tržieb za týždeň
+  // Dane sa platia v pondelok na úrade, v utorok príde vyberač a vezme viac
+  taxBase: 50,
+  taxShare: 25, // percent z tržieb za týždeň
+  taxPenalty: 10,
 
   // Zákazky: na tabuli v meste je každé ráno jedna bežná, jedna náročná a jedna drobná práca
   orderPlaces: (prestige: number) => 3 + prestige, // koľko ich môže byť naraz prijatých
@@ -131,8 +146,8 @@ export const balance = {
   hardReputationFailed: 4,
   hardFromBest: 3, // z koľkých najťažších výrobkov, ktoré hráč vie, sa vyberá
 
-  // Drobné práce: energia a odmena pri 0 a 100 bodoch
-  jobEnergy: { sharpen: 5, repair: 10 },
+  // Drobné práce: trvanie a odmena pri 0 a 100 bodoch
+  jobMinutes: { sharpen: 30, repair: 60 },
   jobPay: { sharpen: [8, 14], repair: [12, 20] },
   repairSpots: 4,
   sharpening: { grindFrames: 240, grindZone: 40, grindZoneSpeed: 0.2 },
@@ -158,8 +173,8 @@ export const balance = {
 
   // Vylepšenia dielne
   prestigeRewardPercent: 10,
-  comfortEnergyPercent: 10, // o koľko menej energie stojí kovanie
-  comfortSleepEnergy: 5,
+  comfortTimePercent: 10, // o koľko kratšie trvá kovanie
+  comfortMorning: 30, // o koľko minút skôr sa vstáva
   designPricePercent: 5,
 
   // Dvor
@@ -188,7 +203,7 @@ export const balance = {
   taughtPerLevel: 5, // o koľko menej za každú úroveň pod najvyššou
   workerSales: (level: number) => 2 + level * 2,
   workerPricePercent: (level: number) => 100 + level * 5,
-  helperEnergyPercent: (level: number) => 5 + level * 3, // ušetrená energia
+  helperTimePercent: (level: number) => 5 + level * 3, // ušetrený čas
   helperCoolingPercent: (level: number) => 100 - level * 10,
   yardCareFood: (level: number) => 1 + Math.trunc(level / 2), // jedlo navyše, keď je sa o čo starať
 
@@ -228,20 +243,20 @@ export const taskProduct: Partial<Record<Task, Product['id']>> = {
 };
 
 export interface GatheringPlace {
-  energy: number;
+  minutes: number; // koľko trvá
   strikes: number;
   zone: number;
   perfectMargin: number; // od stredu zóny
   speed: number;
 }
-export const mine: GatheringPlace = { energy: 15, strikes: 5, zone: 24, perfectMargin: 4, speed: 1.9 };
+export const mine: GatheringPlace = { minutes: 90, strikes: 5, zone: 24, perfectMargin: 4, speed: 1.9 };
 /** Mechy pri peci: ako brúska, treba držať žiar v zóne. */
 export const smelting = { grindFrames: 360, grindZone: 40, grindZoneSpeed: 0.25 };
 export const metals = ['iron', 'copper'] as const;
 export type Metal = (typeof metals)[number];
 export const oreOf = { iron: 'ironOre', copper: 'copperOre' } as const;
 
-export const forest: GatheringPlace = { energy: 10, strikes: 5, zone: 32, perfectMargin: 5, speed: 1.6 };
+export const forest: GatheringPlace = { minutes: 60, strikes: 5, zone: 32, perfectMargin: 5, speed: 1.6 };
 
 export interface UpgradeCost {
   money: number;
@@ -302,7 +317,7 @@ export const products: readonly Product[] = [
     grindZone: 48,
     grindZoneSpeed: 0,
     skillLevel: 1,
-    energy: 20,
+    minutes: 120,
     iron: 1,
     steel: 0,
     wood: 1,
@@ -330,7 +345,7 @@ export const products: readonly Product[] = [
     grindZone: 32,
     grindZoneSpeed: 0.35,
     skillLevel: 2,
-    energy: 40,
+    minutes: 240,
     iron: 3,
     steel: 1,
     wood: 2,
@@ -356,7 +371,7 @@ export const products: readonly Product[] = [
     grindZone: 40,
     grindZoneSpeed: 0.15,
     skillLevel: 1,
-    energy: 15,
+    minutes: 90,
     iron: 1,
     steel: 1,
     wood: 1,
@@ -384,7 +399,7 @@ export const products: readonly Product[] = [
     grindZone: 38,
     grindZoneSpeed: 0.2,
     skillLevel: 2,
-    energy: 25,
+    minutes: 150,
     iron: 2,
     steel: 1,
     wood: 2,
@@ -412,7 +427,7 @@ export const products: readonly Product[] = [
     grindZone: 34,
     grindZoneSpeed: 0.35,
     skillLevel: 3,
-    energy: 40,
+    minutes: 240,
     iron: 3,
     steel: 1,
     wood: 2,
@@ -440,7 +455,7 @@ export const products: readonly Product[] = [
     grindZone: 30,
     grindZoneSpeed: 0.4,
     skillLevel: 4,
-    energy: 50,
+    minutes: 300,
     iron: 5,
     steel: 2,
     wood: 3,
@@ -469,7 +484,7 @@ export const products: readonly Product[] = [
     grindZone: 30,
     grindZoneSpeed: 0.4,
     skillLevel: 5,
-    energy: 60,
+    minutes: 360,
     iron: 6,
     steel: 2,
     wood: 4,
@@ -498,7 +513,7 @@ export const nails: Product = {
   grindZone: 0,
   grindZoneSpeed: 0,
   skillLevel: 1,
-  energy: 10,
+  minutes: 60,
   iron: 1,
   steel: 0,
   wood: 1,

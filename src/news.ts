@@ -10,6 +10,31 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.10',
+    date: '25. 12. 2026',
+    title: { sk: 'Hodiny, týždeň a dane', en: 'Hours, the week and taxes' },
+    changes: {
+      sk: [
+        'Energia zmizla. Každá práca teraz trvá svoj čas a hodiny vidíš hore.',
+        'Deň trvá od 6:00 do 20:00. Pracovať sa dá do 22:00, o nadčas však ráno vstaneš neskôr.',
+        'Bez večere alebo vody trvá práca dlhšie, po mäse kratšie. Lepšia posteľ ťa zobudí skôr.',
+        'Stánky majú otvorené od 8:00 do 18:00, v nedeľu sú zavreté. V stredu príde o polovicu viac kupcov.',
+        'Hostinec je otvorený od 17:00, v sobotu a nedeľu celý deň. Na otvorenie môžeš počkať.',
+        'Činžu nahradili dane. Platia sa v pondelok na úrade v meste a hra ti to ráno pripomenie.',
+        'Kto v pondelok nezaplatí, tomu v utorok vezme vyberač o 10 % viac.',
+      ],
+      en: [
+        'Energy is gone. Every kind of work now takes time and the clock is at the top.',
+        'The day runs from 6:00 to 20:00. You can work until 22:00, but then you get up later.',
+        'Without supper or water work takes longer, after meat it is faster. A better bed wakes you earlier.',
+        'The stalls are open from 8:00 to 18:00 and closed on Sunday. On Wednesday half as many customers again come.',
+        'The inn opens at 17:00, on Saturday and Sunday it is open all day. You can wait for it to open.',
+        'Taxes replaced the rent. Pay them on Monday at the office in town, the game reminds you in the morning.',
+        'If you do not pay on Monday, the collector takes 10 % more on Tuesday.',
+      ],
+    },
+  },
+  {
     version: '0.9',
     date: '25. 12. 2026',
     title: { sk: 'Nové zbrane, oceľ a tabuľa v meste', en: 'New weapons, steel and the town board' },

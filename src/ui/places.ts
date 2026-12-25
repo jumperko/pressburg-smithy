@@ -1,13 +1,13 @@
 // Miesta na obrázkoch. Obdĺžniky sú v bodoch obrázka 480 × 640: [vľavo, hore, vpravo, dole].
 import { balance, type AnimalKind, type Building } from '../rules/balance';
-import { isAdult, vegetablesLeft, type GameState } from '../rules/state';
+import { duration, isAdult, vegetablesLeft, type GameState } from '../rules/state';
 import { text, type TextKey } from '../texts';
 import type { IconName } from './dom';
 import type { PlacePicture, SpriteName } from './pictures';
 
 export type PlaceName = 'map' | 'workshop' | 'town' | 'inn' | 'well' | 'yard';
 export type Target =
-  | PlaceName | 'forge' | 'orders' | 'board' | 'sleep' | 'smithStall' | 'foodStall' | 'bench' | 'mine' | 'forest' | 'water' | 'workers' | 'furnace' | Building | `plot${number}` | `guest${number}`;
+  | PlaceName | 'forge' | 'orders' | 'board' | 'office' | 'sleep' | 'smithStall' | 'foodStall' | 'bench' | 'mine' | 'forest' | 'water' | 'workers' | 'furnace' | Building | `plot${number}` | `guest${number}`;
 
 export interface Spot {
   label: TextKey;
@@ -30,6 +30,8 @@ interface Place {
   back?: TextKey;
   /** Kam vedie Späť, inak na mapu. */
   parent?: PlaceName;
+  /** Vonku sa počas dňa mení svetlo. */
+  outside?: true;
   status?: IconName[];
   spots: Spot[];
   decor?: (state: GameState) => Decor[];
@@ -64,17 +66,18 @@ export function spotLabel(state: GameState, { target, label }: Spot) {
   return guest && text(workerNames[guest.name]);
 }
 
-/** Koľko energie vezme ťuknutie na miesto, 0 keď nič. */
-export function spotEnergy(state: GameState, { target }: Spot) {
-  if (target === 'water') return balance.drawEnergy;
+/** Koľko minút vezme ťuknutie na miesto, 0 keď nič. */
+export function spotMinutes(state: GameState, { target }: Spot) {
+  if (target === 'water') return duration(state, balance.drawMinutes);
   const frame = target.startsWith('plot') ? plotFrame(state, Number(target.slice(4))) : -1;
-  return frame === 0 ? balance.plantEnergy : frame === 3 ? balance.harvestEnergy : 0;
+  return duration(state, frame === 0 ? balance.plantMinutes : frame === 3 ? balance.harvestMinutes : 0);
 }
 
 export const places: Record<PlaceName, Place> = {
   map: {
     title: 'PLACE_MAP',
     picture: 'bg_map',
+    outside: true,
     spots: [
       { label: 'PLACE_WORKSHOP', target: 'workshop', area: [178, 246, 320, 384] },
       { label: 'PLACE_TOWN', target: 'town', area: [258, 28, 474, 236] },
@@ -107,6 +110,7 @@ export const places: Record<PlaceName, Place> = {
   town: {
     title: 'PLACE_TOWN',
     picture: 'bg_town',
+    outside: true,
     back: 'TO_MAP',
     spots: [
       { label: 'PLACE_SMITH_STALL', target: 'smithStall', area: [12, 240, 258, 430] },
@@ -114,6 +118,7 @@ export const places: Record<PlaceName, Place> = {
       { label: 'PLACE_FOOD_STALL', target: 'foodStall', area: [268, 342, 474, 508] },
       { label: 'PLACE_GATE', target: 'map', area: [142, 516, 338, 636] },
       { label: 'PLACE_BOARD', target: 'board', area: [6, 438, 138, 566] },
+      { label: 'PLACE_OFFICE', target: 'office', area: [4, 34, 102, 232] },
     ],
   },
   inn: {
@@ -133,12 +138,14 @@ export const places: Record<PlaceName, Place> = {
   well: {
     title: 'PLACE_WELL',
     picture: 'bg_well',
+    outside: true,
     back: 'TO_MAP',
     spots: [{ label: 'WELL_DRAW', target: 'water', area: [110, 230, 370, 500] }],
   },
   yard: {
     title: 'PLACE_YARD',
     picture: 'bg_yard',
+    outside: true,
     back: 'TO_MAP',
     status: ['food', 'seeds', 'ironOre'],
     spots: [

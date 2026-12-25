@@ -13,22 +13,22 @@ const withMoney = (money: number): GameState => ({ ...newGame(random), money });
 
 /** Tvar hry pred 0.9: dva výrobky, štyri kvality, zákazky v dielni, bez ocele. */
 function before9(state: GameState) {
-  const { board: _b, ...rest } = state;
+  const { board: _b, time: _t, pace: _p, tax: _x, ...rest } = state;
   const noSteel = <T extends { steel: number }>({ steel: _s, ...others }: T) => others;
   const order = { status: 'empty', product: 0, count: 0, minQuality: 0, days: 0, lastDay: 0, reward: 0 };
   return {
-    ...rest, goods: noSteel(state.goods), trends: noSteel(state.trends), furnace: noSteel(state.furnace),
+    ...rest, energy: 100, goods: noSteel(state.goods), trends: noSteel(state.trends), furnace: noSteel(state.furnace),
     today: { pieces: state.today.pieces.slice(0, 2), sold: noSteel(state.today.sold), bought: noSteel(state.today.bought) },
     stock: state.stock.slice(0, 2).map((row) => row.slice(0, 4)), demand: state.demand.slice(0, 2), sold: state.sold.slice(0, 2),
     orders: [order, order, order], nextOfferDay: 12,
   };
 }
 /** Čo má z tých istých údajov spraviť 0.9. */
-function after9(old: { nextOfferDay: number; goods: object; stock: number[][]; demand: number[]; sold: number[] }) {
-  const { nextOfferDay: _n, ...rest } = old;
+function after9(old: { nextOfferDay: number; energy: number; goods: object; stock: number[][]; demand: number[]; sold: number[] }) {
+  const { nextOfferDay: _n, energy, ...rest } = old;
   const base = newGame(random);
   return {
-    ...rest, goods: { ...old.goods, steel: 0 }, stock: base.stock.map((row, product) => row.map((_, grade) => old.stock[product]?.[grade] ?? 0)),
+    ...rest, time: 20 * 60 - (energy / 100) * 14 * 60, pace: 100, tax: 0, goods: { ...old.goods, steel: 0 }, stock: base.stock.map((row, product) => row.map((_, grade) => old.stock[product]?.[grade] ?? 0)),
     demand: base.demand.map((_, index) => old.demand[index] ?? 0), sold: base.sold.map((_, index) => old.sold[index] ?? 0),
     orders: base.orders, board: { job: { kind: 'sharpen', product: 1 }, offers: [emptyOrder(), emptyOrder()] },
   };
@@ -87,7 +87,7 @@ describe('hra z W2', () => {
     data.set('hra.0', old);
     const state = slots.load()!;
     const pad = (row: number[], length: number) => [...row, ...Array<number>(length - row.length).fill(0)];
-    expect(state).toMatchObject({ day: 9, energy: 40, money: 321, skillPoints: 25, reputation: 4, goods: { iron: 7, wood: 3, food: 2, water: 2, copper: 0, seeds: 0, steel: 0 } });
+    expect(state).toMatchObject({ day: 9, time: 865, pace: 100, tax: 0, money: 321, skillPoints: 25, reputation: 4, goods: { iron: 7, wood: 3, food: 2, water: 2, copper: 0, seeds: 0, steel: 0 } });
     expect(state.stock.slice(0, 2)).toEqual([pad([1, 2], 16), pad([0, 1], 16)]);
     expect(state.demand).toEqual(pad([10, -20], 7));
     expect(state.orders[0]).toEqual({ status: 'accepted', product: 0, count: 2, minQuality: 1, days: 5, lastDay: 12, reward: 72, steel: false, hard: false });
@@ -209,7 +209,7 @@ describe('záloha', () => {
   it('odmietne nezmyselné hodnoty aj so správnym súčtom', () => {
     const base = newGame(random);
     const broken = [
-      { ...base, money: -1 }, { ...base, day: 0 }, { ...base, energy: 1.5 }, { ...base, goods: { ...base.goods, iron: 100 } },
+      { ...base, money: -1 }, { ...base, day: 0 }, { ...base, time: 1.5 }, { ...base, time: 1325 }, { ...base, pace: 0 }, { ...base, goods: { ...base.goods, iron: 100 } },
       { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: base.demand.map(() => 90) },
       { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [9, 0, 0] },
       { ...base, animals: [{ kind: 'cow', boughtDay: 1 }, null, null, null, null] }, { ...base, buildings: {} },

@@ -98,6 +98,18 @@ Nové výrobky, oceľ a tabuľa v meste, dohodnuté s hráčom 24. 12. 2026 (ver
 - Uloženie má verziu 8. Prijaté zákazky zo staršej hry platia, prvá neprijatá ponuka sa presunie na tabuľu.
 - Simulácia, dobrá práca, 70 dní: sám asi 9 100 denárov, s pomocníkmi 10 100. Vo verzii 0.7 to bolo asi 6 100 a 7 800.
 
+Čas namiesto energie, týždeň a dane, dohodnuté s hráčom 25. 12. 2026 (verzia 0.10, nahrádza energiu a činžu vyššie):
+
+- Deň je od 6:00 do 20:00, pracovať sa dá do 22:00. O nadčas sa ráno vstáva neskôr. Starý bod energie je 6 minút: podkova 2 h, meč 4 h, baňa 1,5 h, les 1 h, dávka v peci 1 h, záhon 25 min, voda 10 min, stavba a vylepšenie 2 h, zabitie zvieraťa 30 min. Trvanie sa zaokrúhľuje na 5 minút.
+- Práca, ktorá by skončila po 22:00, sa nezačne. Obchod, zákazky, najímanie a cesta čas neberú.
+- Bez večere trvá práca o 15 % dlhšie, bez vody o 10 %, po mäse o 10 % kratšie. Rozdelenie štvrtiny na 15 a 10 som určil sám.
+- Posteľ: každá úroveň zobudí o pol hodiny skôr. Kratšie kovanie o 10 % za úroveň zostalo.
+- Deň 1 je pondelok. Stánky 8:00 až 18:00, v nedeľu zavreté, v stredu 1,5-násobok kupcov. Hostinec od 17:00, cez víkend celý deň. Tabuľa a úrad sú prístupné stále. V nedeľu nepredáva ani pomocník a mzdu nedostane.
+- Čakať sa dá tlačidlom pri zavretom stánku alebo hostinci, do hodiny otvorenia.
+- Dane: 50 denárov a štvrtina tržieb za minulý týždeň. V pondelok ráno okno, platí sa na úrade. V utorok ráno vyberač vezme o 10 % viac aj starý dlh, čo nenájde, zostane ako dlh. S dlhom sa nedá najímať ani vylepšovať, spláca sa na úrade.
+- Farba svetla vonku sa mení podľa hodiny.
+- Uložená hra z 0.9: zvyšok energie sa prepočíta na zvyšok dňa.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

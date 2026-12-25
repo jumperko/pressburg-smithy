@@ -8,11 +8,11 @@ import {
   type AnimalKind, type Building, type Good, type Product, type Stall, type Task, type Upgrade,
 } from './rules/balance';
 import {
-  batchesLeft, canSmelt, craftOf, finishSmelting, smeltEnergy, buyPrice, buyersLeft, customersLeft, customersToday, plainMeal, sellPrice, supplyLeft,
+  batchesLeft, canSmelt, craftOf, finishSmelting, smeltMinutes, duration, fits, jobMinutes, isOpen, openHours, waitUntil, weekday, payTax, taxSoFar, buyPrice, buyersLeft, customersLeft, customersToday, plainMeal, sellPrice, supplyLeft,
   DECORATED, GRADES, STEEL, VARIANTS, acceptOffer, canDoJob, canMakeSteel, finishJob, jobProduct, makeSteel, materials, orderPlacesLeft, qualityIn, variantIn, variantPercent, addTestGoods, animalAge, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
-  dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeEnergy, freeWorkerPlace,
+  dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeMinutes, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
-  productOf, qualities, rentSoFar, sellGood, sellPiece, setTask,
+  productOf, qualities, sellGood, sellPiece, setTask,
   skillLevel, slaughter, sleep, slotsOf, unlocked, vegetablesLeft, workerScore,
   type Animal, type Candidate, type Craft, type DayReport, type ForgeCheck, type Order, type GameState, type SmeltCheck, type Supper, type UpgradeCheck, type Worker, type WorkReport,
 } from './rules/state';
@@ -22,7 +22,7 @@ import { Audio, canVibrate } from './ui/audio';
 import { readBackup, saveBackup } from './ui/backup';
 import { $, amount, el, icon, piece, setText, type IconName } from './ui/dom';
 import { loadPictures, pictures, spriteInfo } from './ui/pictures';
-import { PICTURE, places, spotEnergy, spotLabel, workerNames, type Decor, type PlaceName, type Spot, type Target } from './ui/places';
+import { PICTURE, places, spotMinutes, spotLabel, workerNames, type Decor, type PlaceName, type Spot, type Target } from './ui/places';
 import { pause, setupPlay, startForging, startGathering, startSmelting } from './ui/play';
 import { loadSettings, saveSettings } from './ui/settings';
 import { setupTouch } from './ui/touch';
@@ -43,7 +43,7 @@ const animalText: Record<AnimalKind, [young: TextKey, adult: TextKey]> = {
 };
 const qualityText: TextKey[] = ['QUALITY_POOR', 'QUALITY_COMMON', 'QUALITY_FINE', 'QUALITY_MASTERWORK'];
 const forgeProblem: Record<Exclude<ForgeCheck, 'ok' | 'locked'>, TextKey> = {
-  no_energy: 'NO_ENERGY', no_iron: 'NO_IRON', no_steel: 'NO_STEEL', no_copper: 'NO_COPPER', no_wood: 'NO_WOOD',
+  no_time: 'NO_TIME', no_iron: 'NO_IRON', no_steel: 'NO_STEEL', no_copper: 'NO_COPPER', no_wood: 'NO_WOOD',
 };
 const productName = (index: number) => text(productText[products[index].id]);
 /** Prevedenie kusa pre hráča, železný bez zdobenia nemá nič navyše. */
@@ -84,14 +84,24 @@ function notice(id: string) {
   noticeTimers.set(id, window.setTimeout(() => ($(id).hidden = true), 5000));
 }
 
-/** Deň, energia a peniaze vždy, k nim to, čo treba na danej obrazovke. */
+/** 9:05 */
+const clock = (minutes: number) => `${Math.trunc(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+/** 25 min, 2 h, 1:35 h */
+const span = (minutes: number) => (minutes < 60 ? `${minutes}\u00a0min` : `${minutes % 60 ? clock(minutes) : minutes / 60}\u00a0h`);
+/** Koľko času práca vezme. */
+const took = (minutes: number) => amount('time', span(minutes));
+const dayName = (key: 'WEEK_SHORT' | 'WEEK_NAMES') => text(key).split(' ')[weekday(game.state)];
+
+/** Deň, hodiny a peniaze vždy, k nim to, čo treba na danej obrazovke. */
 function showStatus(more: IconName[] = []) {
   const { state } = game;
-  const values: Partial<Record<IconName, number>> = {
-    ...state.goods, day: state.day, energy: state.energy, money: state.money, skill: skillLevel(state), reputation: state.reputation,
+  const values: Partial<Record<IconName, number | string>> = {
+    ...state.goods, day: `${dayName('WEEK_SHORT')} ${state.day}`, time: clock(state.time), money: state.money, skill: skillLevel(state), reputation: state.reputation,
   };
   for (const bar of document.querySelectorAll('.status')) {
-    bar.replaceChildren(...(['day', 'energy', 'money', ...more] as IconName[]).map((name) => amount(name, values[name] ?? 0)), el('span', 'more', 'i'));
+    bar.replaceChildren(...(['day', 'time', 'money', ...more] as IconName[]).map((name) => amount(name, values[name] ?? 0)), el('span', 'more', 'i'));
+    // Nadčas
+    bar.children[1].classList.toggle('late', state.time > balance.dayEnd);
     bar.setAttribute('aria-description', text('OVERVIEW'));
   }
 }
@@ -162,7 +172,9 @@ let currentPlace: PlaceName = 'map';
 
 /** Kto má pomocníka bez úlohy, ten sa to v dielni dozvie. */
 const placeHint = (name: PlaceName) =>
-  text(name === 'workshop' && idleWorkers() ? 'WORKER_IDLE' : 'HINT_PLACE');
+  text(name === 'workshop' && idleWorkers() ? 'WORKER_IDLE'
+    : (name === 'town' || name === 'map') && game.state.tax ? 'HINT_TAX'
+    : game.state.time >= balance.dayEnd ? 'HINT_LATE' : 'HINT_PLACE');
 const idleWorkers = () => game.state.workers.filter((worker) => worker?.task === 'rest').length;
 
 function showPlace(name: PlaceName, message = placeHint(name)) {
@@ -173,6 +185,7 @@ function showPlace(name: PlaceName, message = placeHint(name)) {
   view.style.backgroundImage = `url("${pictures[place.picture].src}")`;
   view.replaceChildren(
     ...(place.decor?.(game.state) ?? []).map(decorPicture),
+    ...(place.outside ? [daylight()] : []),
     ...place.spots.flatMap((spot) => {
       const label = spotLabel(game.state, spot);
       return label === null ? [] : [spotButton(name, spot, label)];
@@ -199,6 +212,22 @@ function showPlace(name: PlaceName, message = placeHint(name)) {
   fitScene();
 }
 
+/** Farba svetla vonku podľa hodiny: úsvit, deň, podvečer, noc. */
+const skies: [from: number, color: [number, number, number]][] = [
+  [4 * 60, [120, 125, 190]], [6 * 60, [240, 205, 195]], [8 * 60, [255, 255, 255]], [16 * 60 + 30, [255, 255, 255]],
+  [18 * 60 + 30, [255, 198, 140]], [20 * 60, [150, 130, 185]], [22 * 60, [88, 96, 160]],
+];
+function daylight() {
+  const { time } = game.state;
+  const next = Math.max(skies.findIndex(([from]) => from >= time), 1);
+  const [from, a] = skies[next - 1];
+  const [to, b] = skies[next];
+  const part = Math.min(Math.max((time - from) / (to - from), 0), 1);
+  const element = el('span', 'daylight');
+  element.style.backgroundColor = `rgb(${a.map((value, index) => Math.round(value + (b[index] - value) * part)).join(' ')})`;
+  return element;
+}
+
 const percent = (value: number, whole: number) => `${(value / whole) * 100}%`;
 
 function decorPicture({ sprite, frame, x, y }: Decor) {
@@ -220,8 +249,8 @@ function spotButton(place: PlaceName, spot: Spot, label: string) {
   const waiting = spot.target === 'orders' ? game.state.orders.filter((order) => order.status !== 'empty').length
     : spot.target === 'board' ? game.state.board.offers.filter((offer) => offer.status !== 'empty').length + Number(game.state.board.job !== null) : 0;
   const plot = spot.target.startsWith('plot') ? Number(spot.target.slice(4)) : -1;
-  const energy = spotEnergy(game.state, spot);
-  const sign = el('span', plot >= 0 && energy ? 'sign tall' : 'sign', waiting ? `${label} (${waiting})` : label, energy > 0 && amount('energy', energy));
+  const minutes = spotMinutes(game.state, spot);
+  const sign = el('span', plot >= 0 && minutes ? 'sign tall' : isShut(spot.target) ? 'sign shut' : spot.target === 'office' && (game.state.tax || game.state.debt) ? 'sign due' : 'sign', waiting ? `${label} (${waiting})` : label, minutes > 0 && took(minutes));
   const button = el('button', spot.target === 'board' ? 'spot left' : 'spot', sign);
   const [left, top, right, bottom] = spot.area;
   button.style.left = percent(left, PICTURE.width);
@@ -239,9 +268,38 @@ function spotButton(place: PlaceName, spot: Spot, label: string) {
   return button;
 }
 
+/** Stánky a hostinec majú hodiny. */
+const hoursOf = (target: Target) => (target === 'smithStall' || target === 'foodStall' ? 'stalls' : target === 'inn' ? 'inn' : null);
+const isShut = (target: Target) => {
+  const place = hoursOf(target);
+  return place !== null && !isOpen(game.state, place);
+};
+
+function showShut(target: Target, title: TextKey) {
+  const { state } = game;
+  const place = hoursOf(target)!;
+  const from = openHours(state, place)?.[0] ?? 0;
+  const back = () => showPlace('town');
+  const rows: Node[] = [el('p', 'detail', text('SHUT_NOW')), el('p', 'detail', text(place === 'inn' ? 'HOURS_INN' : 'HOURS_STALLS'))];
+  if (from > state.time) {
+    const wait = el('button', 'main', text('WAIT_UNTIL', clock(from)));
+    wait.id = 'wait';
+    wait.addEventListener('click', () => {
+      waitUntil(state, from);
+      audio.play('select');
+      game.save();
+      openTarget('town', target);
+    });
+    rows.push(wait);
+  }
+  showSheet(text(title), rows, [backButton(back)], back);
+}
+
 function openTarget(place: PlaceName, target: Target) {
   if (target.startsWith('guest')) return showGuest(Number(target.slice(5)));
+  if (isShut(target)) return showShut(target, target === 'inn' ? 'PLACE_INN' : target === 'foodStall' ? 'PLACE_FOOD_STALL' : 'PLACE_SMITH_STALL');
   switch (target) {
+    case 'office': return showOffice();
     case 'forge': return showForge();
     case 'orders': return showOrders();
     case 'board': return showBoard();
@@ -336,7 +394,7 @@ function showForge(message = '') {
   const rows = [...bySkill, nails].map((product) => {
     const open = unlocked(state, product);
     const costs = open
-      ? el('span', 'costs', amount('energy', forgeEnergy(state, product)), amount('iron', product.iron), amount('wood', product.wood))
+      ? el('span', 'costs', took(forgeMinutes(state, product)), amount('iron', product.iron), amount('wood', product.wood))
       : el('span', 'costs', icon('lock'), text('NEEDS_SKILL', product.skillLevel));
     const button = el('button', open ? 'product' : 'product closed', piece(product.id), el('span', 'info', text(productText[product.id]), product === nails && el('small', '', text('NAILS_USE')), costs));
     button.id = `forge-${product.id}`;
@@ -371,7 +429,7 @@ function showVariants(product: Product, message = '') {
     const need = materials(product, variant);
     const names = [text(variant & STEEL ? 'VARIANT_STEEL' : 'VARIANT_IRON'), ...(variant & DECORATED ? [text('VARIANT_DECORATED')] : [])];
     const button = el('button', canForge(state, product, variant) === 'ok' ? 'variant main' : 'variant', names.join(', '),
-      el('span', 'costs', amount('energy', forgeEnergy(state, product)), ...(['iron', 'steel', 'copper', 'wood'] as const).map((good) => need[good] > 0 && amount(good, need[good]))),
+      el('span', 'costs', took(forgeMinutes(state, product)), ...(['iron', 'steel', 'copper', 'wood'] as const).map((good) => need[good] > 0 && amount(good, need[good]))),
       variant > 0 && el('small', '', text('VARIANT_PRICE', Math.round(variantPercent(variant) - 100))));
     button.id = `variant-${variant}`;
     button.addEventListener('click', () => {
@@ -449,14 +507,14 @@ const toMap = () => showPlace('map');
 
 function showGathering(kind: GatheringKind, message = '', afterGame = false) {
   const mining = kind === 'mine';
-  const { energy } = mining ? mine : forest;
+  const minutes = duration(game.state, (mining ? mine : forest).minutes);
   const banner = el('div', 'banner');
   banner.style.backgroundImage = `url("${pictures[mining ? 'bg_mine' : 'bg_forest'].src}")`;
-  const begin = el('button', 'main begin', text(mining ? 'MINE_START' : 'FOREST_START'), amount('energy', energy));
+  const begin = el('button', 'main begin', text(mining ? 'MINE_START' : 'FOREST_START'), took(minutes));
   begin.addEventListener('click', () => {
-    if (game.state.energy < energy) {
+    if (!fits(game.state, minutes)) {
       audio.play('hit_poor');
-      showGathering(kind, text('NO_ENERGY'));
+      showGathering(kind, text('NO_TIME'));
       return;
     }
     audio.play('select');
@@ -483,7 +541,7 @@ function takeWater() {
   const drawn = drawWater(game.state);
   audio.play(drawn ? 'splash' : 'hit_poor');
   if (drawn) game.save();
-  showPlace('well', drawn ? wellMessage() : text(game.state.goods.water < balance.maxWater ? 'NO_ENERGY' : 'WELL_FULL'));
+  showPlace('well', drawn ? wellMessage() : text(game.state.goods.water < balance.maxWater ? 'NO_TIME' : 'WELL_FULL'));
 }
 
 // ---------- Pracovný stôl ----------
@@ -491,11 +549,11 @@ function takeWater() {
 const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN', furnace: 'FURNACE_UPGRADE', anvil: 'ANVIL_UPGRADE' };
 const strikes = (product: Product, level: number) => product.spots.reduce((sum, { hits }) => sum + balance.anvilHits(hits, level), 0);
 const upgradeProblem: Record<Exclude<UpgradeCheck, 'ok'>, TextKey> = {
-  finished: 'UPGRADE_FINISHED', debt: 'DEBT_FIRST', no_reputation: 'NO_NAME', no_money: 'NO_MONEY', no_material: 'NO_MATERIAL', no_energy: 'NO_ENERGY',
+  finished: 'UPGRADE_FINISHED', debt: 'DEBT_FIRST', no_reputation: 'NO_NAME', no_money: 'NO_MONEY', no_material: 'NO_MATERIAL', no_time: 'NO_TIME',
 };
 const upgradeEffect = (upgrade: Upgrade, level: number) =>
   upgrade === 'prestige' ? text('PRESTIGE_EFFECT', level * balance.prestigeRewardPercent, balance.orderPlaces(level))
-  : upgrade === 'comfort' ? text('COMFORT_EFFECT', level * balance.comfortEnergyPercent, level * balance.comfortSleepEnergy)
+  : upgrade === 'comfort' ? text('COMFORT_EFFECT', level * balance.comfortTimePercent, level * balance.comfortMorning)
   : upgrade === 'design' ? text('DESIGN_EFFECT', level * balance.designPricePercent)
   : upgrade === 'anvil' ? text('ANVIL_EFFECT', strikes(products[0], level), strikes(products[1], level))
   : text('FURNACE_EFFECT', balance.furnaceBatches(level));
@@ -529,7 +587,7 @@ function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) =
   });
   card.append(
     el('span', '', text('NEXT_LEVEL', upgradeEffect(upgrade, level + 1))),
-    el('span', 'costs', amount('energy', balance.buildEnergy), amount('money', cost.money), cost.wood > 0 && amount('wood', cost.wood), amount('iron', cost.iron), cost.copper > 0 && amount('copper', cost.copper)),
+    el('span', 'costs', took(duration(game.state, balance.buildMinutes)), amount('money', cost.money), cost.wood > 0 && amount('wood', cost.wood), amount('iron', cost.iron), cost.copper > 0 && amount('copper', cost.copper)),
     ...(cost.reputation ? [el('span', '', text('NAME_NEEDED', cost.reputation))] : []),
     button,
   );
@@ -655,7 +713,7 @@ function taskEffect(task: Task, worker: Worker): Node {
   if (task === 'forest') return el('span', 'costs', amount('wood', `+${cutInDay(level)}`));
   return el('small', '',
     task === 'rest' ? text('EFFECT_REST')
-    : task === 'help' ? text('EFFECT_HELP', balance.helperEnergyPercent(level), 100 - balance.helperCoolingPercent(level))
+    : task === 'help' ? text('EFFECT_HELP', balance.helperTimePercent(level), 100 - balance.helperCoolingPercent(level))
     : task === 'yard' ? text('EFFECT_YARD', balance.yardCareFood(level))
     : text('EFFECT_SELL', balance.workerSales(level), balance.workerPricePercent(level) - 100));
 }
@@ -719,11 +777,11 @@ function usePlot(plot: number) {
   if (harvest(state, plot)) message = text('HARVESTED', balance.vegetablesFood);
   else if (state.plots[plot]) {
     const left = vegetablesLeft(state, plot);
-    message = left ? text('GROWING', left) : text('NO_ENERGY');
+    message = left ? text('GROWING', left) : text('NO_TIME');
     done = false;
   } else if (plant(state, plot)) message = text('PLANTED', balance.vegetablesDays);
   else {
-    message = text(state.goods.seeds ? 'NO_ENERGY' : 'NO_SEEDS');
+    message = text(state.goods.seeds ? 'NO_TIME' : 'NO_SEEDS');
     done = false;
   }
   audio.play(done ? 'chop' : 'hit_poor', 0.6);
@@ -735,12 +793,12 @@ const buildingText = { coop: ['PLACE_COOP', 'BUILD_COOP'], shed: ['PLACE_SHED', 
 
 function showBuild(building: Building, message = '') {
   const { wood, nails: nailsCost } = buildings[building];
-  const button = el('button', 'main begin', text('BUILD'), el('span', 'costs', amount('energy', balance.buildEnergy), amount('wood', wood), amount('nails', nailsCost)));
+  const button = el('button', 'main begin', text('BUILD'), el('span', 'costs', took(duration(game.state, balance.buildMinutes)), amount('wood', wood), amount('nails', nailsCost)));
   button.addEventListener('click', () => {
     if (!build(game.state, building)) {
       audio.play('hit_poor');
       const { goods: have } = game.state;
-      showBuild(building, text(have.wood < wood || have.nails < nailsCost ? 'NO_MATERIAL' : 'NO_ENERGY'));
+      showBuild(building, text(have.wood < wood || have.nails < nailsCost ? 'NO_MATERIAL' : 'NO_TIME'));
       return;
     }
     audio.play('finish');
@@ -759,11 +817,11 @@ function showAnimals(building: Building, message = '') {
     if (!animal) return el('div', 'row', el('span', 'info', text('EMPTY_PLACE'), el('small', '', text('EMPTY_ABOUT'))));
     const meat = meatOf(animal.kind, animalAge(state, animal));
     const { gives, daily } = animals[animal.kind];
-    const button = el('button', 'narrow', text('SLAUGHTER'), amount('energy', balance.slaughterEnergy));
+    const button = el('button', 'narrow', text('SLAUGHTER'), took(duration(state, balance.slaughterMinutes)));
     button.addEventListener('click', () => {
-      if (state.energy < balance.slaughterEnergy) {
+      if (!fits(state, duration(state, balance.slaughterMinutes))) {
         audio.play('hit_poor');
-        showAnimals(building, text('NO_ENERGY'));
+        showAnimals(building, text('NO_TIME'));
         return;
       }
       audio.play('select');
@@ -784,7 +842,7 @@ function showAnimals(building: Building, message = '') {
 
 // ---------- Pec ----------
 
-const smeltProblem: Record<Exclude<SmeltCheck, 'ok'>, TextKey> = { full: 'SMELT_FULL', no_energy: 'NO_ENERGY', no_ore: 'SMELT_NO_ORE', no_wood: 'SMELT_NO_WOOD' };
+const smeltProblem: Record<Exclude<SmeltCheck, 'ok'>, TextKey> = { full: 'SMELT_FULL', no_time: 'NO_TIME', no_ore: 'SMELT_NO_ORE', no_wood: 'SMELT_NO_WOOD' };
 
 function showFurnace(message = '', afterGame = false) {
   const { state } = game;
@@ -796,7 +854,7 @@ function showFurnace(message = '', afterGame = false) {
     const counts = Array.from({ length: Math.max(free, 1) }, (_, index) => index + 1).filter((count) => count === 1 || canSmelt(state, metal, count) === 'ok');
     const buttons = counts.map((count) => {
       const button = el('button', canSmelt(state, metal, count) === 'ok' ? 'begin main' : 'begin', text('SMELT_LOAD', count),
-        el('span', 'costs', amount('energy', smeltEnergy(state, count)), amount(ore, count * balance.smeltOre), amount('wood', count * balance.smeltWood)));
+        el('span', 'costs', took(smeltMinutes(state, count)), amount(ore, count * balance.smeltOre), amount('wood', count * balance.smeltWood)));
       button.dataset.key = `smelt-${metal}-${count}`;
       button.addEventListener('click', () => {
         const check = canSmelt(state, metal, count);
@@ -819,7 +877,7 @@ function showFurnace(message = '', afterGame = false) {
   });
   const steelButtons = Array.from({ length: Math.max(free, 1) }, (_, index) => index + 1).filter((count) => count === 1 || canMakeSteel(state, count) === 'ok').map((count) => {
     const button = el('button', canMakeSteel(state, count) === 'ok' ? 'begin main' : 'begin', text('SMELT_LOAD', count),
-      el('span', 'costs', amount('energy', smeltEnergy(state, count)), amount('iron', count * balance.steelIron), amount('wood', count * balance.steelWood)));
+      el('span', 'costs', took(smeltMinutes(state, count)), amount('iron', count * balance.steelIron), amount('wood', count * balance.steelWood)));
     button.dataset.key = `steel-${count}`;
     button.addEventListener('click', () => {
       const check = canMakeSteel(state, count);
@@ -1008,12 +1066,12 @@ function showBoard(message = '', afterGame = false) {
   const cards: Node[] = [];
   if (job) {
     const [least, most] = balance.jobPay[job.kind];
-    const button = el('button', canDoJob(state) ? 'main begin' : 'begin', text(job.kind === 'sharpen' ? 'BUTTON_SHARPEN' : 'BUTTON_REPAIR'), amount('energy', balance.jobEnergy[job.kind]));
+    const button = el('button', canDoJob(state) ? 'main begin' : 'begin', text(job.kind === 'sharpen' ? 'BUTTON_SHARPEN' : 'BUTTON_REPAIR'), took(jobMinutes(state, job)));
     button.dataset.key = 'job';
     button.addEventListener('click', () => {
       if (!canDoJob(state)) {
         audio.play('hit_poor');
-        showBoard(text('NO_ENERGY'));
+        showBoard(text('NO_TIME'));
         return;
       }
       audio.play('select');
@@ -1071,25 +1129,31 @@ function showJobResult({ total, quality, product, forging, grinding }: SmithingS
 // ---------- Spánok ----------
 
 function askSleep(place: PlaceName) {
-  if (game.state.goods.meat) showSupper(place);
-  else if (!game.state.energy) goSleep(place);
-  else ask(text('SLEEP_QUESTION'), text('SLEEP_DETAIL', game.state.energy), 'SLEEP_YES', () => goSleep(place), () => showPlace(place));
+  const { state } = game;
+  if (state.goods.meat) showSupper(place);
+  else if (state.time >= balance.dayEnd && !state.tax) goSleep(place);
+  else ask(text('SLEEP_QUESTION'), sleepDetail().join(' '), 'SLEEP_YES', () => goSleep(place), () => showPlace(place));
 }
+
+const sleepDetail = () => [
+  ...(game.state.tax ? [text('SLEEP_TAX', game.state.tax, balance.taxPenalty)] : []),
+  ...(game.state.time < balance.dayEnd ? [text('SLEEP_DETAIL', clock(game.state.time), span(balance.dayEnd - game.state.time))] : []),
+];
 
 /** Pýta sa, iba keď je mäso. Bežné jedlo sa zje samo. */
 function showSupper(place: PlaceName) {
   const { state } = game;
   const back = () => showPlace(place);
-  const meal = (supper: Supper, label: string, energy = 0) => {
-    const button = el('button', 'begin', label, ...(energy ? [amount('energy', `+${energy}`)] : []));
+  const meal = (supper: Supper, label: string, effect: string) => {
+    const button = el('button', 'task', label, el('small', '', effect));
     button.addEventListener('click', () => goSleep(place, supper));
     return button;
   };
   showSheet(text('SUPPER'), [
-    ...(state.energy ? [el('p', 'detail', text('SLEEP_DETAIL', state.energy))] : []),
-    meal('meat', text('GOOD_MEAT'), balance.meatEnergy),
-    ...(['food', 'eggs', 'milk'] as const).filter((good) => state.goods[good]).map((good) => meal(good, text(goodText[good]), balance.foodEnergy)),
-    meal('nothing', text('SUPPER_NOTHING')),
+    ...sleepDetail().map((line) => el('p', 'detail', line)),
+    meal('meat', text('GOOD_MEAT'), text('MEAL_FASTER', balance.meatFaster)),
+    ...(['food', 'eggs', 'milk'] as const).filter((good) => state.goods[good]).map((good) => meal(good, text(goodText[good]), text('MEAL_NORMAL'))),
+    meal('nothing', text('SUPPER_NOTHING'), text('MEAL_SLOWER', balance.hungrySlower)),
   ], [backButton(back)], back, '', ['meat', 'food', 'water']);
 }
 
@@ -1097,21 +1161,67 @@ function goSleep(place: PlaceName, supper: Supper = plainMeal(game.state)) {
   const report = sleep(game.state, random, supper);
   audio.play('select');
   game.save();
-  const { comfort } = game.state.upgrades;
-  const lines: string[] = [];
-  if (!report.ate && !report.drank && !comfort) lines.push(text('MORNING_RESTED'));
-  if (report.ate) lines.push(text('MORNING_ATE', report.mealEnergy));
-  if (report.drank) lines.push(text('MORNING_DRANK', balance.waterEnergy));
-  if (comfort) lines.push(text('MORNING_BED', comfort * balance.comfortSleepEnergy));
+  const { state } = game;
+  const day = weekday(state);
+  const lines = [text(report.overtime ? 'MORNING_LATE' : 'MORNING_UP', clock(state.time))];
+  if (report.ate && supper === 'meat') lines.push(text('MORNING_MEAT', balance.meatFaster));
+  if (!report.ate) lines.push(text('MORNING_HUNGRY', balance.hungrySlower));
+  if (!report.drank) lines.push(text('MORNING_THIRSTY', balance.thirstySlower));
+  if (day === balance.marketDay) lines.push(text('MORNING_MARKET'));
+  if (day === balance.weekendFrom) lines.push(text('MORNING_SATURDAY'));
+  if (day === balance.restDay) lines.push(text('MORNING_SUNDAY', taxSoFar(state)));
   for (const good of ['eggs', 'milk'] as const) if (report[good]) lines.push(text('MORNING_YARD', text(goodText[good]), report[good]));
   for (const metal of [...metals, 'steel'] as const) if (report.smelted[metal]) lines.push(text('MORNING_SMELTED', text(goodText[metal]), report.smelted[metal]));
   if (report.vegetables) lines.push(text('MORNING_VEGETABLES'));
-  if (report.rent) lines.push(text(report.rentPaid ? 'RENT_PAID' : 'RENT_UNPAID', report.rent));
-  if (daysToNewWeek(game.state) === 1) lines.push(text('RENT_TOMORROW', rentSoFar(game.state) + game.state.debt));
   if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
   if (report.orderFailed) lines.push(text('MORNING_FAILED', report.nameLost));
+  const next = () => (report.collector ? showCollector(report, place) : state.tax ? showTaxDay(place) : showPlace(place));
+  showSheet(text('DAY', dayName('WEEK_NAMES'), state.day), [...lines.map((line) => el('p', 'detail', line)), ...workLines(report)], [{ label: text('CONTINUE'), main: true, action: next }], next, '', ['food', 'water']);
+}
+
+// ---------- Týždeň a dane ----------
+
+const weekLines = () => (['WEEK_MONDAY', 'WEEK_WEDNESDAY', 'WEEK_SUNDAY', 'HOURS_STALLS', 'HOURS_INN'] as const).map((key) => text(key));
+
+/** Okno v pondelok ráno. */
+function showTaxDay(place: PlaceName) {
+  const { tax } = game.state;
+  const later = () => showPlace(place);
+  showSheet(text('TAX_DAY'), [
+    el('p', 'detail', text('TAX_DAY_ABOUT')), amount('money', tax), el('p', 'detail', text('TAX_DAY_WARNING', balance.taxPenalty)),
+  ], [{ label: text('TAX_GO'), main: true, action: () => showPlace('town') }, { label: text('LATER'), action: later }], later);
+}
+
+/** Okno v utorok ráno, keď sa v pondelok nezaplatilo. */
+function showCollector({ collected }: DayReport, place: PlaceName) {
+  const { debt } = game.state;
   const next = () => showPlace(place);
-  showSheet(text('DAY', game.state.day), [...lines.map((line) => el('p', 'detail', line)), ...workLines(report)], [{ label: text('CONTINUE'), main: true, action: next }], next, '', ['food', 'water']);
+  showSheet(text('COLLECTOR'), [
+    el('p', 'detail', text('COLLECTOR_ABOUT', balance.taxPenalty)), amount('money', `−${collected}`),
+    ...(debt ? [el('p', 'detail', text('COLLECTOR_DEBT', debt))] : []),
+  ], [{ label: text('CONTINUE'), main: true, action: next }], next);
+}
+
+function showOffice(message = '') {
+  const { state } = game;
+  const back = () => showPlace('town');
+  const payment = (id: string, title: TextKey, about: string, sum: number, button: TextKey, pay: (state: GameState) => boolean, done: TextKey) => {
+    const element = el('button', state.money >= sum ? 'main' : '', text(button));
+    element.id = id;
+    element.addEventListener('click', () => {
+      const paid = pay(state);
+      audio.play(paid ? 'finish' : 'hit_poor');
+      if (paid) game.save();
+      showOffice(text(paid ? done : 'NO_MONEY'));
+    });
+    return el('div', 'order', el('strong', '', text(title)), el('span', '', about), amount('money', sum), element);
+  };
+  showSheet(text('PLACE_OFFICE'), [
+    ...(state.tax ? [payment('pay-tax', 'TAX_TODAY', text('TAX_DAY_WARNING', balance.taxPenalty), state.tax, 'PAY_TAX', payTax, 'TAX_PAID')] : []),
+    ...(state.debt ? [payment('pay-debt', 'DEBT', text('DEBT_ABOUT'), state.debt, 'PAY_DEBT', payDebt, 'DEBT_PAID')] : []),
+    ...(state.tax || state.debt ? [] : [el('p', 'detail', text('OFFICE_NOTHING'))]),
+    stat(text('TAX_SO_FAR'), taxSoFar(state), text('TAX_ABOUT', balance.taxBase, balance.taxShare, state.earned)),
+  ], [backButton(back)], back, message);
 }
 
 // ---------- Prehľad dielne ----------
@@ -1131,24 +1241,20 @@ function showOverview(back: () => void, message = '') {
   const next = balance.skillLevelPoints[level];
   const { totals } = state;
   const rows: Node[] = [
-    stat(text('STATUS_DAY'), state.day, text('OVERVIEW_WEEK', daysToNewWeek(state)), 'day'),
-    stat(text('STATUS_ENERGY'), state.energy, text('USE_ENERGY'), 'energy'),
+    stat(text('STATUS_DAY'), `${dayName('WEEK_NAMES')} ${state.day}`, text('OVERVIEW_WEEK', daysToNewWeek(state)), 'day'),
+    stat(text('STATUS_TIME'), clock(state.time), text('USE_TIME', clock(balance.dayEnd), clock(balance.latest)), 'time'),
+    stat(text('PACE'), state.pace === 100 ? text('PACE_NORMAL') : signed(state.pace - 100), text('PACE_ABOUT')),
     stat(text('STATUS_MONEY'), state.money, '', 'money'),
     stat(text('STATUS_SKILL'), level, next === undefined ? '' : text('SKILL_NEXT', next - state.skillPoints), 'skill'),
     stat(text('STATUS_NAME'), state.reputation, text('USE_NAME'), 'reputation'),
-    el('h3', '', text('RENT')),
-    stat(text('RENT_DUE'), rentSoFar(state), text('RENT_ABOUT', balance.rentBase, balance.rentShare, state.earned)),
+    el('h3', '', text('WEEK')),
+    ...weekLines().map((line) => el('p', 'detail', line)),
+    el('h3', '', text('TAX')),
+    stat(text('TAX_SO_FAR'), taxSoFar(state), text('TAX_ABOUT', balance.taxBase, balance.taxShare, state.earned)),
   ];
+  if (state.tax) rows.push(stat(text('TAX_TODAY'), state.tax, text('TAX_WHERE')));
   if (state.debt) {
     rows.push(stat(text('DEBT'), state.debt, text('DEBT_ABOUT')));
-    const pay = el('button', state.money >= state.debt ? 'main' : '', text('PAY_DEBT'));
-    pay.addEventListener('click', () => {
-      const done = payDebt(state);
-      audio.play(done ? 'finish' : 'hit_poor');
-      if (done) game.save();
-      showOverview(back, text(done ? 'DEBT_PAID' : 'NO_MONEY'));
-    });
-    rows.push(pay);
   }
   rows.push(el('h3', '', text('OVERVIEW_GOODS')));
   for (const good of Object.keys(goods) as Good[]) rows.push(stat(text(goodText[good]), state.goods[good], text(goodUse[good]), good));

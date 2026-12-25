@@ -378,7 +378,13 @@ function icon(a, frame) {
   } else if (frame === 0) {
     for (let i = 0; i < 8; ++i) for (let k = 8; k < 11; ++k) for (const w of [0, 1]) a.px(11.5 + Math.cos((i * Math.PI) / 4) * k + w * 0.8, 11.5 + Math.sin((i * Math.PI) / 4) * k, 'fire', 0.75);
     disc(11.5, 11.5, 6, 'fire', (x, y) => 0.88 - (x + y - 23) * 0.02);
-  } else if (frame === 1) poly([[13, 1], [4, 13], [10, 13.5], [8, 23], [20, 9.5], [13.5, 9], [17, 1]], 'fire', (x, y) => 0.95 - y * 0.016);
+  } else if (frame === 1) {
+    // Hodiny
+    disc(11.5, 11.5, 10.5, 'brass', (x, y) => lit(x, y));
+    disc(11.5, 11.5, 7.6, 'plaster', () => 0.95);
+    for (let k = 0; k <= 5; ++k) for (const w of [0, 1]) a.px(11 + w, 11 - k, 'coal', 0.05);
+    for (let k = 0; k <= 4; ++k) for (const w of [0, 1]) a.px(11 + k, 11 + w, 'coal', 0.05);
+  }
   else if (frame === 2) disc(11.5, 11.5, 9, 'brass', (x, y) => { const d = Math.hypot(x - 11.5, y - 11.5); return d > 6 && d < 7.2 ? 0.35 : Math.abs(x - 11.5) < 1.6 || Math.abs(y - 11.5) < 1.6 ? (d < 5 ? 0.4 : lit(x, y)) : lit(x, y); });
   else if (frame === 3) {
     poly([[1, 20], [5, 10], [19, 10], [23, 20]], 'steel', (x, y) => 0.5 - (x - 12) * 0.02 - (y - 14) * 0.01);

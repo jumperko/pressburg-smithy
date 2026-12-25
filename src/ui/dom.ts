@@ -16,7 +16,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''
 }
 
 const icons = {
-  day: 'STATUS_DAY', energy: 'STATUS_ENERGY', money: 'STATUS_MONEY', iron: 'GOOD_IRON', wood: 'GOOD_WOOD',
+  day: 'STATUS_DAY', time: 'STATUS_TIME', money: 'STATUS_MONEY', iron: 'GOOD_IRON', wood: 'GOOD_WOOD',
   skill: 'STATUS_SKILL', reputation: 'STATUS_NAME', lock: 'CLOSED',
   food: 'GOOD_FOOD', water: 'GOOD_WATER', copper: 'GOOD_COPPER', meat: 'GOOD_MEAT', nails: 'GOOD_NAILS', seeds: 'GOOD_SEEDS',
   milk: 'GOOD_MILK', eggs: 'GOOD_EGGS', ironOre: 'GOOD_IRON_ORE', copperOre: 'GOOD_COPPER_ORE', settings: 'SETTINGS', steel: 'GOOD_STEEL',
@@ -31,7 +31,7 @@ export function icon(name: IconName) {
   return element;
 }
 
-/** Ikona s hodnotou, napríklad energia 80. */
+/** Ikona s hodnotou, napríklad drevo 80. */
 export const amount = (name: IconName, value: string | number) => el('span', 'amount', icon(name), String(value));
 
 export function piece(product: string) {

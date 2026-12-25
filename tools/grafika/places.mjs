@@ -343,6 +343,14 @@ export function town() {
   // Domy na námestí
   house(a, { x0: 8, x1: 96, ridge: 40, eave: 92, base: 186, seed: 810, walls: 'plaster', tile: 7, windows: [[20, 104, 20, 24], [62, 104, 20, 24], [62, 146, 20, 22]], door: [22, 24, 38] });
   house(a, { x0: 108, x1: 188, ridge: 62, eave: 108, base: 190, seed: 822, walls: 'timber', tile: 7, windows: [[122, 120, 18, 20], [156, 120, 18, 20], [122, 156, 18, 20]], door: [154, 22, 34], chimney: [164, 14, 48] });
+  // Úrad: mestský znak a červená zástava
+  a.shape(20, 134, 48, 170, (x, y) => x >= 22 && x <= 46 && y >= 135 && Math.abs(x - 34) <= 12 - Math.max(0, y - 154) * 0.9, 'cloth', (x, y) => {
+    const tower = y > 144 && y < 158 && (Math.abs(x - 34) <= 3 || (y > 149 && Math.abs(x - 34) <= 8));
+    const rim = Math.abs(x - 34) > 9.5 - Math.max(0, y - 154) * 0.9 || y < 138;
+    return rim ? ['brass', 0.75] : tower ? ['plaster', 0.95] : 0.62;
+  }, 0.02);
+  beam(a, 92, 98, 118, 101, 836, 0.05);
+  a.shape(100, 101, 118, 142, (x, y) => x >= 101 && x <= 116 && y >= 101 && y <= 141 - Math.abs(x - 108.5) * 0.9, 'roof', (x, y) => (Math.abs(x - 108.5) < 2 ? ['brass', 0.8] : 0.62 - (y - 101) * 0.004), 0.02);
   // Kostol
   wall(a, 206, 60, 262, 200, 830, 0.72, 13);
   for (let y = 60; y < 200; ++y) { a.px(206, y, 'stone', 0.04); a.px(262, y, 'stone', 0.04); }

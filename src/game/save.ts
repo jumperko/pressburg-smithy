@@ -3,7 +3,7 @@ import { ANIMAL_SLOTS, animals, balance, buildings, goods, metals, nails, produc
 import { GRADES, QUALITIES, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Candidate, type Order, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -66,6 +66,11 @@ const upgrades: Record<number, (state: Json) => Json> = {
       board: { job: { kind: 'sharpen', product: 1 }, offers: [offer ?? emptyOrder(), emptyOrder()] },
     };
   },
+  // 0.10: čas namiesto energie. Plná energia je celý deň.
+  8: ({ energy, ...state }) => ({
+    ...state, tax: 0, pace: 100,
+    time: Math.max(Math.round((balance.dayEnd - ((energy as number) / 100) * (balance.dayEnd - balance.dayStart)) / balance.timeStep) * balance.timeStep, balance.dayStart),
+  }),
 };
 
 export interface SaveStorage {
@@ -139,7 +144,8 @@ function isValid(value: Json) {
   const state = value as unknown as GameState;
   return (
     whole(state.day, 1) &&
-    whole(state.energy) &&
+    whole(state.time, 0, balance.latest) &&
+    whole(state.pace, 50, 200) &&
     whole(state.money) &&
     whole(state.skillPoints) &&
     whole(state.reputation, -1e9) &&
@@ -176,7 +182,7 @@ function isValid(value: Json) {
     state.candidates.length === balance.candidates &&
     state.candidates.every((person) => person === null || isPerson(person)) &&
     state.sold.length === products.length &&
-    [...state.sold, state.earned, state.debt, state.totals.forged, state.totals.orders, state.totals.earned].every((number) => whole(number)) &&
+    [...state.sold, state.earned, state.tax, state.debt, state.totals.forged, state.totals.orders, state.totals.earned].every((number) => whole(number)) &&
     whole(state.totals.since, 1, state.day) &&
     forEveryGood(state.trends, balance.demandMin, balance.demandMax) &&
     state.today.pieces.length === products.length &&

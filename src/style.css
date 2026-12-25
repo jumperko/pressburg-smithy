@@ -211,7 +211,7 @@ button.status.down {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 2px 14px;
+  gap: 2px 10px;
   background: var(--stone);
   box-shadow: 0 2px var(--brass), 0 4px var(--line);
 }
@@ -267,6 +267,27 @@ button.status.down {
   place-items: center;
 }
 /* Záhony sú vedľa seba, výdaj je preto pod nápisom. */
+.sign.shut {
+  color: var(--dim);
+  box-shadow: 0 0 0 2px var(--dim), 0 0 0 4px var(--line);
+}
+.sign.due {
+  background: var(--ember);
+  color: #24110a;
+}
+.daylight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+.late {
+  color: var(--ember);
+}
+#list > .amount {
+  justify-content: center;
+  font-size: 26px;
+}
 .sign.tall {
   flex-direction: column;
   gap: 0;
@@ -294,6 +315,14 @@ button.status.down {
   box-shadow: 0 0 0 2px var(--brass), 0 0 0 4px var(--line);
   font-size: clamp(15px, 5.2cqw, 21px);
   white-space: nowrap;
+}
+/* Tri záhony vedľa seba sa musia zmestiť aj na najmenší displej. */
+.sign.tall {
+  padding-inline: 1px;
+  letter-spacing: -0.02em;
+}
+.sign.tall .icon {
+  margin-right: -2px;
 }
 /* Tabuľa je pri okraji obrázka, dlhší nápis by z neho vytŕčal. */
 .spot.left {

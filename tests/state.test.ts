@@ -4,8 +4,8 @@ import { balance, goods, meatOf, nails, products, smelting, type Good } from '..
 import { Grinding, noControls, type RandomInt } from '../src/rules/smithing';
 import {
   acceptOffer, orderPlacesLeft, canMakeSteel, makeSteel, finishJob, jobProduct, matchingStock, materials, emptyOrder, STEEL, DECORATED, GRADES, addTestGoods, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, deliverOrder, drawWater,
-  buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeEnergy, harvest, newGame, plant, price, sellGood, sellPiece,
-  type GameState, batchesLeft, canSmelt, finishSmelting, smeltEnergy, dailyWages, dismiss, glut, knows, payDebt, rentSoFar, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
+  buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeMinutes, harvest, newGame, plant, price, sellGood, sellPiece,
+  type GameState, batchesLeft, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
 } from '../src/rules/state';
 
 export function seeded(seed = 1): RandomInt {
@@ -24,18 +24,19 @@ const pieces = (...counts: number[]) => Array.from({ length: GRADES }, (_, grade
 describe('hospodárenie', () => {
   it('nová hra', () => {
     const state = newGame(seeded());
-    expect(state).toMatchObject({ day: 1, energy: 100, money: 0, goods: { iron: 5, wood: 5, food: 2, water: 2, copper: 0, meat: 0, nails: 0, seeds: 0 } });
+    expect(state).toMatchObject({ day: 1, time: 360, pace: 100, tax: 0, money: 0, goods: { iron: 5, wood: 5, food: 2, water: 2, copper: 0, meat: 0, nails: 0, seeds: 0 } });
     expect(unlocked(state, horseshoe)).toBe(true);
     expect(unlocked(state, sword)).toBe(false);
   });
 
-  it('energia, železo a drevo obmedzujú kovanie', () => {
+  it('čas, železo a drevo obmedzujú kovanie', () => {
     const state = newGame(seeded());
     for (let i = 0; i < 5; ++i) finishForging(state, horseshoe, COMMON);
-    expect(state).toMatchObject({ energy: 0, goods: { iron: 0, wood: 0 } });
-    expect(canForge(state, horseshoe)).toBe('no_energy');
+    expect(state).toMatchObject({ time: 16 * 60, goods: { iron: 0, wood: 0 } });
+    state.time = 20 * 60 + 5;
+    expect(canForge(state, horseshoe)).toBe('no_time');
     sleep(state, seeded(), 'nothing');
-    expect(state.energy).toBe(110);
+    expect(state).toMatchObject({ time: 6 * 60 + 5, pace: 115 });
     expect(canForge(state, horseshoe)).toBe('no_iron');
     state.goods.iron = 9;
     expect(canForge(state, horseshoe)).toBe('no_wood');
@@ -183,21 +184,21 @@ describe('zákazky', () => {
     }
   });
 
-  it('drobná práca berie energiu a platí hneď podľa presnosti', () => {
+  it('drobná práca zaberie čas a platí hneď podľa presnosti', () => {
     const state = newGame(seeded());
     state.board.job = { kind: 'sharpen', product: 1 };
     expect(jobProduct(state.board.job)).toMatchObject({ spots: [], quenchDips: 0, grindFrames: 240 });
     expect(finishJob(state, 100)).toBe(14);
-    expect(state).toMatchObject({ energy: 95, money: 14, earned: 14, goods: { iron: 5, wood: 5 } });
+    expect(state).toMatchObject({ time: 390, money: 14, earned: 14, goods: { iron: 5, wood: 5 } });
     expect(finishJob(state, 100)).toBe(0);
     state.board.job = { kind: 'repair', product: 0 };
     expect(jobProduct(state.board.job)).toMatchObject({ quenchDips: 0, grindFrames: 0 });
     expect(jobProduct(state.board.job).spots.map((spot) => spot.hits)).toEqual([1, 1, 1, 1]);
-    state.energy = 9;
+    state.time = 22 * 60 - 59;
     expect(finishJob(state, 0)).toBe(0);
-    state.energy = 10;
+    state.time = 21 * 60;
     expect(finishJob(state, 0)).toBe(12);
-    expect(state.energy).toBe(0);
+    expect(state.time).toBe(22 * 60);
   });
 });
 
@@ -227,7 +228,7 @@ describe('výrobky a materiál', () => {
     const state = newGame(seeded());
     expect(canMakeSteel(state)).toBe('ok');
     expect(makeSteel(state)).toBe(2);
-    expect(state).toMatchObject({ energy: 90, goods: { iron: 1, wood: 1, steel: 0 } });
+    expect(state).toMatchObject({ time: 420, goods: { iron: 1, wood: 1, steel: 0 } });
     expect([canMakeSteel(state), canSmelt(state, 'iron')]).toEqual(['full', 'full']);
     expect(sleep(state, seeded()).smelted.steel).toBe(2);
     expect(state).toMatchObject({ goods: { steel: 2 }, furnace: { batches: 0, steel: 0 } });
@@ -246,10 +247,10 @@ describe('vylepšenia', () => {
     state.goods.wood = 15;
     expect(buyUpgrade(state, 'comfort')).toBe(true);
     expect(state).toMatchObject({ money: 0, reputation: 2, goods: { wood: 0, iron: 3 }, upgrades: { comfort: 1 } });
-    expect([forgeEnergy(state, horseshoe), forgeEnergy(state, sword)]).toEqual([18, 36]);
+    expect([forgeMinutes(state, horseshoe), forgeMinutes(state, sword)]).toEqual([110, 215]);
     Object.assign(state.goods, { food: 0, water: 0 });
     sleep(state, seeded());
-    expect(state.energy).toBe(105);
+    expect(state).toMatchObject({ time: 330, pace: 125 });
     expect(price(state, 0, 1)).toBe(24);
     state.upgrades.design = 3;
     expect(price(state, 0, 1)).toBe(27);
@@ -273,7 +274,7 @@ describe('dvor', () => {
   it('klince: viac kusov z jedného železa, polovica bodov', () => {
     const state = newGame(seeded());
     expect(finishForging(state, nails, COMMON)).toBe(1);
-    expect(state).toMatchObject({ energy: 90, goods: { nails: 8, iron: 4, wood: 4 }, stock: products.map(() => pieces()) });
+    expect(state).toMatchObject({ time: 420, goods: { nails: 8, iron: 4, wood: 4 }, stock: products.map(() => pieces()) });
     expect([0, 50, 75, 95].map((score) => finishForging(state, nails, score))).toEqual([1, 1, 2, 2]);
   });
 
@@ -304,9 +305,9 @@ describe('dvor', () => {
     expect(state.goods.meat).toBe(15);
     state.goods.water = 0;
     sleep(state, random, 'meat');
-    expect(state).toMatchObject({ energy: 140, goods: { meat: 14, food: 3, eggs: 5, milk: 4 } });
+    expect(state).toMatchObject({ pace: 100, goods: { meat: 14, food: 3, eggs: 5, milk: 4 } });
     sleep(state, random, 'nothing');
-    expect(state).toMatchObject({ energy: 100, goods: { meat: 14 } });
+    expect(state).toMatchObject({ pace: 125, goods: { meat: 14 } });
     for (let day = 0; day < 100; ++day) sleep(state, random);
     expect(state.animals.map((animal) => animal?.kind)).toEqual([undefined, 'chicken', 'chicken', 'cow', undefined]);
     expect([state.goods.food, state.goods.eggs, state.goods.milk]).toEqual([0, 99, 99]);
@@ -389,17 +390,17 @@ describe('zamestnanci', () => {
     expect(deliverOrder(state, 0)).toBe(true);
   });
 
-  it('pomocník šetrí energiu, dnes už úlohu nezmení a mzdu dostane', () => {
+  it('pomocník šetrí čas, dnes už úlohu nezmení a mzdu dostane', () => {
     const { state, random, workers } = crew();
     setTask(state, 0, 'help');
     setTask(state, 1, 'help');
     workers[0]!.level = 5;
     expect(helperOf(state)).toBe(workers[0]);
-    expect(forgeEnergy(state, horseshoe)).toBe(16);
+    expect(forgeMinutes(state, horseshoe)).toBe(95);
     state.upgrades.comfort = 3;
-    expect(forgeEnergy(state, horseshoe)).toBe(10);
+    expect(forgeMinutes(state, horseshoe)).toBe(60);
     finishForging(state, horseshoe, COMMON);
-    expect(state.energy).toBe(90);
+    expect(state.time).toBe(420);
     expect([setTask(state, 0, 'mine'), setTask(state, 1, 'rest')]).toEqual([false, true]);
     expect(sleep(state, random)).toMatchObject({ wages: 8, work: [{ task: 'help', result: 'worked' }] });
     expect(setTask(state, 0, 'mine')).toBe(true);
@@ -411,7 +412,7 @@ describe('zamestnanci', () => {
     state.money = 7;
     const results = [1, 2, 3].map(() => {
       const [work] = sleep(state, random).work;
-      expect([helperOf(state), forgeEnergy(state, horseshoe)]).toEqual([null, 20]);
+      expect([helperOf(state), forgeMinutes(state, horseshoe)]).toEqual([null, duration(state, 120)]);
       return work.result;
     });
     expect(results).toEqual(['not_paid', 'not_paid', 'left']);
@@ -537,28 +538,41 @@ describe('trh a činža', () => {
     expect(glut(state, 1)).toBe(0);
   });
 
-  it('platí sa na začiatku týždňa: 50 a štvrtina tržieb', () => {
+  it('v pondelok treba zaplatiť na úrade 50 a štvrtinu tržieb', () => {
     const state = newGame(seeded());
     Object.assign(state, { money: 1000, earned: 801 });
-    expect([daysToNewWeek(state), rentSoFar(state)]).toEqual([7, 250]);
-    const reports = Array.from({ length: 7 }, () => sleep(state, seeded()));
-    expect(reports.map((report) => report.rent)).toEqual([0, 0, 0, 0, 0, 0, 250]);
-    expect(reports[6].rentPaid).toBe(true);
-    expect(state).toMatchObject({ day: 8, money: 750, earned: 0, debt: 0 });
+    expect([daysToNewWeek(state), taxSoFar(state), payTax(state)]).toEqual([7, 250, false]);
+    for (let day = 0; day < 7; ++day) sleep(state, seeded());
+    expect(state).toMatchObject({ day: 8, money: 1000, earned: 0, tax: 250, debt: 0 });
+    expect([payTax(state), payTax(state)]).toEqual([true, false]);
+    expect(sleep(state, seeded())).toMatchObject({ collector: false, collected: 0 });
+    expect(state).toMatchObject({ money: 750, tax: 0, debt: 0 });
   });
 
-  it('bez peňazí vznikne dlh, ktorý zakáže najímať a vylepšovať, kým sa nesplatí', () => {
+  it('kto nezaplatí, tomu vyberač v utorok vezme o 10 % viac', () => {
     const state = newGame(seeded());
-    state.money = 49;
-    state.day = 7;
-    expect(sleep(state, seeded())).toMatchObject({ rent: 50, rentPaid: false });
-    expect(state).toMatchObject({ money: 49, debt: 50 });
-    expect([payDebt(state), hire(state, 0), canUpgrade(state, 'comfort')]).toEqual([false, false, 'debt']);
+    Object.assign(state, { day: 7, money: 1000, earned: 801 });
+    sleep(state, seeded());
+    expect(sleep(state, seeded())).toMatchObject({ collector: true, collected: 275 });
+    expect(state).toMatchObject({ day: 9, money: 725, tax: 0, debt: 0 });
+  });
+
+  it('čo vyberač nenájde, je dlh a zakáže najímať a vylepšovať, kým sa nesplatí', () => {
+    const state = newGame(seeded());
+    Object.assign(state, { day: 7, money: 20 });
+    sleep(state, seeded());
+    expect([payTax(state), hire(state, 0)]).toEqual([false, true]);
+    expect(sleep(state, seeded())).toMatchObject({ collected: 20 });
+    expect(state).toMatchObject({ money: 0, debt: 35 });
+    expect([payDebt(state), hire(state, 1), canUpgrade(state, 'comfort')]).toEqual([false, false, 'debt']);
+    // Ďalší nezaplatený týždeň: 35 + 55.
     state.day = 14;
-    expect(sleep(state, seeded())).toMatchObject({ rent: 100, rentPaid: false });
+    sleep(state, seeded());
+    sleep(state, seeded());
+    expect(state.debt).toBe(90);
     state.money = 120;
-    expect([payDebt(state), payDebt(state), hire(state, 0)]).toEqual([true, false, true]);
-    expect(state).toMatchObject({ money: 20, debt: 0 });
+    expect([payDebt(state), payDebt(state)]).toEqual([true, false]);
+    expect(state).toMatchObject({ money: 30, debt: 0 });
   });
 
   it('tržby sú predaj aj zákazky, nie skúšobné peniaze', () => {
@@ -643,7 +657,7 @@ describe('denný dopyt a ponuka', () => {
     const state = newGame(seeded());
     Object.assign(state.goods, { food: 1, eggs: 1, milk: 1, water: 0 });
     for (const left of [[0, 1, 1], [0, 0, 1], [0, 0, 0]]) {
-      expect(sleep(state, seeded())).toMatchObject({ ate: true, mealEnergy: 20 });
+      expect(sleep(state, seeded())).toMatchObject({ ate: true });
       expect([state.goods.food, state.goods.eggs, state.goods.milk]).toEqual(left);
     }
     expect(sleep(state, seeded()).ate).toBe(false);
@@ -661,7 +675,7 @@ describe('pec', () => {
     for (const [score, bars] of [[0, 2], [49, 2], [50, 3], [79, 3], [80, 4], [100, 4]]) {
       const state = loaded();
       expect(finishSmelting(state, 'iron', 1, score)).toBe(bars);
-      expect(state).toMatchObject({ energy: 90, goods: { ironOre: 14, wood: 8, iron: 0 } });
+      expect(state).toMatchObject({ time: 420, goods: { ironOre: 14, wood: 8, iron: 0 } });
       expect(sleep(state, seeded()).smelted).toEqual({ iron: bars, copper: 0, steel: 0 });
       expect([state.goods.iron, batchesLeft(state)]).toEqual([bars, 1]);
     }
@@ -739,7 +753,7 @@ describe('pec', () => {
   });
 });
 
-describe('energia', () => {
+describe('čas', () => {
   const ready = () => {
     const state = newGame(seeded());
     Object.assign(state, { day: 10, money: 999, plots: [1, 0, 0], buildings: { coop: true, shed: false }, animals: [{ kind: 'chicken', boughtDay: 1 }, null, null, null, null] });
@@ -747,44 +761,99 @@ describe('energia', () => {
     return state;
   };
   const works: [string, number, (state: GameState) => unknown][] = [
-    ['tavenie', 10, (state) => canSmelt(state, 'iron') === 'ok' && finishSmelting(state, 'iron', 1, 90)],
-    ['sadenie', 4, (state) => plant(state, 1)],
-    ['zber', 4, (state) => harvest(state, 0)],
-    ['voda', 2, (state) => drawWater(state)],
-    ['stavba', 20, (state) => build(state, 'shed')],
-    ['vylepšenie', 20, (state) => buyUpgrade(state, 'comfort')],
-    ['zabitie zvieraťa', 5, (state) => slaughter(state, 0)],
+    ['tavenie', 60, (state) => canSmelt(state, 'iron') === 'ok' && finishSmelting(state, 'iron', 1, 90)],
+    ['sadenie', 25, (state) => plant(state, 1)],
+    ['zber', 25, (state) => harvest(state, 0)],
+    ['voda', 10, (state) => drawWater(state)],
+    ['stavba', 120, (state) => build(state, 'shed')],
+    ['vylepšenie', 120, (state) => buyUpgrade(state, 'comfort')],
+    ['zabitie zvieraťa', 30, (state) => slaughter(state, 0)],
   ];
 
-  it.each(works)('%s berie %d a unavený ju neurobí', (_, energy, work) => {
+  it.each(works)('%s trvá %d minút a po 22:00 sa už neskončí', (_, minutes, work) => {
     const state = ready();
-    state.energy = energy;
+    state.time = 22 * 60 - minutes;
     expect(work(state)).toBeTruthy();
-    expect(state.energy).toBe(0);
-    const tired = ready();
-    tired.energy = energy - 1;
-    const before = structuredClone(tired);
-    expect(work(tired)).toBeFalsy();
-    expect(tired).toEqual(before);
+    expect(state.time).toBe(22 * 60);
+    const late = ready();
+    late.time = 22 * 60 - minutes + 5;
+    const before = structuredClone(late);
+    expect(work(late)).toBeFalsy();
+    expect(late).toEqual(before);
   });
 
-  it('pomocník pri peci šetrí energiu a pomocník na dvore ju kováčovi neberie', () => {
+  it('pomocník pri peci šetrí čas a pomocník na dvore ho kováčovi neberie', () => {
     const state = ready();
     hire(state, 0);
     Object.assign(state.workers[0]!, { task: 'help', level: 5 });
-    expect([smeltEnergy(state, 1), smeltEnergy(state, 2)]).toEqual([8, 16]);
+    expect([smeltMinutes(state, 1), smeltMinutes(state, 2)]).toEqual([50, 95]);
     setTask(state, 0, 'yard');
-    state.energy = 0;
     sleep(state, seeded(), 'nothing');
     expect(state.plots.every((planted) => planted === 10)).toBe(true);
-    expect(state.energy).toBe(110);
+    expect(state.time).toBe(6 * 60);
   });
 
-  it('obchod a zákazky sú zadarmo', () => {
+  it('o nadčas sa ráno vstáva neskôr, posteľ pridá pol hodiny za úroveň', () => {
+    const state = newGame(seeded());
+    state.time = 21 * 60 + 30;
+    expect(sleep(state, seeded()).overtime).toBe(90);
+    expect(state.time).toBe(7 * 60 + 30);
+    state.upgrades.comfort = 3;
+    sleep(state, seeded());
+    expect(state.time).toBe(4 * 60 + 30);
+  });
+
+  it('hlad +15 %, smäd +10 %, mäso −10 %', () => {
+    const paces = ([['food', 1], ['nothing', 1], ['food', 0], ['nothing', 0], ['meat', 1]] as const).map(([supper, water]) => {
+      const state = newGame(seeded());
+      Object.assign(state.goods, { water, meat: 1 });
+      sleep(state, seeded(), supper);
+      return [state.pace, duration(state, 120)];
+    });
+    expect(paces).toEqual([[100, 120], [115, 140], [110, 130], [125, 150], [90, 110]]);
+  });
+
+  it('obchod a zákazky čas neberú', () => {
     const state = ready();
-    state.energy = 0;
     expect([buyGood(state, 'iron'), sellGood(state, 'iron')]).toEqual([true, true]);
-    expect(state.energy).toBe(0);
+    expect(state.time).toBe(360);
+  });
+});
+
+describe('týždeň', () => {
+  it('stánky 8 až 18 okrem nedele, hostinec večer a cez víkend celý deň', () => {
+    const state = newGame(seeded());
+    const open = (place: 'stalls' | 'inn') => [1, 2, 3, 4, 5, 6, 7].map((day) => {
+      state.day = day;
+      return [7 * 60 + 55, 8 * 60, 16 * 60 + 55, 17 * 60, 17 * 60 + 55, 18 * 60, 22 * 60].map((time) => ((state.time = time), Number(isOpen(state, place)))).join('');
+    });
+    expect(open('stalls')).toEqual([...Array(6).fill('0111100'), '0000000']);
+    expect(open('inn')).toEqual([...Array(5).fill('0001111'), '1111111', '1111111']);
+    expect([weekday(state), openHours(state, 'stalls')]).toEqual([6, null]);
+  });
+
+  it('v stredu príde o polovicu viac kupcov', () => {
+    const state = newGame(seeded());
+    state.demand = none();
+    const customers = [2, 3, 4].map((day) => ((state.day = day), [customersToday(state, 0), customersToday(state, 1), buyersLeft(state, 'iron')]));
+    expect(customers[1]).toEqual([9, 3, Math.round(goods.iron.customers * 1.5)]);
+    expect(customers[0]).toEqual(customers[2]);
+  });
+
+  it('počkať sa dá iba dopredu a najviac do 22:00', () => {
+    const state = newGame(seeded());
+    expect([waitUntil(state, 480), waitUntil(state, 480), waitUntil(state, 22 * 60 + 5)]).toEqual([true, false, false]);
+    expect(state.time).toBe(480);
+  });
+
+  it('v nedeľu nepredáva ani pomocník a mzdu nedostane', () => {
+    const state = newGame(seeded());
+    Object.assign(state, { day: 7, money: 100 });
+    hire(state, 0);
+    setTask(state, 0, 'sell');
+    state.stock[0] = pieces(0, 5);
+    expect(sleep(state, seeded())).toMatchObject({ wages: 0, work: [{ result: 'nothing_to_do' }] });
+    expect(state.stock[0][1]).toBe(5);
   });
 });
 
@@ -795,14 +864,18 @@ describe('dlhá hra', () => {
       let weeks = 0;
     for (let day = 0; day < 300; ++day) {
       // Bez materiálu a peňazí pomôže baňa a les, aj keď sa netrafí ani raz.
-      while (state.goods.ironOre < 6 && state.energy >= 15) finishMining(state, 0);
-      while (state.goods.wood < 4 && state.energy >= 10) finishCutting(state, 0);
+      while (state.goods.ironOre < 6 && state.time < 19 * 60) finishMining(state, 0);
+      while (state.goods.wood < 4 && state.time < 19 * 60) finishCutting(state, 0);
       if (canSmelt(state, 'iron') === 'ok') finishSmelting(state, 'iron', 1, 0);
       while (canForge(state, horseshoe) === 'ok') finishForging(state, horseshoe, 0);
-      while (sellPiece(state, 0, 0));
-      buyGood(state, 'food');
+      if (openHours(state, 'stalls')) {
+        while (sellPiece(state, 0, 0));
+        buyGood(state, 'food');
+      }
+      payTax(state);
+      payDebt(state);
       expect(state.money).toBeGreaterThanOrEqual(0);
-      expect(state.energy).toBeGreaterThanOrEqual(0);
+      expect(state.time).toBeLessThanOrEqual(22 * 60);
       const report = sleep(state, random);
       weeks += Number(report.newWeek);
       for (const demand of state.demand) {
