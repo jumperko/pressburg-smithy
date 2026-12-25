@@ -1,6 +1,6 @@
 // Pohyblivé obrázky, snímky pod sebou. Rozmery číta hra z grafika.json.
 import { Art, clamp, fbm, noise, smooth } from './art.mjs';
-import { beam, cells, grain, hash, randoms, rivet } from './parts.mjs';
+import { barrel, beam, cells, grain, hash, randoms, rivet } from './parts.mjs';
 import { LOOKS, bust, small } from './people.mjs';
 import { box, house } from './places.mjs';
 
@@ -213,16 +213,20 @@ function tool(a, index) {
 }
 
 /** Záhon: prázdny, zasiaty, rastie, zrelý. */
-function plot(a, frame) {
+/** Prázdny, zasiaty, rastie, zrelý, poliaty (4, 5) a vädnúci (6, 7) zasiaty a rastúci. */
+function plot(a, picture) {
+  const wet = picture === 4 || picture === 5, wilted = picture > 5;
+  const frame = picture > 3 ? 1 + (picture % 2) : picture;
+  const green = wilted ? 'brass' : 'leaf';
   a.shape(0, 14, 127, 99, (x, y) => { const e = Math.min(x, 127 - x) + Math.min(y - 14, 99 - y); return e >= 5; }, 'dirt', (x, y) => {
     const furrow = (y - 16) % 20;
-    return (furrow < 5 ? 0.12 : furrow < 9 ? 0.5 : 0.36) + (fbm(x / 6, y / 4, 361) - 0.5) * 0.24;
+    return (furrow < 5 ? 0.12 : furrow < 9 ? 0.5 : 0.36) * (wet ? 0.5 : 1) + (wilted ? 0.14 : 0) + (fbm(x / 6, y / 4, 361) - 0.5) * 0.24;
   }, 0.05);
   const r = randoms(362);
   for (let row = 0; row < 4; ++row) for (let i = 0; i < 6; ++i) {
     const cx = 13 + i * 20 + (row % 2) * 4, cy = 30 + row * 20;
-    if (frame === 1) { a.shape(cx - 3, cy - 3, cx + 3, cy + 2, (x, y) => Math.hypot((x - cx) / 3, (y - cy) / 2) <= 1, 'dirt', () => 0.75, 0.2); a.px(cx, cy - 3, 'leaf', 0.85); a.px(cx + 1, cy - 4, 'leaf', 0.95); }
-    if (frame === 2) for (let k = 0; k < 62; ++k) { const u = r(-7, 7); a.px(cx + u, cy - r(0, 9) + Math.abs(u) * 0.5, 'leaf', r(0.4, 0.9)); }
+    if (frame === 1) { a.shape(cx - 3, cy - 3, cx + 3, cy + 2, (x, y) => Math.hypot((x - cx) / 3, (y - cy) / 2) <= 1, 'dirt', () => 0.75, 0.2); a.px(cx, cy - 3, green, 0.85); a.px(cx + 1, cy - 4, green, 0.95); }
+    if (frame === 2) for (let k = 0; k < 62; ++k) { const u = r(-7, 7); a.px(cx + u, cy - r(0, wilted ? 4 : 9) + Math.abs(u) * 0.5, green, r(0.4, 0.9)); }
     if (frame === 3) {
       const cabbage = (row + i) % 3;
       for (let k = 0; k < 70; ++k) { const u = r(-9, 9); a.px(cx + u, cy + 2 - r(0, 13) + Math.abs(u) * 0.5, 'leaf', r(0.35, 0.8)); }
@@ -259,7 +263,22 @@ function shed(a, frame) {
 }
 
 /** Kuriatko, sliepka, prasiatko, prasa, teľa, krava. */
+/** Uhynuté zviera leží na chrbte, tmavšie. */
+function lying(a, bottom) {
+  const dim = (value) => (Array.isArray(value) ? [value[0], value[1] * 0.72] : value * 0.72);
+  return {
+    shape: (x0, y0, x1, y1, inside, ramp, paint, edge) => a.shape(x0, bottom - y1, x1, bottom - y0, (x, y) => inside(x, bottom - y), ramp, (x, y) => dim(paint(x, bottom - y)), edge),
+    px: (x, y, ramp, v) => a.px(x, bottom - y, ramp, v * 0.72),
+  };
+}
+/** Vedro pri studni podľa úrovne. */
+function bucket(a, level) {
+  const rx = [13, 17, 22][level], h = [24, 32, 42][level], cx = 32, base = 70;
+  barrel(a, cx, base, rx, h, 1301 + level, 'water');
+  for (let t = 0; t <= 60; ++t) { const angle = Math.PI * (t / 60); for (const w of [0, 1]) a.px(cx + Math.cos(angle) * (rx - w), base - h - Math.sin(angle) * (rx * 0.8 - w), 'steel', 0.55); }
+}
 function animal(a, frame) {
+  if (frame > 5) return animal(lying(a, [91, 92, 88][frame - 6]), (frame - 6) * 2 + 1);
   const oval = (cx, cy, rx, ry, ramp, paint) => a.shape(cx - rx, cy - ry, cx + rx, cy + ry, (x, y) => Math.hypot((x - cx) / rx, (y - cy) / ry) <= 1, ramp, paint ?? ((x, y) => 0.82 - ((x - cx) / rx) * 0.1 - ((y - cy) / ry) * 0.22), 0.1);
   const leg = (x, y0, y1, w, ramp, v) => a.shape(x, y0, x + w, y1, box(x, y0, x + w, y1), ramp, () => v, 0.1);
   const BASE = 68;
@@ -478,12 +497,13 @@ export const sprites = {
   icons: () => sheet(24, 24, 20, icon),
   workpieces: () => sheet(256, 128, 8, (a, frame) => [horseshoe, sword, nailPieces, knife, axe, falchion, longsword, halberd][frame](a)),
   tools: () => sheet(64, 64, 6, tool),
-  plot: () => sheet(128, 100, 4, plot),
+  plot: () => sheet(128, 100, 8, plot),
   coop: () => sheet(188, 152, 2, coop),
   shed: () => sheet(228, 180, 2, shed),
   furnace: () => sheet(156, 138, 6, furnace),
   bellows: () => Object.assign(sheet(180, 120, 3, bellows), { ambient: [0.95, 0.85, 0.78] }),
-  animals: () => sheet(96, 72, 6, animal),
+  animals: () => sheet(96, 72, 9, animal),
+  bucket: () => sheet(64, 80, 3, bucket),
   banner: () => dim(sheet(80, 112, 3, banner)),
   anvil: () => dim(sheet(172, 118, 2, anvilUpgrade)),
   shelf: () => dim(sheet(62, 56, 3, shelf)),

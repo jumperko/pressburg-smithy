@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
 import { ANIMAL_SLOTS, animals, balance, buildings, goods, nails, products, tasks, upgrades as workshopUpgrades, type Good } from '../rules/balance';
-import { GRADES, QUALITIES, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Candidate, type Order, type Worker, type GameState } from '../rules/state';
+import { GRADES, QUALITIES, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noWorkers, type Animal, type Candidate, type Order, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -79,6 +79,18 @@ const upgrades: Record<number, (state: Json) => Json> = {
       ...state,
       goods: { ...stored, iron: ready('iron'), copper: ready('copper'), steel: ready('steel') },
       upgrades: { pickaxe: 0, axe: 0, ...(state.upgrades as Json) },
+    };
+  },
+  // 0.12: polievanie, vek zvierat a vedro. Čo rástlo, má doterajšie dni poliate. Staršie zvieratá sú čerstvo dospelé, nech hneď neuhynú.
+  10: (state) => {
+    const day = state.day as number;
+    return {
+      ...state,
+      plots: (state.plots as (number | null)[]).map((planted) =>
+        planted ? { grown: Math.min(day - planted, balance.vegetablesDays), dry: 0, watered: false } : null),
+      animals: (state.animals as (Animal | null)[]).map((animal) =>
+        animal && { ...animal, boughtDay: Math.max(animal.boughtDay, day - balance.adultDays) }),
+      upgrades: { bucket: 0, ...(state.upgrades as Json) },
     };
   },
 };
@@ -159,7 +171,7 @@ function isValid(value: Json) {
     whole(state.money) &&
     whole(state.skillPoints) &&
     whole(state.reputation, -1e9) &&
-    (Object.keys(goods) as Good[]).every((good) => whole(state.goods[good], 0, good === 'water' ? balance.maxWater : balance.maxGoods)) &&
+    (Object.keys(goods) as Good[]).every((good) => whole(state.goods[good], 0, good === 'water' ? balance.bucketWater[state.upgrades.bucket] : balance.maxGoods)) &&
     state.stock.length === products.length &&
     state.stock.every((row) => row.length === GRADES && row.every((count) => whole(count))) &&
     state.demand.length === products.length &&
@@ -175,7 +187,8 @@ function isValid(value: Json) {
     ) &&
     Object.keys(buildings).every((name) => typeof state.buildings[name as keyof typeof buildings] === 'boolean') &&
     state.plots.length === balance.plots &&
-    state.plots.every((planted) => whole(planted, 0, state.day)) &&
+    state.plots.every((plot) => plot === null ||
+      (whole(plot.grown, 0, balance.vegetablesDays) && whole(plot.dry, 0, balance.witherDays - 1) && typeof plot.watered === 'boolean')) &&
     state.animals.length === ANIMAL_SLOTS &&
     state.animals.every(
       (animal, slot) => animal === null || (Object.hasOwn(animals, animal.kind) && fits(animal.kind, slot) && whole(animal.boughtDay, 1, state.day)),

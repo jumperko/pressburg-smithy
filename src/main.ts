@@ -9,7 +9,7 @@ import {
 } from './rules/balance';
 import {
   furnaceSize, canSmelt, craftOf, finishSmelting, smeltMinutes, duration, fits, jobMinutes, isOpen, openHours, waitUntil, weekday, payTax, taxSoFar, buyPrice, buyersLeft, customersLeft, customersToday, plainMeal, sellPrice, supplyLeft,
-  DECORATED, GRADES, STEEL, VARIANTS, acceptOffer, canDoJob, canMakeSteel, finishJob, jobProduct, makeSteel, materials, orderPlacesLeft, qualityIn, variantIn, variantPercent, addTestGoods, animalAge, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
+  DECORATED, GRADES, STEEL, VARIANTS, acceptOffer, canDoJob, canMakeSteel, finishJob, jobProduct, makeSteel, materials, orderPlacesLeft, qualityIn, variantIn, variantPercent, addTestGoods, animalAge, bucketSize, clearDead, daysToLive, isDead, needsWater, waterPlot, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
   dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeMinutes, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
   productOf, qualities, sellGood, sellPiece, setTask,
@@ -535,18 +535,18 @@ function showGathering(kind: GatheringKind, message = '', afterGame = false) {
 
 // ---------- Studňa ----------
 
-const wellMessage = () => text('WELL_WATER', game.state.goods.water, balance.maxWater);
+const wellMessage = () => text('WELL_WATER', game.state.goods.water, bucketSize(game.state));
 
 function takeWater() {
   const drawn = drawWater(game.state);
   audio.play(drawn ? 'splash' : 'hit_poor');
   if (drawn) game.save();
-  showPlace('well', drawn ? wellMessage() : text(game.state.goods.water < balance.maxWater ? 'NO_TIME' : 'WELL_FULL'));
+  showPlace('well', drawn ? wellMessage() : text(game.state.goods.water < bucketSize(game.state) ? 'NO_TIME' : 'WELL_FULL'));
 }
 
 // ---------- Pracovný stôl ----------
 
-const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN', furnace: 'FURNACE_UPGRADE', anvil: 'ANVIL_UPGRADE', pickaxe: 'PICKAXE_UPGRADE', axe: 'AXE_UPGRADE' };
+const upgradeText: Record<Upgrade, TextKey> = { prestige: 'PRESTIGE', comfort: 'COMFORT', design: 'DESIGN', furnace: 'FURNACE_UPGRADE', anvil: 'ANVIL_UPGRADE', pickaxe: 'PICKAXE_UPGRADE', axe: 'AXE_UPGRADE', bucket: 'BUCKET_UPGRADE' };
 const strikes = (product: Product, level: number) => product.spots.reduce((sum, { hits }) => sum + balance.anvilHits(hits, level), 0);
 const upgradeProblem: Record<Exclude<UpgradeCheck, 'ok'>, TextKey> = {
   finished: 'UPGRADE_FINISHED', debt: 'DEBT_FIRST', no_reputation: 'NO_NAME', no_money: 'NO_MONEY', no_material: 'NO_MATERIAL', no_time: 'NO_TIME',
@@ -556,6 +556,7 @@ const upgradeEffect = (upgrade: Upgrade, level: number) =>
   : upgrade === 'comfort' ? text('COMFORT_EFFECT', level * balance.comfortTimePercent, level * balance.comfortMorning)
   : upgrade === 'design' ? text('DESIGN_EFFECT', level * balance.designPricePercent)
   : upgrade === 'anvil' ? text('ANVIL_EFFECT', strikes(products[0], level), strikes(products[1], level))
+  : upgrade === 'bucket' ? text('BUCKET_EFFECT', balance.bucketWater[level])
   : upgrade === 'pickaxe' ? text('PICKAXE_EFFECT', balance.toolPercent(level) - 100)
   : upgrade === 'axe' ? text('AXE_EFFECT', balance.toolPercent(level) - 100)
   : text('FURNACE_EFFECT', balance.furnaceBatches(level), balance.furnaceBatches(level) * balance.smeltOre);
@@ -597,7 +598,7 @@ function upgradeCard(upgrade: Upgrade, done: TextKey, again: (message: string) =
 }
 
 function showBench(message = '') {
-  const cards = (['anvil', 'pickaxe', 'axe', 'prestige', 'comfort', 'design'] as const).map((upgrade) => upgradeCard(upgrade, 'UPGRADE_DONE', showBench));
+  const cards = (['anvil', 'pickaxe', 'axe', 'bucket', 'prestige', 'comfort', 'design'] as const).map((upgrade) => upgradeCard(upgrade, 'UPGRADE_DONE', showBench));
   showSheet(text('UPGRADES'), cards, [backButton(toWorkshop)], toWorkshop, message, ['wood', 'iron', 'copper', 'steel', 'reputation']);
 }
 
@@ -774,10 +775,15 @@ const animalName = (animal: Animal) => text(animalText[animal.kind][Number(isAdu
 
 function usePlot(plot: number) {
   const { state } = game;
+  const watering = needsWater(state, plot);
   let message: string;
   let done = true;
   if (harvest(state, plot)) message = text('HARVESTED', balance.vegetablesFood);
-  else if (state.plots[plot]) {
+  else if (waterPlot(state, plot)) message = text('WATERED', vegetablesLeft(state, plot));
+  else if (needsWater(state, plot)) {
+    message = text(state.goods.water ? 'NO_TIME' : 'NO_WATER');
+    done = false;
+  } else if (state.plots[plot]) {
     const left = vegetablesLeft(state, plot);
     message = left ? text('GROWING', left) : text('NO_TIME');
     done = false;
@@ -786,7 +792,7 @@ function usePlot(plot: number) {
     message = text(state.goods.seeds ? 'NO_TIME' : 'NO_SEEDS');
     done = false;
   }
-  audio.play(done ? 'chop' : 'hit_poor', 0.6);
+  audio.play(done ? (watering ? 'splash' : 'chop') : 'hit_poor', 0.6);
   if (done) game.save();
   showPlace('yard', message);
 }
@@ -817,8 +823,18 @@ function showAnimals(building: Building, message = '') {
   const rows = slotsOf(building).map((slot) => {
     const animal = state.animals[slot];
     if (!animal) return el('div', 'row', el('span', 'info', text('EMPTY_PLACE'), el('small', '', text('EMPTY_ABOUT'))));
+    const { gives, daily, life, cleanMinutes } = animals[animal.kind];
+    if (isDead(state, animal)) {
+      const clean = el('button', 'narrow', text('CLEAN'), took(duration(state, cleanMinutes)));
+      clean.addEventListener('click', () => {
+        const done = clearDead(state, slot);
+        audio.play(done ? 'chop' : 'hit_poor');
+        if (done) game.save();
+        showAnimals(building, text(done ? 'CLEANED' : 'NO_TIME'));
+      });
+      return el('div', 'row', el('span', 'info', animalName(animal), el('small', '', text('ANIMAL_DEAD'))), clean);
+    }
     const meat = meatOf(animal.kind, animalAge(state, animal));
-    const { gives, daily } = animals[animal.kind];
     const button = el('button', 'narrow', text('SLAUGHTER'), took(duration(state, balance.slaughterMinutes)));
     button.addEventListener('click', () => {
       if (!fits(state, duration(state, balance.slaughterMinutes))) {
@@ -835,7 +851,8 @@ function showAnimals(building: Building, message = '') {
       }, again);
     });
     return el('div', 'row', el('span', 'info', animalName(animal),
-      el('small', '', text('ANIMAL_AGE', animalAge(state, animal))),
+      el('small', '', text('ANIMAL_AGE', animalAge(state, animal), life)),
+      daysToLive(state, animal) === 0 && el('small', 'warning', text('ANIMAL_LAST')),
       el('small', '', text('ANIMAL_MEAT', meat)),
       isAdult(state, animal) && gives !== null && el('small', '', text('ANIMAL_GIVES', text(goodText[gives]), daily))), button);
   });
@@ -1172,6 +1189,10 @@ function goSleep(place: PlaceName, supper: Supper = plainMeal(game.state)) {
   if (day === balance.restDay) lines.push(text('MORNING_SUNDAY', taxSoFar(state)));
   for (const good of ['eggs', 'milk'] as const) if (report[good]) lines.push(text('MORNING_YARD', text(goodText[good]), report[good]));
   if (report.vegetables) lines.push(text('MORNING_VEGETABLES'));
+  if (report.dry) lines.push(text('MORNING_DRY', report.dry));
+  if (report.withered) lines.push(text('MORNING_WITHERED', report.withered));
+  // Tri rovnaké sliepky stačí ohlásiť raz.
+  lines.push(...new Set(report.old.map(({ kind, left }) => text(left > 0 ? 'MORNING_OLD' : left ? 'MORNING_DEAD' : 'MORNING_LAST', text(animalText[kind][1])))));
   if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
   if (report.orderFailed) lines.push(text('MORNING_FAILED', report.nameLost));
   const next = () => (report.collector ? showCollector(report, place) : state.tax ? showTaxDay(place) : showPlace(place));

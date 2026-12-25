@@ -1,6 +1,6 @@
 // Miesta na obrázkoch. Obdĺžniky sú v bodoch obrázka 480 × 640: [vľavo, hore, vpravo, dole].
 import { balance, type AnimalKind, type Building } from '../rules/balance';
-import { duration, isAdult, vegetablesLeft, type GameState } from '../rules/state';
+import { duration, isAdult, isDead, needsWater, vegetablesLeft, type GameState } from '../rules/state';
 import { text, type TextKey } from '../texts';
 import type { IconName } from './dom';
 import type { PlacePicture, SpriteName } from './pictures';
@@ -40,27 +40,32 @@ interface Place {
 export const PICTURE = { width: 480, height: 640 };
 
 const animalFrame: Record<AnimalKind, number> = { chicken: 0, pig: 2, cow: 4 };
+const deadFrame: Record<AnimalKind, number> = { chicken: 6, pig: 7, cow: 8 };
 /** Kde stojí zviera z daného miesta v GameState.animals. */
 const animalSpots = [[18, 236], [74, 256], [124, 230], [236, 270], [330, 276]];
 const plotX = [16, 176, 336];
 const guestX = [46, 196, 346];
 export const workerNames = Array.from({ length: balance.workerNames }, (_, name) => `WORKER_${name + 1}` as TextKey);
 
-/** Prázdny, zasiaty dnes, rastie, zrelý. */
-export function plotFrame(state: GameState, plot: number) {
-  if (!state.plots[plot]) return 0;
-  const left = vegetablesLeft(state, plot);
-  return left === 0 ? 3 : left === balance.vegetablesDays ? 1 : 2;
+/** Prázdny, zasiaty, rastie, zrelý, potom poliaty zasiaty a rastúci, vädnúci zasiaty a rastúci. */
+export function plotFrame(state: GameState, index: number) {
+  const plot = state.plots[index];
+  if (!plot) return 0;
+  if (!vegetablesLeft(state, index)) return 3;
+  return Number(plot.grown > 0) + (plot.watered ? 4 : plot.dry ? 6 : 1);
 }
 
-function plotLabel(state: GameState, plot: number) {
-  const frame = plotFrame(state, plot);
-  return frame === 0 ? text('PLOT_PLANT') : frame === 3 ? text('PLOT_HARVEST') : text('PLOT_DAYS', vegetablesLeft(state, plot));
+/** Čo sa dá na záhone práve urobiť a koľko to trvá. */
+function plotWork(state: GameState, plot: number): [string, number] {
+  return !state.plots[plot] ? [text('PLOT_PLANT'), balance.plantMinutes]
+    : !vegetablesLeft(state, plot) ? [text('PLOT_HARVEST'), balance.harvestMinutes]
+    : needsWater(state, plot) ? [text('PLOT_WATER'), balance.waterMinutes]
+    : [text('PLOT_DAYS', vegetablesLeft(state, plot)), 0];
 }
 
 /** Nápis na mieste, null keď tam dnes nič nie je. */
 export function spotLabel(state: GameState, { target, label }: Spot) {
-  if (target.startsWith('plot')) return plotLabel(state, Number(target.slice(4)));
+  if (target.startsWith('plot')) return plotWork(state, Number(target.slice(4)))[0];
   if (!target.startsWith('guest')) return text(label);
   const guest = state.candidates[Number(target.slice(5))];
   return guest && text(workerNames[guest.name]);
@@ -69,8 +74,7 @@ export function spotLabel(state: GameState, { target, label }: Spot) {
 /** Koľko minút vezme ťuknutie na miesto, 0 keď nič. */
 export function spotMinutes(state: GameState, { target }: Spot) {
   if (target === 'water') return duration(state, balance.drawMinutes);
-  const frame = target.startsWith('plot') ? plotFrame(state, Number(target.slice(4))) : -1;
-  return duration(state, frame === 0 ? balance.plantMinutes : frame === 3 ? balance.harvestMinutes : 0);
+  return target.startsWith('plot') ? duration(state, plotWork(state, Number(target.slice(4)))[1]) : 0;
 }
 
 export const places: Record<PlaceName, Place> = {
@@ -144,13 +148,14 @@ export const places: Record<PlaceName, Place> = {
     outside: true,
     back: 'TO_MAP',
     spots: [{ label: 'WELL_DRAW', target: 'water', area: [110, 230, 370, 500] }],
+    decor: ({ upgrades }) => [{ sprite: 'bucket', frame: upgrades.bucket, x: 290, y: 486 }],
   },
   yard: {
     title: 'PLACE_YARD',
     picture: 'bg_yard',
     outside: true,
     back: 'TO_MAP',
-    status: ['food', 'seeds', 'ironOre'],
+    status: ['food', 'seeds', 'water', 'ironOre'],
     spots: [
       { label: 'PLACE_COOP', target: 'coop', area: [16, 100, 210, 252] },
       { label: 'PLACE_SHED', target: 'shed', area: [236, 90, 464, 270] },
@@ -168,7 +173,7 @@ export const places: Record<PlaceName, Place> = {
       ...state.plots.map((_, plot) => ({ sprite: 'plot' as const, frame: plotFrame(state, plot), x: plotX[plot], y: 366 })),
       ...state.animals.flatMap((animal, slot) =>
         animal
-          ? [{ sprite: 'animals' as const, frame: animalFrame[animal.kind] + Number(isAdult(state, animal)), x: animalSpots[slot][0], y: animalSpots[slot][1] }]
+          ? [{ sprite: 'animals' as const, frame: isDead(state, animal) ? deadFrame[animal.kind] : animalFrame[animal.kind] + Number(isAdult(state, animal)), x: animalSpots[slot][0], y: animalSpots[slot][1] }]
           : [],
       ),
     ],

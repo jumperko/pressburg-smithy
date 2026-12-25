@@ -109,6 +109,7 @@ export const balance = {
   drawMinutes: 10,
   buildMinutes: 120, // aj vylepšenie
   slaughterMinutes: 30,
+  waterMinutes: 10, // poliať jeden záhon
 
   // Zručnosť: body za kus podľa kvality a body potrebné na úroveň
   skillPoints: [1, 2, 3, 4],
@@ -116,7 +117,7 @@ export const balance = {
 
   // Trh
   maxGoods: 99, // z každého druhu
-  maxWater: 5,
+  bucketWater: [5, 8, 12], // podľa úrovne vedra
   qualityPercent: [75, 100, 130, 170],
   demandMin: -30,
   demandMax: 40,
@@ -181,8 +182,9 @@ export const balance = {
 
   // Dvor
   plots: 3,
-  vegetablesDays: 3,
-  vegetablesFood: 3,
+  vegetablesDays: 3, // poliate dni do zberu
+  vegetablesFood: 6,
+  witherDays: 2, // toľko nepoliatych dní za sebou zelenina nevydrží
   adultDays: 5,
 
   nailsMade: [6, 8, 10, 12], // podľa kvality
@@ -280,6 +282,7 @@ export const upgrades = {
   anvil: [cost(400, 0, 10, 0), cost(900, 0, 20, 0)],
   pickaxe: [cost(200, 0, 6, 0), cost(500, 0, 0, 0, 0, 6)],
   axe: [cost(200, 0, 6, 0), cost(500, 0, 0, 0, 0, 6)],
+  bucket: [cost(60, 0, 0, 0), cost(150, 0, 0, 0)],
 } as const;
 export type Upgrade = keyof typeof upgrades;
 
@@ -291,10 +294,11 @@ export const buildings = {
 export type Building = keyof typeof buildings;
 export const ANIMAL_SLOTS = 5;
 
+/** life je vek v dňoch, v ktorom má zviera posledný deň. cleanMinutes trvá upratať uhynuté. */
 export const animals = {
-  chicken: { price: 15, adultMeat: 3, gives: 'eggs', daily: 1, building: 'coop' },
-  pig: { price: 60, adultMeat: 12, gives: null, daily: 0, building: 'shed' },
-  cow: { price: 120, adultMeat: 15, gives: 'milk', daily: 2, building: 'shed' },
+  chicken: { price: 15, adultMeat: 3, gives: 'eggs', daily: 1, building: 'coop', life: 7, cleanMinutes: 30 },
+  pig: { price: 60, adultMeat: 12, gives: null, daily: 0, building: 'shed', life: 14, cleanMinutes: 60 },
+  cow: { price: 120, adultMeat: 15, gives: 'milk', daily: 2, building: 'shed', life: 28, cleanMinutes: 90 },
 } as const;
 export type AnimalKind = keyof typeof animals;
 

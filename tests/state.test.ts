@@ -5,7 +5,7 @@ import { Grinding, noControls, type RandomInt } from '../src/rules/smithing';
 import {
   acceptOffer, orderPlacesLeft, canMakeSteel, makeSteel, finishJob, jobProduct, matchingStock, materials, emptyOrder, STEEL, DECORATED, GRADES, addTestGoods, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, deliverOrder, drawWater,
   buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeMinutes, harvest, newGame, plant, price, sellGood, sellPiece,
-  type GameState, cutInDay, minedInDay, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
+  type GameState, cutInDay, minedInDay, clearDead, isDead, waterPlot, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, sleep, unlocked,
 } from '../src/rules/state';
 
 export function seeded(seed = 1): RandomInt {
@@ -293,22 +293,27 @@ describe('dvor', () => {
     expect(buyGood(state, 'seeds') && plant(state, 0)).toBe(true);
     expect([plant(state, 0), harvest(state, 0)]).toEqual([false, false]);
     state.goods.food = 0;
-    const days = [1, 2, 3, 4, 5].map(() => sleep(state, random, 'nothing'));
+    const days = [1, 2, 3, 4, 5].map(() => {
+      state.goods.water = 2;
+      waterPlot(state, 0);
+      return sleep(state, random, 'nothing');
+    });
     expect(days.map((report) => report.vegetables)).toEqual([false, false, true, false, false]);
     expect(days.map((report) => [report.eggs, report.milk])).toEqual([[0, 0], [0, 0], [0, 0], [0, 0], [3, 2]]);
     expect([harvest(state, 0), harvest(state, 0)]).toEqual([true, false]);
-    expect(state.goods).toMatchObject({ food: 3, eggs: 3, milk: 2 });
+    expect(state.goods).toMatchObject({ food: 6, eggs: 3, milk: 2 });
 
     expect([slaughter(state, 4), slaughter(state, 4), slaughter(state, 0)]).toEqual([12, 0, 3]);
     expect(state.goods.meat).toBe(15);
     state.goods.water = 0;
     sleep(state, random, 'meat');
-    expect(state).toMatchObject({ pace: 100, goods: { meat: 14, food: 3, eggs: 5, milk: 4 } });
+    expect(state).toMatchObject({ pace: 100, goods: { meat: 14, food: 6, eggs: 5, milk: 4 } });
     sleep(state, random, 'nothing');
     expect(state).toMatchObject({ pace: 125, goods: { meat: 14 } });
     for (let day = 0; day < 100; ++day) sleep(state, random);
     expect(state.animals.map((animal) => animal?.kind)).toEqual([undefined, 'chicken', 'chicken', 'cow', undefined]);
-    expect([state.goods.food, state.goods.eggs, state.goods.milk]).toEqual([0, 99, 99]);
+    expect(state.goods.food).toBe(0);
+    expect([1, 2, 3].map((slot) => isDead(state, state.animals[slot]!))).toEqual([true, true, true]);
   });
 
   it('staršie zviera má viac mäsa', () => {
@@ -498,12 +503,13 @@ describe('pomoc na dvore', () => {
     hire(state, 0);
     state.workers[0]!.level = 2;
     setTask(state, 0, 'yard');
-    Object.assign(state, { day: 5, money: 100, plots: [1, 0, 4], nextOfferDay: 999 });
+    Object.assign(state, { day: 5, money: 100, plots: [{ grown: 3, dry: 0, watered: false }, null, { grown: 1, dry: 1, watered: false }], buildings: { coop: true, shed: false }, animals: [{ kind: 'chicken', boughtDay: -9 }, null, null, null, null] });
     Object.assign(state.goods, { food: 0, water: 1, seeds: 1 });
     const report = sleep(state, seeded(), 'nothing');
-    expect(report.work).toMatchObject([{ task: 'yard', first: 3 + 2, second: 4 }]);
-    expect(state.plots).toEqual([5, 0, 4]);
-    expect(state.goods).toMatchObject({ food: 5, water: 4, seeds: 0 });
+    expect(report.work).toMatchObject([{ task: 'yard', first: 6 + 2, second: 4 }]);
+    expect(state.plots).toEqual([{ grown: 1, dry: 0, watered: false }, null, { grown: 2, dry: 0, watered: false }]);
+    expect(state.animals[0]).toBeNull();
+    expect(state.goods).toMatchObject({ food: 8, water: 4, seeds: 0 });
   });
 
   it('na prázdnom dvore s plným vedrom nemá čo robiť', () => {
@@ -773,11 +779,78 @@ describe('krompáč a sekera', () => {
   });
 });
 
+describe('polievanie', () => {
+  const sown = () => {
+    const state = newGame(seeded());
+    state.goods.seeds = 1;
+    plant(state, 0);
+    return state;
+  };
+
+  it('jeden vynechaný deň zeleninu zdrží, dva za sebou ju vysušia', () => {
+    const state = sown();
+    expect(waterPlot(state, 0)).toBe(true);
+    expect([waterPlot(state, 0), state.goods.water]).toEqual([false, 1]);
+    sleep(state, seeded());
+    expect(sleep(state, seeded())).toMatchObject({ dry: 1, withered: 0 });
+    expect(state.plots[0]).toEqual({ grown: 1, dry: 1, watered: false });
+    state.goods.water = 1;
+    waterPlot(state, 0);
+    expect(sleep(state, seeded())).toMatchObject({ dry: 0, withered: 0 });
+    expect(state.plots[0]).toEqual({ grown: 2, dry: 0, watered: false });
+    sleep(state, seeded());
+    expect(sleep(state, seeded())).toMatchObject({ dry: 0, withered: 1 });
+    expect([state.plots[0], state.goods.seeds]).toEqual([null, 0]);
+  });
+
+  it('bez vody sa polievať nedá a zrelú zeleninu netreba', () => {
+    const state = sown();
+    state.goods.water = 0;
+    expect(waterPlot(state, 0)).toBe(false);
+    state.plots[0]!.grown = 3;
+    state.goods.water = 5;
+    expect(waterPlot(state, 0)).toBe(false);
+    for (let i = 0; i < 9; ++i) sleep(state, seeded());
+    expect(harvest(state, 0)).toBe(true);
+  });
+
+  it('väčšie vedro stojí 60 a 150 denárov a zmestí 8 a 12 vody', () => {
+    const state = newGame(seeded());
+    state.money = 210;
+    const full = () => { while (drawWater(state)); return state.goods.water; };
+    expect(full()).toBe(5);
+    expect([buyUpgrade(state, 'bucket'), full()]).toEqual([true, 8]);
+    state.time = 360;
+    expect([buyUpgrade(state, 'bucket'), full(), state.money]).toEqual([true, 12, 0]);
+    state.time = 360;
+    expect(buyUpgrade(state, 'bucket')).toBe(false);
+  });
+});
+
+describe('vek zvierat', () => {
+  it.each([['chicken', 7, 3, 0], ['pig', 14, 0, 0], ['cow', 28, 0, 48]] as const)('%s žije %d dní', (kind, life, eggs, milk) => {
+    const state = newGame(seeded());
+    Object.assign(state, { money: 200, buildings: { coop: true, shed: true } });
+    buyAnimal(state, kind);
+    const slot = state.animals.findIndex(Boolean);
+    const reports = Array.from({ length: life }, () => sleep(state, seeded(), 'nothing'));
+    expect(reports.flatMap(({ old }) => old)).toEqual([{ kind, left: 1 }, { kind, left: 0 }]);
+    expect([isDead(state, state.animals[slot]!), clearDead(state, slot)]).toEqual([false, false]);
+    expect(slaughter(structuredClone(state), slot)).toBeGreaterThan(0);
+    const last = sleep(state, seeded(), 'nothing');
+    expect(last).toMatchObject({ eggs: 0, milk: 0, old: [{ kind, left: -1 }] });
+    expect([reports, last].flat().reduce((sum, report) => [sum[0] + report.eggs, sum[1] + report.milk], [0, 0])).toEqual([eggs, milk]);
+    expect([slaughter(state, slot), state.goods.meat]).toEqual([0, 0]);
+    expect(sleep(state, seeded()).old).toEqual([]);
+    expect([clearDead(state, slot), state.animals[slot]]).toEqual([true, null]);
+  });
+});
+
 describe('čas', () => {
   const ready = () => {
     const state = newGame(seeded());
-    Object.assign(state, { day: 10, money: 999, plots: [1, 0, 0], buildings: { coop: true, shed: false }, animals: [{ kind: 'chicken', boughtDay: 1 }, null, null, null, null] });
-    Object.assign(state.goods, { ironOre: 30, wood: 90, nails: 50, seeds: 5, water: 0, iron: 9 });
+    Object.assign(state, { day: 10, money: 999, plots: [{ grown: 3, dry: 0, watered: false }, null, { grown: 1, dry: 0, watered: false }], buildings: { coop: true, shed: false }, animals: [{ kind: 'chicken', boughtDay: 5 }, { kind: 'chicken', boughtDay: 1 }, null, null, null] });
+    Object.assign(state.goods, { ironOre: 30, wood: 90, nails: 50, seeds: 5, water: 1, iron: 9 });
     return state;
   };
   const works: [string, number, (state: GameState) => unknown][] = [
@@ -787,7 +860,9 @@ describe('čas', () => {
     ['voda', 10, (state) => drawWater(state)],
     ['stavba', 120, (state) => build(state, 'shed')],
     ['vylepšenie', 120, (state) => buyUpgrade(state, 'comfort')],
-    ['zabitie zvieraťa', 30, (state) => slaughter(state, 0)],
+    ['spracovanie mäsa', 30, (state) => slaughter(state, 0)],
+    ['polievanie', 10, (state) => waterPlot(state, 2)],
+    ['upratanie', 30, (state) => clearDead(state, 1)],
   ];
 
   it.each(works)('%s trvá %d minút a po 22:00 sa už neskončí', (_, minutes, work) => {
@@ -809,7 +884,7 @@ describe('čas', () => {
     expect(smeltMinutes(state)).toBe(95);
     setTask(state, 0, 'yard');
     sleep(state, seeded(), 'nothing');
-    expect(state.plots.every((planted) => planted === 10)).toBe(true);
+    expect(state.plots.every((plot) => plot !== null && plot.grown > 0)).toBe(true);
     expect(state.time).toBe(6 * 60);
   });
 

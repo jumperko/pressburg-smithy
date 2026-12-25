@@ -17,7 +17,7 @@
   "plot": {
     "width": 128,
     "height": 100,
-    "frames": 4
+    "frames": 8
   },
   "coop": {
     "width": 188,
@@ -42,7 +42,12 @@
   "animals": {
     "width": 96,
     "height": 72,
-    "frames": 6
+    "frames": 9
+  },
+  "bucket": {
+    "width": 64,
+    "height": 80,
+    "frames": 3
   },
   "banner": {
     "width": 80,

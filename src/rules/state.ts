@@ -62,6 +62,13 @@ export interface Worker extends Candidate {
   busy: boolean; // dnes pomohol pri nákove alebo peci, úlohu zmení až zajtra
 }
 
+/** Zasiaty záhon. */
+export interface Plot {
+  grown: number; // poliate dni
+  dry: number; // nepoliate dni za sebou
+  watered: boolean; // dnes
+}
+
 /** Iba čísla a texty, ukladá sa ako JSON. Pri zmene tvaru zvýš SAVE_VERSION v save.ts. */
 export interface GameState {
   day: number;
@@ -77,7 +84,7 @@ export interface GameState {
   board: { job: Job | null; offers: Order[] }; // tabuľa v meste, každé ráno nová: bežná a náročná ponuka
   upgrades: Record<Upgrade, number>; // úrovne
   buildings: Record<Building, boolean>;
-  plots: number[]; // deň zasadenia, 0 je prázdny záhon
+  plots: (Plot | null)[];
   animals: (Animal | null)[];
   workers: (Worker | null)[];
   candidates: (Candidate | null)[]; // null je už najatý
@@ -119,6 +126,9 @@ export interface DayReport {
   eggs: number; // z dvora
   milk: number;
   vegetables: boolean; // niektorá zelenina práve dorástla
+  dry: number; // záhony, ktoré dnes bez vody uschnú
+  withered: number; // uschnuté záhony
+  old: { kind: AnimalKind; left: number }[]; // zvieratá na konci života, left -1 v noci uhynulo
   wages: number;
   work: WorkReport[]; // bez tých, čo odpočívali
   collector: boolean; // v noci prišiel vyberač daní
@@ -144,9 +154,9 @@ export const newTrade = () => ({ trends: forGoods(() => 0), today: newToday() })
 
 /** Dielňa bez vylepšení a prázdny dvor. */
 export const emptySurroundings = () => ({
-  upgrades: { prestige: 0, comfort: 0, design: 0, furnace: 0, anvil: 0, pickaxe: 0, axe: 0 },
+  upgrades: { prestige: 0, comfort: 0, design: 0, furnace: 0, anvil: 0, pickaxe: 0, axe: 0, bucket: 0 },
   buildings: { coop: false, shed: false },
-  plots: Array<number>(balance.plots).fill(0),
+  plots: Array<Plot | null>(balance.plots).fill(null),
   animals: Array<Animal | null>(ANIMAL_SLOTS).fill(null),
 });
 
@@ -477,8 +487,11 @@ export function finishCutting(state: GameState, points: number) {
   return found;
 }
 
+/** Koľko vody sa zmestí do vedra. */
+export const bucketSize = (state: GameState) => balance.bucketWater[state.upgrades.bucket];
+
 export function drawWater(state: GameState) {
-  if (state.goods.water >= balance.maxWater || !spend(state, balance.drawMinutes)) return false;
+  if (state.goods.water >= bucketSize(state) || !spend(state, balance.drawMinutes)) return false;
   ++state.goods.water;
   return true;
 }
@@ -570,21 +583,44 @@ export function buyUpgrade(state: GameState, upgrade: Upgrade) {
 
 // ---------- Dvor ----------
 
-/** Dni do zberu, 0 je zrelé. */
-export const vegetablesLeft = (state: GameState, plot: number) =>
-  Math.max(state.plots[plot] + balance.vegetablesDays - state.day, 0);
+/** Poliate dni do zberu, 0 je zrelé. Na prázdnom záhone nič nerastie. */
+export const vegetablesLeft = (state: GameState, plot: number) => balance.vegetablesDays - (state.plots[plot]?.grown ?? 0);
+/** Rastie a dnes ho ešte nikto nepolial. */
+export const needsWater = (state: GameState, plot: number) =>
+  state.plots[plot] !== null && !state.plots[plot].watered && vegetablesLeft(state, plot) > 0;
 
 /** Pomocník na dvore neberie čas kováčovi. */
 export function plant(state: GameState, plot: number, minutes: number = balance.plantMinutes) {
   if (state.plots[plot] || !state.goods.seeds || !spend(state, minutes)) return false;
   --state.goods.seeds;
-  state.plots[plot] = state.day;
+  state.plots[plot] = { grown: 0, dry: 0, watered: false };
   return true;
+}
+
+export function waterPlot(state: GameState, plot: number) {
+  if (!needsWater(state, plot) || !state.goods.water || !spend(state, balance.waterMinutes)) return false;
+  --state.goods.water;
+  state.plots[plot]!.watered = true;
+  return true;
+}
+
+/** Cez noc: poliate narástlo, nepoliate čaká a po druhom suchom dni uschne. */
+function growPlots(state: GameState, report: DayReport) {
+  state.plots.forEach((plot, index) => {
+    if (!plot || !vegetablesLeft(state, index)) return;
+    if (plot.watered) {
+      state.plots[index] = { grown: plot.grown + 1, dry: 0, watered: false };
+      if (!vegetablesLeft(state, index)) report.vegetables = true;
+    } else if (++plot.dry >= balance.witherDays) {
+      state.plots[index] = null;
+      ++report.withered;
+    } else ++report.dry;
+  });
 }
 
 export function harvest(state: GameState, plot: number, minutes: number = balance.harvestMinutes) {
   if (!state.plots[plot] || vegetablesLeft(state, plot) || !spend(state, minutes)) return false;
-  state.plots[plot] = 0;
+  state.plots[plot] = null;
   addGood(state, 'food', balance.vegetablesFood);
   return true;
 }
@@ -600,6 +636,9 @@ export function build(state: GameState, building: Building) {
 
 export const animalAge = (state: GameState, animal: Animal) => state.day - animal.boughtDay;
 export const isAdult = (state: GameState, animal: Animal) => animalAge(state, animal) >= balance.adultDays;
+/** Koľko dní ešte bude žiť, 0 je posledný deň a menej je uhynuté. */
+export const daysToLive = (state: GameState, animal: Animal) => animals[animal.kind].life - animalAge(state, animal);
+export const isDead = (state: GameState, animal: Animal) => daysToLive(state, animal) < 0;
 
 /** Poradové čísla miest, ktoré patria stavbe. */
 export const slotsOf = (building: Building) =>
@@ -614,10 +653,18 @@ export function buyAnimal(state: GameState, kind: AnimalKind) {
   return true;
 }
 
+/** Uprace uhynuté zviera a uvoľní miesto. */
+export function clearDead(state: GameState, slot: number, minutes?: number) {
+  const animal = state.animals[slot];
+  if (!animal || !isDead(state, animal) || !spend(state, minutes ?? animals[animal.kind].cleanMinutes)) return false;
+  state.animals[slot] = null;
+  return true;
+}
+
 /** Vráti množstvo mäsa. */
 export function slaughter(state: GameState, slot: number) {
   const animal = state.animals[slot];
-  if (!animal || !spend(state, balance.slaughterMinutes)) return 0;
+  if (!animal || isDead(state, animal) || !spend(state, balance.slaughterMinutes)) return 0;
   const meat = meatOf(animal.kind, animalAge(state, animal));
   addGood(state, 'meat', meat);
   state.animals[slot] = null;
@@ -707,13 +754,14 @@ function sellFree(state: GameState, limit: number, percent: number) {
   return { sold, money };
 }
 
-const hasYard = (state: GameState) => state.plots.some(Boolean) || state.animals.some(Boolean);
+/** Niečo na dvore rastie alebo žije. */
+const hasYard = (state: GameState) => state.plots.some(Boolean) || state.animals.some((animal) => animal && !isDead(state, animal));
 
 function hasWork(state: GameState, task: Task) {
   const product = productOf(task);
   if (product) return state.goods.iron >= product.iron && state.goods.wood >= product.wood;
   if (task === 'smelt') return nextMetal(state) !== undefined;
-  if (task === 'yard') return hasYard(state) || state.goods.seeds > 0 || state.goods.water < balance.maxWater;
+  if (task === 'yard') return hasYard(state) || state.animals.some(Boolean) || state.goods.seeds > 0 || state.goods.water < bucketSize(state);
   return task !== 'sell' || openHours(state, 'stalls') !== null && products.some((_, product) => customersLeft(state, product) > 0 && freePieces(state, product).some((count) => count > 0));
 }
 
@@ -724,16 +772,18 @@ export function minedInDay(state: GameState, level: number) {
 }
 export const cutInDay = (state: GameState, level: number) => cutDown(state, balance.workerPoints(level)) * balance.workerForestTrips;
 
-/** Pozbiera zrelú zeleninu, zasadí semená, doplní vodu a postará sa o zvieratá. */
+/** Pozbiera zrelú zeleninu, zasadí semená, poleje, uprace uhynuté zvieratá a doplní vodu. Polieva priamo zo studne. */
 function workInYard(state: GameState, level: number) {
   const before = state.goods.food;
   state.plots.forEach((_, plot) => {
     harvest(state, plot, 0);
     plant(state, plot, 0);
+    if (needsWater(state, plot)) state.plots[plot]!.watered = true;
   });
+  state.animals.forEach((_, slot) => clearDead(state, slot, 0));
   if (hasYard(state)) addGood(state, 'food', balance.yardCareFood(level));
-  const water = balance.maxWater - state.goods.water;
-  state.goods.water = balance.maxWater;
+  const water = bucketSize(state) - state.goods.water;
+  state.goods.water += water;
   return { first: state.goods.food - before, second: water };
 }
 
@@ -880,7 +930,7 @@ export const plainMeal = (state: GameState): Supper => plainMeals.find((meal) =>
 export function sleep(state: GameState, random: RandomInt, supper: Supper = plainMeal(state)): DayReport {
   const report: DayReport = {
     newWeek: false, orderFailed: false, nameLost: 0,
-    ate: false, drank: false, overtime: Math.max(state.time - balance.dayEnd, 0), eggs: 0, milk: 0, vegetables: false, wages: 0, work: [], collector: false, collected: 0,
+    ate: false, drank: false, overtime: Math.max(state.time - balance.dayEnd, 0), eggs: 0, milk: 0, vegetables: false, dry: 0, withered: 0, old: [], wages: 0, work: [], collector: false, collected: 0,
   };
   workDay(state, report);
   ++state.day;
@@ -897,12 +947,15 @@ export function sleep(state: GameState, random: RandomInt, supper: Supper = plai
   state.pace = 100 + (!report.ate ? balance.hungrySlower : supper === 'meat' ? -balance.meatFaster : 0) + (report.drank ? 0 : balance.thirstySlower);
 
   for (const animal of state.animals) {
-    const { gives, daily } = animals[animal?.kind ?? 'pig'];
-    if (animal && gives && isAdult(state, animal)) report[gives] += daily;
+    if (!animal) continue;
+    const { gives, daily } = animals[animal.kind];
+    const left = daysToLive(state, animal);
+    if (left >= -1 && left <= 1) report.old.push({ kind: animal.kind, left });
+    if (gives && left >= 0 && isAdult(state, animal)) report[gives] += daily;
   }
   addGood(state, 'eggs', report.eggs);
   addGood(state, 'milk', report.milk);
-  report.vegetables = state.plots.some((planted) => planted > 0 && planted + balance.vegetablesDays === state.day);
+  growPlots(state, report);
 
   collectTax(state, report);
   if (weekday(state) === balance.taxDay) {
@@ -931,5 +984,5 @@ export function addTestGoods(state: GameState) {
   state.skillPoints += balance.testSkill;
   state.reputation += balance.testReputation;
   for (const good of Object.keys(goods) as Good[]) addGood(state, good, balance.testGoods);
-  state.goods.water = balance.maxWater;
+  state.goods.water = bucketSize(state);
 }

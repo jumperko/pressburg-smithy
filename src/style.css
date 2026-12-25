@@ -471,6 +471,8 @@ small {
 }
 .row button.narrow {
   min-width: 90px;
+  flex-direction: column;
+  gap: 0;
   justify-content: center;
 }
 .order {

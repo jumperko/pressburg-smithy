@@ -13,7 +13,7 @@ const withMoney = (money: number): GameState => ({ ...newGame(random), money });
 
 /** Tvar hry pred 0.9: dva výrobky, štyri kvality, zákazky v dielni, bez ocele. */
 function before9(state: GameState) {
-  const { board: _b, time: _t, pace: _p, tax: _x, upgrades: { pickaxe: _i, axe: _q, ...upgrades }, ...rest } = state;
+  const { board: _b, time: _t, pace: _p, tax: _x, upgrades: { pickaxe: _i, axe: _q, bucket: _w, ...upgrades }, ...rest } = state;
   const noSteel = <T extends { steel: number }>({ steel: _s, ...others }: T) => others;
   const order = { status: 'empty', product: 0, count: 0, minQuality: 0, days: 0, lastDay: 0, reward: 0 };
   return {
@@ -28,7 +28,7 @@ function after9(old: { nextOfferDay: number; furnace?: object; upgrades: object;
   const { nextOfferDay: _n, furnace: _f, energy, ...rest } = old;
   const base = newGame(random);
   return {
-    ...rest, upgrades: { ...old.upgrades, pickaxe: 0, axe: 0 }, time: 20 * 60 - (energy / 100) * 14 * 60, pace: 100, tax: 0, goods: { ...old.goods, steel: 0 }, stock: base.stock.map((row, product) => row.map((_, grade) => old.stock[product]?.[grade] ?? 0)),
+    ...rest, upgrades: { ...old.upgrades, pickaxe: 0, axe: 0, bucket: 0 }, time: 20 * 60 - (energy / 100) * 14 * 60, pace: 100, tax: 0, goods: { ...old.goods, steel: 0 }, stock: base.stock.map((row, product) => row.map((_, grade) => old.stock[product]?.[grade] ?? 0)),
     demand: base.demand.map((_, index) => old.demand[index] ?? 0), sold: base.sold.map((_, index) => old.sold[index] ?? 0),
     orders: base.orders, board: { job: { kind: 'sharpen', product: 1 }, offers: [emptyOrder(), emptyOrder()] },
   };
@@ -91,7 +91,7 @@ describe('hra z W2', () => {
     expect(state.stock.slice(0, 2)).toEqual([pad([1, 2], 16), pad([0, 1], 16)]);
     expect(state.demand).toEqual(pad([10, -20], 7));
     expect(state.orders[0]).toEqual({ status: 'accepted', product: 0, count: 2, minQuality: 1, days: 5, lastDay: 12, reward: 72, steel: false, hard: false });
-    expect(state).toMatchObject({ upgrades: { prestige: 0, comfort: 0, design: 0 }, plots: [0, 0, 0], animals: [null, null, null, null, null] });
+    expect(state).toMatchObject({ upgrades: { prestige: 0, comfort: 0, design: 0 }, plots: [null, null, null], animals: [null, null, null, null, null] });
     slots.save(state);
     expect(slots.load()).toEqual(state);
     expect(data.get('hra.0')).toBe(old);
@@ -113,7 +113,7 @@ describe('hra z W3', () => {
         ...after9({ ...JSON.parse(body), sold: [] }), workers: [null, null, null],
         candidates: [{ name: 0, level: 1, wage: 5 }, { name: 1, level: 2, wage: 8 }, { name: 2, level: 1, wage: 5 }],
         earned: 0, debt: 0, totals: { since: 10, forged: 0, orders: 0, earned: 0 },
-        ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0, steel: 0 }, upgrades: { prestige: 1, comfort: 0, design: 2, furnace: 0, anvil: 0, pickaxe: 0, axe: 0 },
+        ...newTrade(), goods: { ...old.goods, milk: 0, eggs: 0, steel: 0 }, upgrades: { prestige: 1, comfort: 0, design: 2, furnace: 0, anvil: 0, pickaxe: 0, axe: 0, bucket: 0 },
       },
     });
     expect([workers.length, candidates.length]).toEqual([3, 3]);
@@ -173,7 +173,7 @@ describe('hra z 0.6', () => {
       state: {
         ...after9(old), goods: { ...old.goods, ...none }, trends: { ...old.trends, ...none },
         today: { pieces: [2, 1, 0, 0, 0, 0, 0], sold: { ...old.today.sold, ...none }, bought: { ...old.today.bought, ...none } },
-        upgrades: { ...upgrades, furnace: 0, anvil: 0, pickaxe: 0, axe: 0 },
+        upgrades: { ...upgrades, furnace: 0, anvil: 0, pickaxe: 0, axe: 0, bucket: 0 },
       },
     });
   });
@@ -197,6 +197,28 @@ describe('hra z 0.8', () => {
   });
 });
 
+describe('hra z 0.11', () => {
+  it('zelenina rastie ďalej a staré zvieratá hneď neuhynú', () => {
+    const { upgrades: { bucket: _b, ...upgrades }, ...base } = newGame(random);
+    const old = {
+      ...base, upgrades, day: 60, plots: [59, 0, 20], buildings: { coop: true, shed: true },
+      animals: [{ kind: 'chicken', boughtDay: 3 }, { kind: 'chicken', boughtDay: 58 }, null, null, { kind: 'cow', boughtDay: 9 }],
+    };
+    const body = JSON.stringify(old);
+    let hash = 0x811c9dc5;
+    for (const char of `10 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const file = JSON.stringify({ format: 'pressburg-smithy', version: 10, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
+    expect(decode(file)).toEqual({
+      ok: true, serial: 4,
+      state: {
+        ...old, upgrades: { ...upgrades, bucket: 0 },
+        plots: [{ grown: 1, dry: 0, watered: false }, null, { grown: 3, dry: 0, watered: false }],
+        animals: [{ kind: 'chicken', boughtDay: 55 }, { kind: 'chicken', boughtDay: 58 }, null, null, { kind: 'cow', boughtDay: 55 }],
+      },
+    });
+  });
+});
+
 describe('záloha', () => {
   it('cudzí, poškodený a novší súbor sa odmietne', () => {
     const good = encode(withMoney(5));
@@ -211,7 +233,7 @@ describe('záloha', () => {
     const broken = [
       { ...base, money: -1 }, { ...base, day: 0 }, { ...base, time: 1.5 }, { ...base, time: 1325 }, { ...base, pace: 0 }, { ...base, goods: { ...base.goods, iron: 100 } },
       { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: base.demand.map(() => 90) },
-      { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [9, 0, 0] },
+      { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [{ grown: 4, dry: 0, watered: false }, null, null] }, { ...base, plots: [{ grown: 1, dry: 2, watered: false }, null, null] },
       { ...base, animals: [{ kind: 'cow', boughtDay: 1 }, null, null, null, null] }, { ...base, buildings: {} },
       { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] }, { ...base, today: {} }, { ...base, trends: { ...base.trends, iron: 90 } },
       { ...base, upgrades: { ...base.upgrades, pickaxe: 3 } },

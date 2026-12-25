@@ -10,6 +10,31 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.12',
+    date: '25. 12. 2026',
+    title: { sk: 'Polievanie, vek zvierat a vedro', en: 'Watering, ageing animals and a bucket' },
+    changes: {
+      sk: [
+        'Záhony treba raz za deň poliať, jeden zoberie 1 vodu a 10 minút. Po troch poliatych dňoch zelenina dozrie.',
+        'Bez vody rast stojí a po dvoch suchých dňoch za sebou zelenina uschne. Úroda stúpla z 3 na 6 jedál.',
+        'Zvieratá starnú: sliepka žije 7 dní, prasa 14 a krava 28. Hra ťa ráno vopred upozorní.',
+        'Mäso treba spracovať včas. Uhynuté zviera nič nedá a miesto uvoľníš, až keď ho upraceš.',
+        'Na stole v dielni si kúpiš väčšie vedro, zmestí sa doň 8 a potom 12 vody.',
+        'Pomocník na dvore aj polieva a upratuje.',
+        'Zvieratá z rozohranej hry sú teraz najviac čerstvo dospelé, aby neuhynuli hneď.',
+      ],
+      en: [
+        'Plots need watering once a day, each takes 1 water and 10 minutes. After three watered days the vegetables are ripe.',
+        'Without water they stop growing, and after two dry days in a row they wither. The harvest went up from 3 to 6 food.',
+        'Animals grow old: a chicken lives 7 days, a pig 14 and a cow 28. The game warns you in the morning beforehand.',
+        'Process the meat in time. A dead animal gives nothing and its place is free only after you clear it away.',
+        'Buy a bigger bucket at the bench in the workshop, it holds 8 and then 12 water.',
+        'A worker in the yard also waters and clears up.',
+        'Animals in a game in progress are now newly grown at most, so they do not die at once.',
+      ],
+    },
+  },
+  {
     version: '0.11',
     date: '25. 12. 2026',
     title: { sk: 'Rýchla pec, krompáč a sekera', en: 'A quick furnace, pickaxe and axe' },

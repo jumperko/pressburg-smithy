@@ -118,6 +118,14 @@ Pec bez čakania a náradie, dohodnuté s hráčom 25. 12. 2026 (verzia 0.11, na
 - Pomocník pri peci spraví najviac dva výpaly za deň, určil som sám. Kým má túto úlohu, pec na dvore horí.
 - Uložená hra z 0.10: prúty, ktoré boli v peci, sú hotové.
 
+Dvor a vedro, dohodnuté s hráčom 25. 12. 2026 (verzia 0.12):
+
+- Polievanie: záhon berie raz za deň 1 vodu a 10 minút. Zelenina dozrie po troch poliatych dňoch, jeden suchý deň ju zdrží, po dvoch za sebou uschne aj so semenom. Úroda je 6 jedál.
+- Vek zvierat od kúpy: sliepka 7, prasa 14, krava 28 dní, posledný deň sa ešte dá spracovať mäso. Hra upozorní deň vopred aj v posledný deň. Uhynuté nedá mäso a zaberá miesto, upratanie trvá 30, 60 a 90 minút.
+- Vedro sa vylepšuje na stole: 60 denárov na 8 vody a 150 denárov na 12, nabratie pridá stále 1. Trvá 2 hodiny ako iné vylepšenia.
+- Pomocník na dvore aj polieva (priamo zo studne, vodu z vedra neberie) a uprace uhynuté zvieratá, mäso nespracúva. Určil som sám.
+- Uložená hra z 0.11: dni od zasadenia sa rátajú ako poliate, staršie zvieratá majú vek 5 dní, aby hneď neuhynuli.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.
