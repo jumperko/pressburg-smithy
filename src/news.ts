@@ -10,6 +10,29 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.18',
+    date: '26. 12. 2026',
+    title: { sk: 'Nová grafika a živý oheň', en: 'New graphics and living fire' },
+    changes: {
+      sk: [
+        'Celá hra je nakreslená nanovo: jesenná krajina pod hradom, dielňa, mesto, dvor, hostinec, studňa, baňa aj les.',
+        'Oheň horí, z komínov ide dym a kováč búcha na nákove. Vidno to na mape, v dielni aj na úvodnej obrazovke.',
+        'Pri kovaní sa kladivo rozpriahne a udrie, letia iskry a nákova sa otrasie. Pri kalení stúpa para, v bani a v lese sa rozpriahne krompáč a sekera.',
+        'Obrázky vypĺňajú celý displej a večer sa v oknách svieti.',
+        'Nové je aj písmo a ikona hry.',
+        'Pravidlá, ceny ani uložená hra sa nezmenili.',
+      ],
+      en: [
+        'The whole game is redrawn: an autumn landscape under the castle, the workshop, town, yard, inn, well, mine and forest.',
+        'Fire burns, smoke rises from the chimneys and the smith hammers at the anvil. You can see it on the map, in the workshop and on the title screen.',
+        'When you forge, the hammer swings and lands, sparks fly and the anvil shakes. Steam rises when you quench, and the pickaxe and the axe swing too.',
+        'Pictures fill the whole screen, and windows light up in the evening.',
+        'There is a new font and a new game icon.',
+        'Rules, prices and your saved game are unchanged.',
+      ],
+    },
+  },
+  {
     version: '0.17.1',
     date: '25. 12. 2026',
     title: { sk: 'Krajší zápis dňa', en: 'A nicer way to write the day' },

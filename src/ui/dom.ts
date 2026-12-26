@@ -24,8 +24,11 @@ const icons = {
 } satisfies Record<string, TextKey>;
 export type IconName = keyof typeof icons;
 
+/** Kresby v jednej farbe, preberú farbu textu okolo. */
+const glyphs: IconName[] = ['time', 'lock', 'settings'];
+
 export function icon(name: IconName) {
-  const element = el('span', 'icon');
+  const element = el('span', glyphs.includes(name) ? 'icon glyph' : 'icon');
   element.style.setProperty('--frame', String(Object.keys(icons).indexOf(name)));
   element.setAttribute('role', 'img');
   element.setAttribute('aria-label', text(icons[name]));

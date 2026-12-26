@@ -1,553 +1,212 @@
-// Pohyblivé obrázky, snímky pod sebou. Rozmery číta hra z grafika.json.
-import { Art, clamp, fbm, noise, smooth } from './art.mjs';
-import { barrel, beam, cells, grain, hash, randoms, rivet } from './parts.mjs';
-import { CLIENTS, LOOKS, bust, client, clientWindow, small } from './people.mjs';
-import { box, house } from './places.mjs';
+// Obrázky, ktoré sa kladú na pozadia. Bod (0, 0) je miesto, kam ich hra postaví; view je výrez okolo neho.
+import {
+  C, E, G, L, P, R, brass, clip, copper, cream, darkStone, ink, iron, iso, leaf, lit, n1, ochre, paper, put, roofRed, roofStraw, rust, soil, steel,
+  stone, straw, teal, times, water, wetSoil, white, wood,
+} from './svg.mjs';
+import {
+  anvil, bust, chick, clientLooks, copperOre, cow, deadCow, deadHen, deadPig, figure, hen, ironOre, looks, pig, redHen, rock, smithLook,
+} from './props.mjs';
+import { guestTable, windowHole } from './places.mjs';
+import { icons } from './icons.mjs';
+import { picture, pieces } from './pieces.mjs';
 
-function sheet(width, height, frames, draw) {
-  const all = new Art(width, height * frames);
-  for (let frame = 0; frame < frames; ++frame) {
-    // Každá snímka má vlastné plátno, aby nič nepretieklo do susednej.
-    const one = new Art(width, height);
-    draw(one, frame);
-    all.rgb.set(one.rgb, frame * width * height * 3);
-    all.alpha.set(one.alpha, frame * width * height);
-  }
-  return Object.assign(all, { frames });
+const room = iso(24);
+const small = iso(15);
+const levels = (count, draw) => Array.from({ length: count }, (_, level) => draw(level));
+
+// ---------- Dielňa, súradnice sú od rohu miestnosti ----------
+
+function bed(level) {
+  const { box } = room;
+  const [blanket, fold] = [[['#a08a6a', '#85704f', '#6b593d'], null], [leaf, cream], [teal, ochre], [rust, brass]][level];
+  const high = [1.5, 2, 2.4, 3][level];
+  const mattress = level ? cream : straw;
+  let s = box(10.6, 3.9, 0, 3, 0.3, high, wood);
+  if (level === 3) s += [10.6, 13.3].map((x) => box(x, 3.88, high, 0.3, 0.34, 0.35, brass)).join('') + room.front(11.2, 4.22, 2.2, 1.8, 0.5, wood[0]);
+  s += box(10.6, 4.2, 0.3, 3, 4.6, 0.7, wood) + box(10.7, 4.3, 1, 2.8, 4.4, level ? 0.34 : 0.22, mattress);
+  s += level === 3 ? box(10.85, 4.45, 1.34, 1.2, 1, 0.4, white) + box(12.2, 4.45, 1.34, 1.2, 1, 0.4, white) : box(11, 4.5, level ? 1.34 : 1.22, 2.2, 1, level ? 0.35 : 0.22, level ? white : ['#d9c79c', '#c3ae7e', '#a89360']);
+  s += box(10.65, 5.8, 1.02, 2.9, 2.95, level ? 0.48 : 0.34, blanket);
+  if (fold) s += box(10.65, level === 1 ? 5.8 : 8, 1.04, 2.9, 0.5, 0.49, fold);
+  if (level === 3) s += box(10.65, 6.3, 1.04, 2.9, 0.25, 0.49, fold);
+  s += box(10.6, 8.8, 0, 3, 0.3, [1.1, 1.4, 1.6, 1.8][level], wood);
+  if (level === 3) s += [10.6, 13.3].map((x) => box(x, 8.78, 1.8, 0.3, 0.34, 0.3, brass)).join('');
+  return s;
 }
+/** Znak kováča nad nástenkou podľa prestíže. */
+function banner(level) {
+  const { front } = room;
+  const shoe = (color, w) => L('M-7 8C-11-2-7-10 0-10C7-10 11-2 7 8', color, w);
+  const at = (body) => room.plane('front', 4.65, 0, 5.95, body);
+  if (!level) return at(P('M-20-20H20V14L10 24L0 14L-10 24L-20 14Z', rust[1]) + R(-22, -24, 44, 5, wood[2], 2) + shoe(lit, 3.4));
+  if (level === 1) return at(P('M-28-22H28V20L14 30L0 20L-14 30L-28 20Z', teal[1]) + P('M-28-22H-23V17L-28 20ZM28-22H23V17L28 20Z', lit) + R(-31, -26, 62, 5, wood[2], 2) + G(0, -1, 1.3, shoe(lit, 3.2)));
+  return front(3.05, 0, 7.02, 3.2, 0.2, brass[1]) + at(P('M-34-22H34V18L17 30L0 18L-17 30L-34 18Z', rust[1]) + P('M-34-22H-28V14L-34 18ZM34-22H28V14L34 18Z', lit) + L('M-28-18H28', lit, 2.4)
+    + P('M-15-14H15V2Q15 13 0 20Q-15 13-15 2Z', paper) + G(0, 1, 1.05, shoe(teal[1], 3.6)) + C(-31, -25, 3.4, lit) + C(31, -25, 3.4, lit));
+}
+/** Polica s ukážkami nad okienkom podľa dizajnu. */
+function shelf(level) {
+  const { front, box } = room;
+  const plank = front(6.9, 0.02, 5.32, 2.5, 0.22, wood[2]) + box(6.9, 0, 5.54, 2.5, 0.55, 0.14, wood);
+  const at = (x, z, body) => room.plane('front', x, 0.3, z, body);
+  const shoe = at(7.4, 6.05, L('M-6 8C-10-2-6-9 0-9C6-9 10-2 6 8', iron[1], 4));
+  const goblet = room.cyl(8.1, 0.3, 5.68, 0.18, 0.5, level ? brass : copper);
+  const dagger = at(8.9, 6.15, P('M-2.4-13L0-18L2.4-13V6H-2.4Z', steel[1]) + R(-6, 5, 12, 3, level ? lit : wood[2], 1) + R(-1.8, 7, 3.6, 7, wood[2], 1));
+  if (!level) return plank + shoe + goblet;
+  if (level === 1) return plank + shoe + goblet + dagger;
+  return plank + shoe + goblet + dagger + at(8.15, 7.15, `<g transform="rotate(-32)">${P('M-24-2.4L-28 0L-24 2.4H8V-2.4Z', steel[1]) + R(8, -6, 3, 12, lit, 1) + R(11, -1.8, 9, 3.6, wood[2], 1)}</g><g transform="rotate(212)">${P('M-24-2.4L-28 0L-24 2.4H8V-2.4Z', steel[0]) + R(8, -6, 3, 12, lit, 1) + R(11, -1.8, 9, 3.6, wood[2], 1)}</g>` + C(0, 0, 5, lit) + C(0, 0, 2.6, rust[1]));
+}
+/** Klient v okienku, orezaný rámom okna. */
+const clientWindow = (look) => {
+  const [x, y] = room.at(8.4, 0, 1.95);
+  return clip(`<path d="${windowHole(room)}"/>`, figure(x, y + 7, 1.72, look, { shadow: 0, eyes: true }));
+};
 
-const steel = (x, y, seed) => (noise(x / 26, y / 1.7, seed) - 0.5) * 0.16 + (fbm(x / 9, y / 7, seed + 1) - 0.5) * 0.16;
+// ---------- Náradie: ruka drží v bode (0, 0), hlava je vľavo a úder smeruje nadol ----------
 
-function horseshoe(a) {
-  const CX = 128, CY = 64, RX = 56, RY = 45;
-  // Najbližší bod strednice podkovy a pozícia naprieč
-  const at = (x, y) => {
-    const ux = (x - CX) / RX, uy = (y - CY) / RY, angle = Math.atan2(uy, ux);
-    const px = Math.cos(angle) * RX, py = Math.sin(angle) * RY;
-    return { angle, across: Math.hypot(x - CX, y - CY) - Math.hypot(px, py), open: Math.PI / 2 - Math.abs(Math.atan2(Math.cos(angle), Math.sin(angle))) };
+const metals = [['#9aabb0', '#6d8189', '#4d626b'], ['#bccbcf', '#8da0a7', '#66797f'], ['#f0f4f2', '#bdcace', '#8fa1a8']];
+const handle = (from, to, half = 4.4) => P(`M${from} ${-half}L${to} ${-half - 0.6}V${half + 0.6}L${from} ${half}Z`, wood[1]) + P(`M${from} ${-half}L${to} ${-half - 0.6}V-1.2L${from}-1.2Z`, wood[0]) + R(from < to ? to - 5 : to, -half - 1, 5, half * 2 + 2, wood[2], 2);
+function pickaxe(level) {
+  const [light, middle, dark] = metals[level];
+  return handle(-106, 14) + P('M-100-50Q-84-26-86 0Q-88 28-106 52Q-114 24-114 0Q-114-26-100-50Z', middle) + P('M-100-50Q-112-24-111 0Q-110 26-106 52Q-114 24-114 0Q-114-26-100-50Z', light) + P('M-92-22Q-84-10-86 0Q-87 20-96 36Q-94 16-94 0Q-94-12-92-22Z', dark)
+    + R(-117, -9, 34, 18, dark, 3) + R(-114, -7, 28, 6, light, 2) + (level ? R(-80, -5.6, 6, 11.2, level === 2 ? lit : iron[0], 1.5) : '');
+}
+function axe(level) {
+  const [light, middle, dark] = metals[level];
+  return handle(-108, 14) + P('M-110-14H-86V8Q-80 28-66 40Q-96 58-128 42Q-112 26-110 8Z', middle) + P('M-66 40Q-96 58-128 42Q-124 38-121 34Q-96 47-72 35Q-69 38-66 40Z', light) + R(-112, -16, 28, 12, dark, 3) + R(-110, -14.5, 24, 4.5, light, 2)
+    + (level ? R(-80, -5.6, 6, 11.2, level === 2 ? lit : iron[0], 1.5) : '');
+}
+const hammer = handle(-104, 14, 5) + P('M-121-24L-116-30H-86L-91-24Z', '#b9c6ca') + R(-121, -24, 30, 50, '#8fa3aa') + P('M-91-24L-86-30V20L-91 26Z', '#5f7780') + R(-121, 15, 30, 11, '#b9c6ca') + P('M-91 15L-86 9V20L-91 26Z', '#82949a') + R(-121, -24, 5, 50, '#a9b9bd') + R(-112, -5.5, 14, 11, '#5f7780', 2);
+
+/** Náradie opreté o polená: krompáč na zemi, sekera zaťatá navrchu. */
+const leaning = (tool, level) => (tool === 'pickaxe' ? `<g transform="rotate(68) scale(.62)">${pickaxe(level)}</g>` : clip(R(-70, -90, 100, 72, '#000'), `<g transform="rotate(38) scale(.5)">${axe(level)}</g>`) + clip(R(-30, -30, 60, 60, '#000'), `<g transform="rotate(38) scale(.5)">${axe(level)}</g>`));
+
+// ---------- Dvor ----------
+
+function plot(frame) {
+  const { at, box, poly } = small;
+  const wet = frame === 4 || frame === 5;
+  const dry = frame > 5;
+  const ground = wet ? wetSoil : dry ? ['#b08a5c', '#93704a', '#775a3a'] : soil;
+  const ridge = wet ? ['#7d4e2d', wetSoil[1], wetSoil[2]] : dry ? ['#c4a071', '#a3805a', '#80623f'] : ['#a56f47', soil[1], soil[2]];
+  const nine = (draw) => [0.85, 2.15, 3.45].map((y) => [0.8, 1.75, 2.7, 3.65].map((x, i) => draw(...at(x, y, 0.5), i + y)).join('')).join('');
+  const stem = '#457a3a';
+  const plants = {
+    1: (a, b) => L(`M${a} ${b}V${b - 4}`, stem, 1.8) + E(a - 2.4, b - 4.6, 2.8, 1.5, leaf[0]) + E(a + 2.4, b - 5, 2.8, 1.5, leaf[1]),
+    2: (a, b) => put(a, b, L('M0 0V-5', stem, 2) + P('M0-5C-9-6-8-13-6-13C-2-12 0-9 0-5C0-9 2-12 6-13C8-13 9-6 0-5Z', leaf[1]) + P('M0-6C-2-11 0-16 1-16C4-13 2-8 0-6Z', leaf[0])),
+    3: (a, b) => C(a, b - 5, 7.4, leaf[1]) + C(a, b - 6, 5, leaf[0]) + C(a + 0.5, b - 6, 2.2, '#c5e0a4'),
+    6: (a, b) => L(`M${a} ${b}Q${a} ${b - 4} ${a + 3} ${b - 3}`, '#9a8a3c', 1.8) + E(a + 4, b - 1.6, 2.6, 1.4, '#b5a04a'),
+    7: (a, b) => put(a, b, L('M0 0Q-1-6 3-7', '#8f8440', 2) + P('M2-7C-6-8-9-2-8 0C-4 0 1-3 2-7ZM2-7C8-8 11-2 10 0C6 0 3-3 2-7Z', '#b5a04a')),
   };
-  const inside = (x, y) => {
-    const p = at(x, y);
-    const fromBottom = Math.abs(Math.atan2(Math.cos(p.angle), Math.sin(p.angle)));
-    return fromBottom > 0.6 && Math.abs(p.across) <= 12.5 + smooth(1.2, 3, fromBottom) * 2.5;
-  };
-  a.shape(48, 0, 208, 127, inside, 'steel', (x, y) => {
-    const { angle, across } = at(x, y);
-    const facing = -Math.cos(angle) * 0.35 - Math.sin(angle);
-    let v = 0.58 + steel(x, y, 301) + facing * across * 0.017;
-    if (Math.abs(across - 2) < 2) v -= 0.24; // drážka
-    if (Math.abs(across) > 11.5) v += across * facing > 0 ? 0.26 : -0.16;
-    return v;
-  }, 0.02);
-  for (const [x, y] of [[-23, 8], [-25, -8], [-20.5, -14.5], [20.5, -14.5], [25, -8], [23, 8]]) {
-    a.shape(CX + x * 2 - 3, CY + y * 2 - 3, CX + x * 2 + 3, CY + y * 2 + 3, (px, py) => Math.abs(px - CX - x * 2) <= 2.2 && Math.abs(py - CY - y * 2) <= 2.6, 'steel', () => 0.02, 0.0);
-  }
+  plants[4] = plants[1];
+  plants[5] = plants[2];
+  return poly([[-0.35, -0.35, 0], [4.85, -0.35, 0], [4.85, 4.85, 0], [-0.35, 4.85, 0]], '#93ad54') + box(0, 0, 0, 4.5, 4.5, 0.25, ground)
+    + [0.85, 2.15, 3.45].map((y) => box(0.3, y - 0.35, 0.25, 3.9, 0.7, 0.22, ridge)).join('') + (frame ? nine(plants[frame]) : '');
+}
+/** Miesto na stavbu: kolíky so šnúrou a doska. */
+const site = (w, d) => {
+  const { box, flat } = small;
+  const [x, y] = [w / 2, d / 2];
+  const rope = (from, to) => { const a = small.at(...from, 0.8); const b = small.at(...to, 0.8); return L(`M${a.join(' ')}Q${n1((a[0] + b[0]) / 2)} ${n1((a[1] + b[1]) / 2 + 5)} ${b.join(' ')}`, '#fff3d9', 1.6); };
+  const stake = (a, b) => box(a - 0.12, b - 0.12, 0, 0.24, 0.24, 1.1, wood);
+  return flat(-x, -y, 0, w, d, '#d6c98f') + flat(-x + 0.3, -y + 0.3, 0.01, w - 0.6, d - 0.6, '#e0d59f') + stake(-x, -y) + rope([-x, -y], [x, -y]) + rope([-x, -y], [-x, y]) + stake(x, -y) + stake(-x, y)
+    + box(-1.5, -0.9, 0, 3, 0.4, 0.25, wood) + box(-1.5, -0.4, 0, 3, 0.4, 0.25, wood) + box(-1.2, -0.7, 0.25, 3, 0.4, 0.25, wood) + rope([x, -y], [x, y]) + rope([-x, y], [x, y]) + stake(x, y);
+};
+function coop(level) {
+  const { box, front, side, poly } = small;
+  if (!level) return site(4, 3.4);
+  const [w, d, h] = [[3.4, 3, 2.1], [4.2, 3.5, 2.4], [5, 4, 2.7]][level - 1];
+  const [x, y] = [-w / 2, -d / 2];
+  const shade = E(3, 10, w * 15, w * 7.4, '#8fae55', 'opacity=".8"');
+  const legs = [[x + 0.1, y + 0.1], [x + 0.1, -y - 0.45], [-x - 0.45, -y - 0.45]].map(([a, b]) => box(a, b, 0, 0.35, 0.35, 0.9, wood)).join('');
+  const ramp = [0.36, 0.86, 1.36].map((far) => poly([[x + 0.4, -y + far, 0.95 - far * 0.51], [x + 1.5, -y + far, 0.95 - far * 0.51], [x + 1.5, -y + far + 0.14, 0.88 - far * 0.51], [x + 0.4, -y + far + 0.14, 0.88 - far * 0.51]], wood[2])).join('');
+  return shade + legs + box(x, y, 0.9, w, d, h, ochre) + times(Math.floor(w) - 1, (i) => front(x + 1.1 + i * 1.05, -y + 0.02, 0.9, 0.07, h, wood[1])) + small.roof(x, y, 0.9 + h, w, d, 1.5 + level * 0.18, roofRed, ochre[2])
+    + front(x + 0.4, -y + 0.04, 1, 1.1, 1.4, ink) + times(level, (i) => (x + 2.1 + i * 1.15 < -x - 0.5 ? front(x + 2.1 + i * 1.15, -y + 0.04, 1.8, 0.75, 0.75, ink) : '')) + side(-x + 0.04, -0.5, 1.8, 1, 0.85, ink)
+    + poly([[x + 0.4, -y + 0.04, 0.95], [x + 1.5, -y + 0.04, 0.95], [x + 1.5, -y + 1.9, 0], [x + 0.4, -y + 1.9, 0]], wood[0]) + ramp;
+}
+function shed(level) {
+  const { box, front, side } = small;
+  if (!level) return site(5, 4);
+  const [w, d, h] = [[4.3, 3.6, 2.2], [5.1, 4.1, 2.5], [5.9, 4.6, 2.7]][level - 1];
+  const [x, y] = [-w / 2, -d / 2];
+  const doorX = x + w * 0.27;
+  const door = level === 1 ? 1.9 : 2.5;
+  return E(3, 12, w * 14.2, w * 6.8, '#8fae55', 'opacity=".8"') + box(x, y, 0, w, d, 0.8, stone) + box(x, y, 0.8, w, d, h, wood) + [0.16, 0.84].map((part) => front(x + w * part, -y + 0.02, 0.8, 0.08, h, wood[2])).join('')
+    + small.roof(x, y, 0.8 + h, w, d, 2.1 + level * 0.22, roofStraw, wood[2]) + front(doorX, -y + 0.02, 0, door, 2.4, ink) + front(doorX - 0.2, -y + 0.03, 0, 0.22, 2.6, wood[0]) + front(doorX + door, -y + 0.03, 0, 0.22, 2.6, wood[0]) + front(doorX - 0.2, -y + 0.03, 2.4, door + 0.42, 0.22, wood[0])
+    + side(-x + 0.02, -0.7, 1.6, 1.1, 0.85, ink) + (level === 3 ? side(-x + 0.02, 1, 1.6, 0.8, 0.85, ink) : '') + (level > 1 ? put(...small.at(-x - 0.9, -y + 0.7), small.cyl(0, 0, 0, 0.62, 0.55, straw)) : '');
+}
+/** Pec: pri práci je otvor rozžeravený, oheň a dym kreslí hra. */
+export const furnaceSize = [[3.2, 1.9], [3.8, 2.4], [4.4, 2.7]];
+function furnace(level, working) {
+  const { box, front, side, at } = small;
+  const [w, h] = furnaceSize[level];
+  const m = -w / 2;
+  const step = w * 0.13;
+  let s = E(5, 9, w * 16.5, w * 7.6, '#8fae55', 'opacity=".8"') + box(m, m, 0, w, w, h, stone) + [0.34, 0.68].map((part) => front(m, -m + 0.02, h * part, w, 0.05, stone[2]) + side(-m + 0.02, m, h * part, w, 0.05, darkStone[2])).join('')
+    + box(m + step, m + step, h, w - step * 2, w - step * 2, h * 0.5, stone) + box(m + step * 2.2, m + step * 2.2, h * 1.5, w - step * 4.4, w - step * 4.4, h * 0.5, [soil[2], stone[1], stone[2]]);
+  if (level === 2) s += front(m, -m + 0.03, h * 0.82, w, 0.2, iron[1]) + side(-m + 0.03, m, h * 0.82, w, 0.2, iron[2]);
+  const door = w * 0.42;
+  s += front(-door / 2 - 0.2, -m + 0.03, 0, door + 0.4, h * 0.72, darkStone[2]) + front(-door / 2, -m + 0.04, 0, door, h * 0.62, working ? '#7a2c17' : ink);
+  const [a, b] = at(-m + 0.9, 0.5);
+  return s + put(a, b, box(0, 0, 0, 1.3, 1.3, 0.7, wood)) + [[0.3, 0.4, 0], [0.9, 0.5, 1], [0.6, 0.95, 0]].map(([x, y, kind]) => { const [c, e] = at(-m + 0.9 + x, 0.5 + y, 0.75); return rock(c, e, 0.42, kind ? copperOre : ironOre); }).join('');
 }
 
-function sword(a) {
-  const CY = 64;
-  const half = (x) => 13 * smooth(2, 40, x) ** 0.7;
-  a.shape(2, 48, 184, 80, (x, y) => x >= 3 && x <= 182 && Math.abs(y - CY) <= half(x), 'steel', (x, y) => {
-    const u = (y - CY) / 13;
-    let v = (u < 0 ? 0.76 : 0.48) + steel(x, y, 311);
-    if (Math.abs(y - CY) <= 2 && x > 46) v = y < CY ? 0.28 : 0.62; // žliabok
-    if (half(x) - Math.abs(y - CY) < 2.6) v += u < 0 ? 0.2 : 0.3;
-    return v;
-  }, 0.02);
-  // Rukoväť s omotanou kožou
-  a.shape(192, 55, 240, 73, (x, y) => x >= 190 && x <= 238 && Math.abs(y - CY) <= 7.5 - Math.abs(x - 214) * 0.04, 'leather', (x, y) => {
-    const wrap = (x + (y - CY) * 0.5) % 7;
-    return 0.62 - ((y - CY) / 8) * 0.3 - (wrap < 1.6 ? 0.34 : wrap < 3 ? -0.12 : 0);
-  }, 0.02);
-  a.shape(180, 30, 194, 98, (x, y) => Math.abs(y - CY) <= 32 && Math.abs(x - 187) <= 4.5 + Math.abs(y - CY) * 0.045 + (Math.abs(y - CY) > 27 ? 1 : 0), 'brass', (x, y) => 0.62 - (x - 187) * 0.07 - (y - CY) / 150 + (noise(x / 3, y / 4, 312) - 0.5) * 0.16, 0.02);
-  a.shape(234, 52, 256, 76, (x, y) => Math.hypot(x - 244, y - CY) <= 10.5, 'brass', (x, y) => 0.7 - ((x - 244) + (y - CY)) * 0.034 - (Math.hypot(x - 244, y - CY) > 7 && Math.hypot(x - 244, y - CY) < 8.2 ? 0.2 : 0), 0.02);
+// ---------- Studňa, tavenie ----------
+
+function bucket(level) {
+  const k = iso(24);
+  const [r, h] = [[0.55, 0.85], [0.68, 1.05], [0.82, 1.25]][level];
+  const metal = level === 2 ? brass : iron;
+  const [x, y] = k.at(0, 0, h);
+  const wide = r * 1.2247 * 24;
+  return E(4, 3, wide * 1.3, wide * 0.68, '#8a7f58', 'opacity=".55"') + k.cyl(0, 0, 0, r, h, wood) + k.band(0, 0, h * 0.14, r * 1.02, h * 0.12, metal) + k.band(0, 0, h * 0.72, r * 1.02, h * 0.12, metal) + k.disc(0, 0, h, r * 0.82, water)
+    + `<path d="M${n1(x - wide)} ${n1(y)}C${n1(x - wide)} ${n1(y - wide * 1.5)} ${n1(x + wide)} ${n1(y - wide * 1.5)} ${n1(x + wide)} ${n1(y)}" fill="none" stroke="${metal[1]}" stroke-width="3"/>`;
+}
+/** Mechy zboku: dýza vľavo hore, open je otvorenie od 0 do 1. */
+function bellows(open) {
+  const angle = 5 + open * 21;
+  const rad = (angle * Math.PI) / 180;
+  const end = [n1(-52 + 118 * Math.cos(rad)), n1(6 - 118 * Math.sin(rad))];
+  const fold = (part) => { const a = rad * part; const x = -52 + 112 * Math.cos(a); const y = 6 - 112 * Math.sin(a); return L(`M-44 6L${n1(x)} ${n1(y)}`, '#5e2a2a', 2.2); };
+  return E(6, 30, 78, 13, '#000000', 'opacity=".16"') + P('M-52-4L-92-16V-7L-52 14Z', iron[1]) + P('M-52-4L-92-16V-12L-52 3Z', iron[0]) + [-30, 44].map((x) => R(x, 14, 9, 18, wood[2], 2)).join('')
+    + P(`M-54 8L${end[0] - 6} ${end[1] + 3}Q${n1(72 + open * 5)} ${n1((end[1] + 10) / 2)} 60 12Z`, '#8a3f3a') + [0.28, 0.56, 0.84].map(fold).join('')
+    + `<g transform="translate(-52 6)">${R(-6, 0, 128, 9, wood[1], 4) + R(-6, 0, 128, 4, wood[0], 2)}<g transform="rotate(${n1(-angle)})">${R(-6, -9, 126, 9, wood[1], 4) + R(-6, -9, 126, 4, wood[0], 2) + R(116, -11, 26, 8, wood[2], 4)}</g></g>` + C(-52, 6, 6, iron[2]) + C(-52, 6, 2.4, iron[0]);
 }
 
-/** Čepeľ: strednica a polovičná šírka podľa x, ostrie je dole. */
-function blade(a, x0, x1, middle, half, seed, fuller = null) {
-  a.shape(x0, 0, x1, 127, (x, y) => x > x0 && x <= x1 && Math.abs(y - middle(x)) <= half(x), 'steel', (x, y) => {
-    const u = (y - middle(x)) / half(x);
-    let v = 0.7 - u * 0.12 + steel(x, y, seed);
-    if (fuller && fuller(x, u)) v = 0.32;
-    if (u > 0.5) v += 0.2; // vybrúsené ostrie
-    if (u < -0.8) v -= 0.16;
-    return v;
-  }, 0.02);
-}
-function grip(a, x0, x1, r, seed, ramp = 'leather') {
-  const CY = 64;
-  a.shape(x0, CY - r - 1, x1, CY + r + 1, (x, y) => x > x0 && x < x1 && Math.abs(y - CY) <= r, ramp, (x, y) => (ramp === 'wood' ? grain(x, y * 2, seed) : (x + (y - CY) * 0.5) % 7 < 1.6 ? 0.28 : 0.62) - ((y - CY) / r) * 0.2, 0.02);
-}
-const knob = (a, cx, cy, r) => a.shape(cx - r - 1, cy - r - 1, cx + r + 1, cy + r + 1, (x, y) => Math.hypot(x - cx, y - cy) <= r, 'brass', (x, y) => 0.72 - (x - cx + y - cy) * 0.035, 0.02);
+// ---------- Kováč pri nákove: telo, ruka s kliešťami, ruka a kladivo. Hra nimi hýbe. ----------
 
-function knife(a) {
-  blade(a, 36, 148, (x) => 64 - 3 * (1 - smooth(36, 80, x)), (x) => 14 * smooth(30, 78, x) ** 0.8, 313);
-  a.shape(144, 48, 154, 80, box(145, 49, 153, 79), 'brass', (x, y) => 0.66 - (y - 64) * 0.008, 0.02);
-  grip(a, 153, 214, 9, 314, 'wood');
-  for (const x of [168, 184, 200]) rivet(a, x, 64, 2);
-}
-
-function axe(a) {
-  // Hlava sekery: vľavo ostrie, vpravo oko na násadu
-  const half = (x) => 17 + 40 * (1 - smooth(60, 138, x)) ** 1.25;
-  const edge = (y) => 60 + ((y - 64) / 56) ** 2 * 13;
-  a.shape(56, 4, 186, 124, (x, y) => x >= edge(y) && x <= 184 && Math.abs(y - 64) <= half(x), 'steel', (x, y) => {
-    const near = x - edge(y);
-    return 0.62 - (y - 64) / 260 + steel(x, y, 315) + (near < 13 ? 0.24 : near < 16 ? -0.2 : 0) + (x > 176 ? -0.12 : 0);
-  }, 0.02);
-  a.shape(156, 52, 182, 76, (x, y) => Math.hypot((x - 169) / 9, (y - 64) / 9) <= 1, 'coal', () => 0.1, 0);
-}
-
-function falchion(a) {
-  const middle = (x) => 65 - 20 * (1 - smooth(10, 110, x)) ** 1.6;
-  blade(a, 6, 178, middle, (x) => (12 + 8 * smooth(150, 60, x) * smooth(14, 60, x)) * smooth(2, 46, x) ** 0.7, 316, (x, u) => x > 70 && x < 168 && u > -0.5 && u < -0.28);
-  a.shape(176, 36, 188, 92, (x, y) => Math.abs(x - 182 + (y > 64 ? (y - 64) * 0.1 : 0)) <= 4.5 && y >= 38 && y <= 90, 'brass', (x, y) => 0.68 - (y - 64) / 120, 0.02);
-  grip(a, 187, 234, 8, 317);
-  knob(a, 238, 66, 9);
-}
-
-function longsword(a) {
-  blade(a, 1, 174, () => 64, (x) => 10.5 * smooth(1, 34, x) ** 0.7, 318, (x, u) => x > 50 && Math.abs(u) < 0.2);
-  a.shape(170, 22, 183, 106, (x, y) => Math.abs(y - 64) <= 40 && Math.abs(x - 177) <= 4, 'iron', (x, y) => 0.72 - (y - 64) / 170, 0.02);
-  for (const y of [24, 104]) knob(a, 177, y, 5);
-  grip(a, 182, 242, 6.5, 319);
-  knob(a, 246, 64, 8.5);
-}
-
-function halberd(a) {
-  // Žrď vpravo, bodec vľavo, hore sekera, dole hák
-  grip(a, 206, 255, 8, 320, 'wood');
-  const inside = (x, y) => {
-    const spike = x >= 4 && x <= 100 && Math.abs(y - 64) <= 9 * smooth(2, 60, x);
-    const socket = x > 90 && x <= 216 && Math.abs(y - 64) <= 11;
-    const axeHead = y <= 64 && y >= 4 + ((x - 126) / 44) ** 2 * 10 && Math.abs(x - 126) <= 22 + (64 - y) * 0.42;
-    const hook = y >= 64 && y <= 118 && Math.abs(x - 126 + (y - 64) * 0.32) <= 17 * (1 - (y - 64) / 56) + 2;
-    return spike || socket || axeHead || hook;
-  };
-  a.shape(2, 2, 218, 122, inside, 'steel', (x, y) => {
-    const edge = y - (4 + ((x - 126) / 44) ** 2 * 10);
-    return 0.62 - (y - 64) / 240 + steel(x, y, 325) + (y < 50 && edge < 10 ? 0.24 : y < 50 && edge < 13 ? -0.18 : 0) + (x > 96 && Math.abs(Math.abs(y - 64) - 10) < 1.2 ? -0.28 : 0) + (x < 92 && Math.abs(y - 64) < 1.5 ? 0.22 : 0);
-  }, 0.02);
-  for (const x of [168, 194]) rivet(a, x, 64, 3);
-}
-
-function hammer(a) {
-  // Násada od hlavy vľavo hore doprava dole
-  a.shape(16, 16, 63, 63, (x, y) => { const along = (x + y) / 2, across = (x - y) / 2; return along > 20 && along < 58 && Math.abs(across) <= 2.4 + (along > 52 ? 0.8 : 0); }, 'wood', (x, y) => 0.66 + (grain(x + y, x - y, 321) - 0.46) * 0.5 + (x - y) * 0.06, 0.03);
-  a.shape(0, 0, 50, 50, (x, y) => { const along = (x + y) / 2 - 17, across = (y - x) / 2; return Math.abs(along) <= 7 + (Math.abs(across) > 11 ? 1.2 : 0) && Math.abs(across) <= 15; }, 'steel', (x, y) => {
-    const along = (x + y) / 2 - 17, across = (y - x) / 2;
-    return 0.6 - along * 0.045 + steel(x, y, 322) + (Math.abs(across) > 12 ? 0.18 : 0);
-  }, 0.02);
-}
-
-function mark(a, frame) {
-  const d = (x, y) => Math.hypot(x - 15.5, y - 15.5);
-  if (frame === 4) {
-    // Prekuté: červené s krížikom, nech sa nerozozná iba farbou
-    a.shape(2, 2, 29, 29, (x, y) => d(x, y) <= 12, 'iron', (x, y) => ['roof', d(x, y) > 9 ? 0.72 : 0.38], 0.0);
-    for (let i = -5; i <= 5; ++i) for (let w = -1; w <= 1; ++w) for (const s of [-1, 1]) a.px(15.5 + i + w, 15.5 + i * s, 'plaster', 1);
-    return;
-  }
-  a.shape(2, 2, 29, 29, (x, y) => d(x, y) <= 12, 'iron', (x, y) => {
-    if (d(x, y) > 9) return [frame ? 'brass' : 'leaf', 0.72 - ((x - 15.5) + (y - 15.5)) * 0.022];
-    return frame ? ['iron', 0.16] : ['leaf', 0.5 - (y - 15) * 0.02];
-  }, 0.0);
-  if (!frame) {
-    for (let i = 0; i < 4; ++i) for (let w = 0; w < 3; ++w) a.px(10 + i, 15 + i + w - 1, 'plaster', 1);
-    for (let i = 0; i < 8; ++i) for (let w = 0; w < 3; ++w) a.px(14 + i, 18 - i + w - 1, 'plaster', 1);
-  } else {
-    for (let i = 0; i < frame; ++i) {
-      const x = 16 - frame * 2.5 + i * 5;
-      for (let y = 11; y <= 20; ++y) for (let k = 0; k < 3; ++k) a.px(x + k, y, 'fire', k === 2 ? 0.72 : 0.92);
-    }
-  }
-}
-
-function circle(a, radius, width, ramp, v) {
-  for (let y = 0; y < a.h; ++y) for (let x = 0; x < a.w; ++x) {
-    const d = Math.abs(Math.hypot(x - a.w / 2 + 0.5, y - a.h / 2 + 0.5) - radius);
-    if (d <= width / 2) a.px(x, y, ramp, v);
-    else if (d <= width / 2 + 1.2) a.px(x, y, 'coal', 0);
-  }
-}
-
-function gauge(a) {
-  a.shape(0, 0, a.w - 1, a.h - 1, (x, y) => { const ex = Math.min(x, a.w - 1 - x), ey = Math.min(y, a.h - 1 - y); return ex + ey >= 4; }, 'wood', (x, y) => {
-    const ey = Math.min(y, a.h - 1 - y), ex = Math.min(x, a.w - 1 - x);
-    if (ex >= 8 && ey >= 8) return ['coal', y < 11 ? 0 : 0.16 + ((x - 8) % 16 === 0 && x > 8 ? 0.25 : 0)];
-    if (ex >= 6 && ey >= 6) return ['brass', y < 10 ? 0.4 : 0.62];
-    return grain(x, y, 331) + (y < 3 ? 0.2 : 0.06) - (y > a.h - 4 ? 0.12 : 0);
-  }, 0.02);
-  for (const x of [4, a.w - 5]) for (let j = -2; j <= 2; ++j) for (let i = -2; i <= 2; ++i) if (Math.hypot(i, j) < 2.4) a.px(x + i, a.h / 2 + j, 'brass', 0.7 - (i + j) * 0.12);
-}
-
-function pointer(a) {
-  a.shape(0, 0, a.w - 1, a.h - 1, (x, y) => { const c = Math.abs(x - 7.5); return c <= (y < 9 ? 7 - y * 0.62 : y > a.h - 10 ? 7 - (a.h - 1 - y) * 0.62 : 2.6) && c <= 7; }, 'plaster', (x) => 1 - Math.max(0, x - 7) * 0.06, null);
-  // Tmavý obrys, aby ho bolo vidno na zelenej aj na čiernej
-  const copy = a.alpha.slice();
-  for (let y = 0; y < a.h; ++y) for (let x = 0; x < a.w; ++x) {
-    if (copy[y * a.w + x]) continue;
-    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => x + i >= 0 && x + i < a.w && y + j >= 0 && y + j < a.h && copy[(y + j) * a.w + x + i])) a.px(x, y, 'coal', 0);
-  }
-}
-
-function nailPieces(a) {
-  for (const cx of [72, 128, 184]) {
-    a.shape(cx - 16, 26, cx + 16, 116, (x, y) => (y >= 28 && y <= 41 && Math.abs(x - cx) <= 13 - Math.abs(y - 34) * 0.35) || (y > 41 && y <= 114 && Math.abs(x - cx) <= 6.5 * Math.min(1, (115 - y) / 26)), 'steel',
-      (x, y) => (y <= 41 ? 0.76 - (y - 28) * 0.022 : 0.62) - (x - cx) * 0.03 + steel(x, y, 341), 0.02);
-  }
-}
-
-/** Čakan a sekera, hlava vľavo hore ako pri kladive. */
-/** Krompáč a sekera, každé obyčajné, lepšie a oceľové. */
-function tool(a, index) {
-  const frame = index > 2, level = index % 3;
-  a.shape(12, 12, 63, 63, (x, y) => { const along = (x + y) / 2, across = (x - y) / 2; return along > 15 && along < 58 && Math.abs(across) <= 2.4 + (along > 52 ? 0.8 : 0); }, 'wood', (x, y) => 0.66 + (grain(x + y, x - y, 351) - 0.46) * 0.5 + (x - y) * 0.06, 0.03);
-  const inside = frame
-    ? (x, y) => { const along = (x + y) / 2 - 18, across = (y - x) / 2; return across >= -5 && across <= 14 && Math.abs(along) <= 5 + Math.max(0, across) * 0.55; }
-    : (x, y) => { const along = (x + y) / 2 - 17 - ((y - x) / 2) ** 2 * 0.022, across = Math.abs(y - x) / 2; return across <= 21 && Math.abs(along) <= 4.6 - across * 0.17; };
-  a.shape(0, 0, 60, 60, inside, 'steel', (x, y) => { const along = (x + y) / 2 - 17, across = (y - x) / 2; return 0.6 - along * 0.05 + steel(x, y, 352) + (frame ? (across > 11 ? 0.32 : 0) : Math.abs(across) > 14 ? 0.2 : 0) + level * 0.06; }, 0.02);
-  // Lepšie má mosadzné obruče, oceľové modrý kov a jasné ostrie
-  if (level) for (const at of level === 2 ? [27, 31, 50] : [27, 50]) a.shape(8, 8, 63, 63, (x, y) => { const along = (x + y) / 2, across = (x - y) / 2; return Math.abs(along - at) <= 1.2 && Math.abs(across) <= 3.6; }, 'brass', () => 0.85, 0.02);
-  if (level === 2) a.shape(0, 0, 60, 60, (x, y) => inside(x, y) && !(frame ? (y - x) / 2 > 10.5 : Math.abs(y - x) / 2 > 13), 'water', (x, y) => 0.72 - ((x + y) / 2 - 17) * 0.05, 0.02);
-}
-
-/** Záhon: prázdny, zasiaty, rastie, zrelý. */
-/** Prázdny, zasiaty, rastie, zrelý, poliaty (4, 5) a vädnúci (6, 7) zasiaty a rastúci. */
-function plot(a, picture) {
-  const wet = picture === 4 || picture === 5, wilted = picture > 5;
-  const frame = picture > 3 ? 1 + (picture % 2) : picture;
-  const green = wilted ? 'brass' : 'leaf';
-  a.shape(0, 14, 127, 99, (x, y) => { const e = Math.min(x, 127 - x) + Math.min(y - 14, 99 - y); return e >= 5; }, 'dirt', (x, y) => {
-    const furrow = (y - 16) % 20;
-    return (furrow < 5 ? 0.12 : furrow < 9 ? 0.5 : 0.36) * (wet ? 0.5 : 1) + (wilted ? 0.14 : 0) + (fbm(x / 6, y / 4, 361) - 0.5) * 0.24;
-  }, 0.05);
-  const r = randoms(362);
-  for (let row = 0; row < 4; ++row) for (let i = 0; i < 6; ++i) {
-    const cx = 13 + i * 20 + (row % 2) * 4, cy = 30 + row * 20;
-    if (frame === 1) { a.shape(cx - 3, cy - 3, cx + 3, cy + 2, (x, y) => Math.hypot((x - cx) / 3, (y - cy) / 2) <= 1, 'dirt', () => 0.75, 0.2); a.px(cx, cy - 3, green, 0.85); a.px(cx + 1, cy - 4, green, 0.95); }
-    if (frame === 2) for (let k = 0; k < 62; ++k) { const u = r(-7, 7); a.px(cx + u, cy - r(0, wilted ? 4 : 9) + Math.abs(u) * 0.5, green, r(0.4, 0.9)); }
-    if (frame === 3) {
-      const cabbage = (row + i) % 3;
-      for (let k = 0; k < 70; ++k) { const u = r(-9, 9); a.px(cx + u, cy + 2 - r(0, 13) + Math.abs(u) * 0.5, 'leaf', r(0.35, 0.8)); }
-      if (cabbage) a.shape(cx - 7, cy - 9, cx + 7, cy + 4, (x, y) => Math.hypot(x - cx, (y - cy + 3) * 1.15) <= 6.5, cabbage === 1 ? 'leaf' : 'roof', (x, y) => 0.82 - (x - cx + y - cy) * 0.035 - ((x + y) % 5 < 1 ? 0.15 : 0), 0.12);
-    }
-  }
-}
-
-/** Základy stavby s kolíkmi, alebo hotová stavba. */
-function site(a, x0, y0, x1, y1) {
-  a.shape(x0, y0, x1, y1, box(x0, y0, x1, y1), 'dirt', (x, y) => 0.36 + (fbm(x / 7, y / 5, 371) - 0.5) * 0.3, 0.12);
-  for (const x of [x0, x1 - 7]) for (const y of [y0 - 14, y1 - 20]) beam(a, x, y, x + 7, y + 22, 372 + x + y, 0.1);
-  for (const y of [y0 - 6, y1 - 12]) for (let x = x0 + 8; x < x1 - 7; ++x) a.px(x, y + Math.sin(((x - x0) / (x1 - x0)) * Math.PI) * 3, 'plaster', 0.8);
-  const cx = (x0 + x1) / 2;
-  for (let i = 0; i < 4; ++i) beam(a, cx - 34 + (i % 2) * 6, (y0 + y1) / 2 - 12 + i * 7, cx + 30 + (i % 2) * 6, (y0 + y1) / 2 - 6 + i * 7, 380 + i, 0.05);
-}
-function coop(a, frame) {
-  if (!frame) return site(a, 22, 104, 166, 162);
-  // Každé zväčšenie je širšie, najväčší kurín má poschodie a kohútika na streche.
-  const [x0, x1, ridge, eave] = [[26, 162, 42, 88], [14, 174, 30, 86], [8, 180, 18, 62]][frame - 1];
-  for (const x of [x0 + 8, x1 - 18]) beam(a, x, 142, x + 9, 166, 390 + x, -0.05);
-  house(a, { x0, x1, ridge, eave, base: 148, seed: 391, walls: 'plaster', tile: 7, over: frame > 1 ? 7 : 10 });
-  for (let y = eave + 4; y < 148; ++y) for (let x = x0 + 1; x < x1; ++x) a.px(x, y, 'wood', grain(x, y, 392) + 0.06 - ((y - eave - 4) % 11 < 1 ? 0.3 : 0) - (y < eave + 10 ? 0.2 : 0));
-  a.shape(42, 106, 72, 148, (x, y) => Math.abs(x - 57) <= 13 && y >= 120 - Math.sqrt(Math.max(0, 169 - (x - 57) ** 2)) && y <= 148, 'coal', () => 0.1);
-  beam(a, 38, 146, 76, 151, 393, 0.1);
-  for (let i = 0; i < 20; ++i) for (let k = 0; k < 24; ++k) a.px(44 + k - i * 0.5, 150 + i, 'wood', i % 5 === 0 ? 0.85 : 0.45);
-  if (frame > 2) {
-    beam(a, x0, 100, x1, 104, 394, 0.12);
-    for (let y = 2; y < 18; ++y) a.px(94, y, 'steel', 0.6);
-    a.shape(84, 0, 106, 12, (x, y) => Math.hypot((x - 94) / 7, (y - 6) / 4) <= 1 || Math.hypot(x - 102, y - 3) <= 3 || (x < 90 && Math.abs(y - x + 83) < 2), 'brass', () => 0.75);
-  }
-  const holes = [[[92, 108], [126, 108]], [[84, 108], [114, 108], [144, 108]], [[84, 112], [114, 112], [146, 112], [22, 74], [58, 74], [100, 74], [140, 74]]][frame - 1];
-  for (const [x, y] of holes) a.shape(x, y, x + 24, y + 20, box(x, y, x + 24, y + 20), 'wood', (px, py) => (px - x < 3 || x + 24 - px < 3 || py < y + 3 || py > y + 17 ? 0.75 : (px + py) % 6 < 1 || (px - py + 90) % 6 < 1 ? ['steel', 0.6] : ['coal', 0.12]));
-}
-function shed(a, frame) {
-  if (!frame) return site(a, 16, 122, 212, 196);
-  // Každé zväčšenie je širšie a vyššie, najväčšia búda má nad vrátami senník.
-  const [x0, x1, ridge, eave, over] = [[18, 210, 42, 102, 12], [11, 217, 28, 98, 9], [7, 221, 8, 76, 6]][frame - 1];
-  house(a, { x0, x1, ridge, eave, base: 194, seed: 401, walls: 'stone', tile: 8, over });
-  a.shape(60, 120, 168, 195, (x, y) => box(62, 122, 166, 194)(x, y), 'coal', (x, y) => (x < 68 || x > 160 || y < 128 ? ['wood', 0.6] : y > 176 ? ['brass', 0.5 + (noise(x / 7, y / 1.6, 402) - 0.5) * 0.5] : 0.14));
-  for (const y of [158, 174]) beam(a, 68, y, 160, y + 6, 403 + y, 0.05);
-  if (frame > 1) for (const x of [14, 206]) beam(a, x, eave + 2, x + 6, 193, 407 + x, 0.05);
-  if (frame > 2) {
-    beam(a, x0, 112, x1, 117, 409, 0.1);
-    a.shape(88, 84, 140, 112, box(88, 84, 140, 112), 'wood', (x, y) => (x < 92 || x > 136 || y < 88 ? 0.6 : y > 98 + noise(x / 5, 1, 410) * 6 ? ['brass', 0.5 + (noise(x / 5, y / 1.6, 411) - 0.5) * 0.5] : ['coal', 0.12]));
-  }
-  const cy = (ridge + eave) / 2 + 3;
-  a.shape(98, cy - 15, 130, cy + 15, (x, y) => Math.hypot(x - 114, y - cy) <= 12, 'wood', (x, y) => (Math.hypot(x - 114, y - cy) > 9 ? 0.7 : ['coal', 0.1]));
-  for (const [x, y] of [[28, 132], [176, 132], ...(frame > 2 ? [[34, 86], [170, 86]] : [])]) a.shape(x, y, x + 24, y + 22, box(x, y, x + 24, y + 22), 'wood', (px, py) => (px - x < 3 || x + 24 - px < 3 || py < y + 3 || py > y + 19 || Math.abs(px - x - 12) < 1 ? 0.65 : ['coal', 0.15]));
-}
-
-/** Kuriatko, sliepka, prasiatko, prasa, teľa, krava. */
-/** Uhynuté zviera leží na chrbte, tmavšie. */
-function lying(a, bottom) {
-  const dim = (value) => (Array.isArray(value) ? [value[0], value[1] * 0.72] : value * 0.72);
-  return {
-    shape: (x0, y0, x1, y1, inside, ramp, paint, edge) => a.shape(x0, bottom - y1, x1, bottom - y0, (x, y) => inside(x, bottom - y), ramp, (x, y) => dim(paint(x, bottom - y)), edge),
-    px: (x, y, ramp, v) => a.px(x, bottom - y, ramp, v * 0.72),
-  };
-}
-/** Vedro pri studni podľa úrovne. */
-function bucket(a, level) {
-  const rx = [13, 17, 22][level], h = [24, 32, 42][level], cx = 32, base = 70;
-  barrel(a, cx, base, rx, h, 1301 + level, 'water');
-  for (let t = 0; t <= 60; ++t) { const angle = Math.PI * (t / 60); for (const w of [0, 1]) a.px(cx + Math.cos(angle) * (rx - w), base - h - Math.sin(angle) * (rx * 0.8 - w), 'steel', 0.55); }
-}
-function animal(a, frame) {
-  if (frame > 5) return animal(lying(a, [91, 92, 88][frame - 6]), (frame - 6) * 2 + 1);
-  const oval = (cx, cy, rx, ry, ramp, paint) => a.shape(cx - rx, cy - ry, cx + rx, cy + ry, (x, y) => Math.hypot((x - cx) / rx, (y - cy) / ry) <= 1, ramp, paint ?? ((x, y) => 0.82 - ((x - cx) / rx) * 0.1 - ((y - cy) / ry) * 0.22), 0.1);
-  const leg = (x, y0, y1, w, ramp, v) => a.shape(x, y0, x + w, y1, box(x, y0, x + w, y1), ramp, () => v, 0.1);
-  const BASE = 68;
-  if (frame < 2) {
-    const s = frame ? 1 : 0.55, ramp = frame ? 'plaster' : 'brass', X = 48;
-    for (const dx of [-3, 4]) leg(X + dx * s, BASE - 9 * s, BASE, 1, 'fire', 0.65);
-    if (frame) a.shape(18, 28, 40, 58, (x, y) => { const t = (40 - x) / 20; return t >= 0 && t <= 1 && Math.abs(y - 48 + t * 13) <= 9 - t * 3; }, ramp, (x, y) => 0.66 - (y % 4 < 1 ? 0.2 : 0));
-    oval(X, BASE - 18 * s, 17 * s, 12 * s, ramp, (x, y) => 0.9 - ((y - BASE + 18 * s) / (12 * s)) * 0.24 - (frame && x < X + 6 && Math.abs(y - BASE + 17) < 5 && (x + y) % 5 < 2 ? 0.2 : 0));
-    oval(X + 15 * s, BASE - 33 * s, 7.5 * s, 8 * s, ramp);
-    if (frame) { oval(X + 13, BASE - 42, 5, 3.5, 'roof', () => 0.55); oval(X + 20, BASE - 26, 2.5, 4, 'roof', () => 0.5); }
-    for (let k = 0; k < 6 * s; ++k) for (let w = 0; w <= 2 * s; ++w) a.px(X + 22 * s + k, BASE - 33 * s + w + k * 0.3, 'fire', 0.7);
-    a.px(X + 17 * s, BASE - 35 * s, 'coal', 0); a.px(X + 17 * s, BASE - 34 * s, 'coal', 0);
-    return;
-  }
-  const young = frame % 2 === 0, cow = frame > 3, s = young ? 0.62 : 1, X = 44;
-  const patch = (x, y) => cow && noise(x / 9, y / 8, 420) > 0.56;
-  const ramp = cow ? 'plaster' : 'cloth', base = cow ? 0.9 : 0.93;
-  const body = cow ? { rx: 28, ry: 15, y: 30 } : { rx: 25, ry: 15, y: 23 };
-  const skin = (cy, ry) => (x, y) => (patch(x, y) ? ['wood', 0.42 - ((y - cy) / ry) * 0.14] : base - ((y - cy) / ry) * 0.2);
-  for (const dx of [-21, -12, 9, 18]) leg(X + dx * s, BASE - (body.y - 6) * s, BASE, 5 * s, dx % 2 ? ramp : ramp, dx === -12 || dx === 9 ? 0.55 : 0.75);
-  const cy = BASE - body.y * s;
-  oval(X, cy, body.rx * s, body.ry * s, ramp, skin(cy, body.ry * s));
-  if (cow) {
-    if (!young) oval(X - 10, cy + 14, 7, 5, 'cloth', () => 0.85);
-    for (let k = 0; k < 22 * s; ++k) for (let w = 0; w < 2; ++w) a.px(X - (body.rx + 1) * s + w - Math.sin(k / 6), cy - 8 * s + k, 'wood', 0.4);
-  } else for (let k = 0; k < 12; ++k) a.px(X - (26 + Math.sin(k / 1.7) * 2.6) * s - 1, cy - 8 * s + k * s, 'cloth', 0.75);
-  const hx = X + (cow ? 34 : 27) * s, hy = cy - (cow ? 10 : 3) * s;
-  oval(hx - 5 * s, hy - 7 * s, 4 * s, 4 * s, cow ? 'wood' : 'cloth', () => (cow ? 0.4 : 0.65));
-  oval(hx, hy, 10.5 * s, (cow ? 9 : 10) * s, ramp, skin(hy, 9 * s));
-  oval(hx + 8 * s, hy + 3 * s, (cow ? 6 : 4.5) * s, 5 * s, 'cloth', () => 0.8);
-  a.px(hx + 9 * s, hy + 2 * s, 'coal', 0); a.px(hx + 9 * s, hy + 5 * s, 'coal', 0);
-  for (const y of [0, 1]) a.px(hx + 2 * s, hy - 2 * s + y, 'coal', 0);
-  if (cow && !young) for (const dx of [-2, 5]) for (let k = 0; k < 7; ++k) { a.px(hx + dx, hy - 9 - k, 'plaster', 0.95 - k * 0.04); a.px(hx + dx + 1, hy - 9 - k, 'plaster', 0.6); }
-}
-
-/** Prestíž: zástava s erbom, ktorá rastie a bohatne. */
-function banner(a, frame) {
-  const h = [62, 82, 100][frame], w = [24, 29, 34][frame], CX = 40;
-  beam(a, CX - w - 4, 4, CX + w + 4, 9, 431, 0.1);
-  if (frame) for (const x of [CX - w - 5, CX + w + 5]) a.shape(x - 4, 2, x + 4, 11, (px, py) => Math.hypot(px - x, py - 6.5) <= 4, 'brass', () => 0.7);
-  a.shape(CX - w, 9, CX + w, 9 + h, (x, y) => Math.abs(x - CX) <= w && y >= 9 && y <= 9 + h - Math.abs(Math.abs(x - CX) - w * 0.5) * 0.7, 'roof', (x, y) => {
-    const edge = w - Math.abs(x - CX);
-    if (frame && edge > 2 && edge < 5 + frame) return ['brass', 0.68];
-    return (x < CX ? 0.42 : 0.3) + Math.sin(x / 5) * 0.06 + (fbm(x / 7, y / 9, 432) - 0.5) * 0.14;
-  });
-  // Zlatá podkova, od 2. úrovne koruna
-  const cy = 9 + h * 0.46;
-  for (let y = -13; y <= 13; ++y) for (let x = -12; x <= 12; ++x) { const d = Math.hypot(x, y); if (d <= 12 && d >= 6.5 && !(y > 5 && Math.abs(x) < 6)) a.px(CX + x, cy + y, 'brass', 0.8 - (x + y) * 0.015); }
-  if (frame) for (let x = -10; x <= 10; ++x) for (let y = 0; y < 8; ++y) if (y > 4 || (x + 10) % 5 < 5 - y * 0 - (4 - y)) a.px(CX + x, cy - 25 + y, 'brass', 0.92 - y * 0.04);
-}
-
-/** Lepšia nákova cez pôvodnú v dielni: mosadzou okutá, potom veľká s dvoma rohmi. */
-function anvilUpgrade(a, frame) {
-  const X = 104, top = frame ? 8 : 14, half = frame ? 54 : 52;
-  a.shape(48, 60, 160, 117, (x, y) => { const u = (x - 101) / 46; return Math.abs(u) <= 1 && y >= 62 && y <= 98 + 14 * Math.sqrt(1 - u * u); }, frame ? 'stone' : 'wood', (x, y) => {
-    const u = (x - 101) / 46, band = y - 14 * Math.sqrt(1 - u * u);
-    if (Math.abs(band - 74) < 4 || Math.abs(band - 92) < 3) return ['brass', 0.68 - u * 0.25];
-    return frame ? 0.55 - u * 0.2 + (fbm(x / 8, y / 7, 790) - 0.5) * 0.3 : grain(y, x * 2, 791) - u * 0.25;
-  });
-  a.shape(44, 40, 166, 76, (x, y) => y >= 42 && y <= 74 && Math.abs(x - X) <= (y < 50 ? 46 : y < 62 ? 46 - (y - 50) * 1.6 : 27 + (y - 62) * 1.5), 'steel', (x, y) => 0.4 - (x - X) / 170 + (y > 69 ? 0.18 : 0) + (noise(x / 5, y / 4, 792) - 0.5) * 0.12);
-  const horn = (from, to, dir) => a.shape(Math.min(from, to) - 1, top, Math.max(from, to) + 1, 56, (x, y) => { const t = clamp(((x - from) * dir) / Math.abs(to - from)); return (x - from) * dir >= 0 && (to - x) * dir >= 0 && Math.abs(y - 31 + (1 - t) * 4) <= 17 * Math.sqrt(t); }, 'steel', (x, y) => 0.74 - (y - 31) * 0.026);
-  horn(6, X - half + 6, 1);
-  if (frame) horn(168, X + half - 6, -1);
-  a.shape(X - half, top, X + half, 50, box(X - half, top, X + half, 49), 'steel', (x, y) => {
-    if (y > 40 && y < 47) return ['brass', 0.72 - (x - X) / 300];
-    return y < top + 4 ? 1 : 0.76 + (noise(x / 22, y / 1.5, 793) - 0.5) * 0.24 - (x - X) / 420;
-  });
-  a.shape(X + 32, top + 6, X + 41, top + 15, box(X + 33, top + 7, X + 40, top + 14), 'iron', () => 0.02, 0);
-  if (frame) for (let y = -8; y <= 8; ++y) for (let x = -8; x <= 8; ++x) { const d = Math.hypot(x, y); if (d <= 8 && d >= 4.4 && !(y > 3 && Math.abs(x) < 4)) a.px(X - 4 + x, 25 + y, 'brass', 0.85 - (x + y) * 0.02); }
-  for (const x of [X - half + 7, X + half - 7]) rivet(a, x, 44, 2);
-}
-
-/** Dizajn: polička so vzorkami nad oknom. */
-function shelf(a, frame) {
-  const steelPx = (x, y, v) => a.px(x, y, 'steel', v);
-  beam(a, 0, 40, 61, 46, 441, 0.12);
-  for (const x of [6, 50]) beam(a, x, 46, x + 4, 53, 442 + x, 0);
-  for (let y = -10; y <= 10; ++y) for (let x = -10; x <= 10; ++x) { const d = Math.hypot(x, y); if (d <= 10 && d >= 5.5 && !(y > 4 && Math.abs(x) < 5)) steelPx(12 + x, 30 + y, 0.75 - (x + y) * 0.02); }
-  if (frame > 0) { a.shape(24, 18, 40, 40, (x, y) => y >= 20 && y <= 39 && Math.abs(x - 32) <= 5 + (y > 28 ? 1.5 : 0) - (y < 24 ? 1 : 0), 'brass', (x, y) => 0.75 - (x - 32) * 0.05 - (y === 28 ? 0.25 : 0)); }
-  if (frame > 1) {
-    a.shape(42, 14, 61, 40, (x, y) => { const u = (x - 51.5) / 9; return Math.abs(u) <= 1 && y >= 16 && y <= 28 + 11 * Math.sqrt(1 - u * u); }, 'cloth', (x, y) => (Math.abs(x - 51.5) < 1.5 || Math.abs(y - 25) < 1.5 ? ['brass', 0.8] : 0.5 - (x - 51) * 0.02));
-    for (let x = 6; x < 56; ++x) for (let w = 0; w < 3; ++w) steelPx(x, 6 + w, x > 42 ? 0.5 : 0.85 - w * 0.2);
-    for (let y = 1; y < 14; ++y) for (let w = 0; w < 3; ++w) a.px(42 + w, y, 'brass', 0.7);
-  }
-}
-
-/** Komfort: posteľ s hrubšou prikrývkou, kožušinou a baldachýnom. Kreslí sa cez posteľ v dielni. */
-function bed(a, frame) {
-  const W = 133, inBed = box(8, 30, 126, 172);
-  if (frame > 1) { beam(a, 0, 0, W, 12, 451, 0.12); for (const x of [2, 63, 124]) a.shape(x, 0, x + 8, 10, (px, py) => Math.hypot(px - x - 4, py - 5) <= 4.5, 'brass', () => 0.75); }
-  a.shape(8, 30, 126, 172, inBed, 'cloth', (x, y) => {
-    if (y < 68) { const u = Math.abs(x - 67) < 2 ? 0.55 : 0.93; return x < 16 || x > 118 || y < 36 ? ['plaster', 0.66] : ['plaster', u + (noise(x / 11, y / 7, 452) - 0.5) * 0.18]; }
-    if (frame && y < 92) return ['plaster', 0.86 + (noise(x / 2.4, y / 3, 453) - 0.5) * 0.4]; // kožušina
-    if (y < 78) return ['plaster', 0.8];
-    const ramp = frame > 1 ? 'roof' : frame ? 'water' : 'cloth', lx = (x - 8) % 30, ly = (y - 78) % 30, d = Math.abs(lx - 15) + Math.abs(ly - 15);
-    if (d < 4 || (frame > 1 && Math.abs(d - 13) < 1.6)) return ['brass', 0.75];
-    return [ramp, 0.5 + (d < 13 ? 0.12 : 0) + (fbm(x / 13, y / 11, 454) - 0.5) * 0.3 - (x - 67) / 460];
-  });
-  if (frame > 1) for (const x0 of [0, 116]) a.shape(x0, 10, x0 + 17, 150, (x, y) => box(x0, 11, x0 + 16, 140 + Math.sin(x / 2) * 5)(x, y), 'roof', (x) => 0.42 + Math.sin((x - x0) / 1.8) * 0.16);
-}
-
-/** Ikony stavu: deň, energia, peniaze, železo, drevo, zručnosť, meno, zámok, jedlo, voda, meď, mäso, klince, semená, mlieko, vajcia, železná a medená ruda, nastavenia, oceľ. */
-function icon(a, frame) {
-  const disc = (cx, cy, r, ramp, paint) => a.shape(cx - r, cy - r, cx + r, cy + r, (x, y) => Math.hypot(x - cx, y - cy) <= r + 0.2, ramp, paint, 0.05);
-  const poly = (points, ramp, paint) => a.shape(0, 0, 23, 23, (x, y) => {
-    let inside = false;
-    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-      const [xi, yi] = points[i], [xj, yj] = points[j];
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-    }
-    return inside;
-  }, ramp, paint, 0.03);
-  const lit = (x, y) => 0.75 - (x + y - 23) * 0.022;
-  if (frame === 19) {
-    // Oceľ: modrastý prút s leskom
-    poly([[1, 20], [5, 10], [19, 10], [23, 20]], 'water', (x, y) => 0.72 - (x - 12) * 0.02 - (y - 14) * 0.01);
-    poly([[4.5, 11], [7, 5], [17, 5], [19.5, 11]], 'water', () => 0.98);
-    for (let k = -3; k <= 3; ++k) { a.px(18 + k, 5, 'plaster', 1); a.px(18, 5 + k, 'plaster', 1); }
-  } else if (frame === 18) {
-    a.shape(0, 0, 23, 23, (x, y) => { const d = Math.hypot(x - 11.5, y - 11.5), t = Math.atan2(y - 11.5, x - 11.5) * 8 / (2 * Math.PI); return d >= 3.6 && d <= (Math.abs(t - Math.round(t)) < 0.24 ? 11.6 : 8.4); }, 'brass', (x, y) => lit(x, y) + 0.12, 0.05);
-  } else if (frame === 0) {
-    for (let i = 0; i < 8; ++i) for (let k = 8; k < 11; ++k) for (const w of [0, 1]) a.px(11.5 + Math.cos((i * Math.PI) / 4) * k + w * 0.8, 11.5 + Math.sin((i * Math.PI) / 4) * k, 'fire', 0.75);
-    disc(11.5, 11.5, 6, 'fire', (x, y) => 0.88 - (x + y - 23) * 0.02);
-  } else if (frame === 1) {
-    // Hodiny
-    disc(11.5, 11.5, 10.5, 'brass', (x, y) => lit(x, y));
-    disc(11.5, 11.5, 7.6, 'plaster', () => 0.95);
-    for (let k = 0; k <= 5; ++k) for (const w of [0, 1]) a.px(11 + w, 11 - k, 'coal', 0.05);
-    for (let k = 0; k <= 4; ++k) for (const w of [0, 1]) a.px(11 + k, 11 + w, 'coal', 0.05);
-  }
-  else if (frame === 2) disc(11.5, 11.5, 9, 'brass', (x, y) => { const d = Math.hypot(x - 11.5, y - 11.5); return d > 6 && d < 7.2 ? 0.35 : Math.abs(x - 11.5) < 1.6 || Math.abs(y - 11.5) < 1.6 ? (d < 5 ? 0.4 : lit(x, y)) : lit(x, y); });
-  else if (frame === 3) {
-    poly([[1, 20], [5, 10], [19, 10], [23, 20]], 'steel', (x, y) => 0.5 - (x - 12) * 0.02 - (y - 14) * 0.01);
-    poly([[4.5, 11], [7, 5], [17, 5], [19.5, 11]], 'steel', () => 0.85);
-  } else if (frame === 4) {
-    for (const [y, x] of [[15, 1], [6, 3]]) {
-      a.shape(x, y - 1, x + 17, y + 7, (px, py) => px >= x + 1 && px <= x + 17 && py >= y && py <= y + 7, 'wood', (px, py) => 0.55 - (py - y) * 0.05 + ((px + py * 3) % 7 < 1 ? -0.2 : 0));
-      disc(x + 16, y + 3.5, 4, 'wood', (px, py) => (Math.hypot(px - x - 16, py - y - 3.5) % 2.2 < 1 ? 0.65 : 0.9));
-    }
-  } else if (frame === 5) {
-    poly([[9, 9], [12, 7], [22, 20], [19, 23]], 'wood', (x) => 0.7 - (x - 12) * 0.02);
-    poly([[1, 10], [10, 1], [16, 6], [7, 15]], 'steel', (x, y) => 0.8 - (x + y - 14) * 0.04);
-  } else if (frame === 6) poly([[3, 2], [20.5, 2], [20.5, 12], [12, 23], [3, 12]], 'cloth', (x, y) => (Math.abs(x - 11.5) < 2 || Math.abs(y - 9) < 2 ? ['brass', 0.8 - y * 0.015] : 0.7 - (x - 11) * 0.02));
-  else if (frame === 8) {
-    disc(11.5, 13, 9, 'dirt', (x, y) => 0.95 - (x + y - 24) * 0.02 - ((x - y + 40) % 7 < 1.3 && y < 18 ? 0.35 : 0));
-  } else if (frame === 9) poly([[11.5, 0], [19, 12], [19, 17], [15, 22], [8, 22], [4, 17], [4, 12]], 'water', (x, y) => (x < 9 && y > 11 && y < 18 ? 0.98 : 0.82 - y * 0.014));
-  else if (frame === 10) {
-    poly([[1, 20], [5, 10], [19, 10], [23, 20]], 'roof', (x, y) => 0.6 - (x - 12) * 0.02 - (y - 14) * 0.01);
-    poly([[4.5, 11], [7, 5], [17, 5], [19.5, 11]], 'roof', () => 0.92);
-  } else if (frame === 11) {
-    poly([[13, 12], [16, 15], [21, 19], [22, 22], [19, 22], [10, 16]], 'plaster', () => 0.92);
-    disc(9, 9, 8, 'roof', (x, y) => 0.62 - (x + y - 18) * 0.025 + (Math.hypot(x - 7, y - 7) < 2.5 ? 0.25 : 0));
-  } else if (frame === 12) for (const x of [6, 16]) {
-    a.shape(x - 5, 2, x + 5, 22, (px, py) => (py >= 2 && py <= 5 && Math.abs(px - x) <= 4) || (py > 5 && Math.abs(px - x) <= 2 * Math.min(1, (23 - py) / 7)), 'steel', (px) => 0.8 - (px - x) * 0.07, 0.1);
-  } else if (frame === 13) for (const [x, y] of [[7, 7], [16, 9], [9, 17], [18, 18]]) a.shape(x - 4, y - 5, x + 4, y + 5, (px, py) => Math.hypot((px - x) / 3.4, (py - y) / 4.6) <= 1, 'brass', (px, py) => 0.72 - (px - x + py - y) * 0.05, 0.12);
-  else if (frame === 14) {
-    // Džbán mlieka
-    a.shape(15, 6, 23, 18, (x, y) => { const d = Math.hypot(x - 17, y - 12); return d <= 5.5 && d > 3 && x >= 16; }, 'leather', () => 0.75, 0.05);
-    a.shape(3, 3, 18, 23, (x, y) => y >= 3 && y <= 22 && Math.abs(x - 10.5) <= (y < 8 ? 4.5 : Math.min(4.5 + (y - 8) * 0.8, 7)), 'leather', (x, y) => (y < 6 ? ['plaster', 1] : 0.85 - (x - 10) * 0.035));
-  } else if (frame === 15) for (const [x, y] of [[7, 9], [16, 8], [11, 16]]) a.shape(x - 6, y - 7, x + 6, y + 7, (px, py) => Math.hypot((px - x) / (py < y ? 4.4 : 5.2), (py - y) / 6.4) <= 1, 'plaster', (px, py) => 0.92 - (px - x + py - y) * 0.03, 0.15);
-  else if (frame === 20) {
-    // Pečená hus na tanieri
-    a.shape(0, 15, 24, 23, (x, y) => Math.hypot((x - 11.5) / 11, (y - 18.5) / 3.8) <= 1, 'plaster', (x, y) => 0.95 - (y - 15) * 0.05);
-    a.shape(3, 4, 19, 20, (x, y) => Math.hypot((x - 10.5) / 7.6, (y - 12.5) / 6.4) <= 1, 'brass', (x, y) => 0.62 - (x + y - 23) * 0.03 + (Math.hypot(x - 8, y - 9) < 2 ? 0.25 : 0));
-    poly([[14, 11], [21, 4], [23, 6], [17, 15]], 'leather', (x, y) => 0.85 - (y - 8) * 0.03);
-    a.shape(20, 1, 24, 7, (x, y) => Math.hypot(x - 21.5, y - 4) <= 2.2, 'plaster', () => 0.95, 0.1);
-  } else if (frame === 21) {
-    // Krígeľ piva
-    a.shape(14, 7, 23, 20, (x, y) => { const d = Math.hypot(x - 16, y - 13.5); return d <= 6 && d > 3.4 && x >= 16; }, 'wood', () => 0.8, 0.05);
-    a.shape(3, 6, 18, 23, (x, y) => y >= 7 && y <= 22 && Math.abs(x - 10) <= 6.5, 'brass', (x, y) => (y === 11 || y === 19 ? ['iron', 0.6] : 0.78 - (x - 10) * 0.04));
-    for (const [x, y, q] of [[6, 5, 3.4], [11, 4, 3.8], [15, 6, 2.8]]) a.shape(x - 4, y - 4, x + 4, y + 4, (px, py) => Math.hypot(px - x, py - y) <= q, 'plaster', () => 0.98, null);
-  } else if (frame === 22) {
-    // Džbánok a pohár vína
-    a.shape(1, 1, 12, 23, (x, y) => y >= 1 && y <= 22 && Math.abs(x - 6) <= (y < 8 ? 1.8 : Math.min(1.8 + (y - 8) * 0.9, 5)), 'grass', (x, y) => (y < 3 ? ['wood', 0.9] : y > 13 && y < 19 ? ['plaster', 0.9] : 0.6 - (x - 6) * 0.06));
-    a.shape(12, 8, 24, 23, (x, y) => (y >= 9 && y <= 16 && Math.abs(x - 18) <= 4.6 - Math.max(y - 13, 0) * 0.9) || (y > 16 && y < 21 && Math.abs(x - 18) < 1) || (y >= 21 && y <= 22 && Math.abs(x - 18) <= 3.6), 'plaster', (x, y) => (y >= 11 && y <= 16 && Math.abs(x - 18) <= 3.8 ? ['roof', 0.4 - (x - 18) * 0.03] : 0.95));
-  } else if (frame === 16 || frame === 17) {
-    // Kus skaly so žilou kovu
-    const metal = frame === 16 ? 'steel' : 'roof';
-    poly([[2, 14], [5, 6], [12, 2], [19, 5], [22, 13], [19, 21], [9, 22]], 'cliff', (x, y) => 0.55 - (x + y - 24) * 0.02 + (x + y < 15 ? 0.15 : 0));
-    for (const [x, y, r] of [[8, 9, 3], [15, 8, 2.4], [16, 16, 3.2], [9, 17, 2.2]]) a.shape(x - r, y - r, x + r, y + r, (px, py) => Math.hypot(px - x, py - y) <= r, metal, (px, py) => (px + py < x + y ? 0.95 : 0.7), null);
-  } else {
-    a.shape(5, 1, 19, 12, (x, y) => { const d = Math.hypot(x - 11.5, (y - 8) * 0.95); return d <= 6.5 && d > 3.2 && y < 11; }, 'steel', () => 0.7, 0.05);
-    a.shape(3, 10, 20, 22, (x, y) => x >= 3 && x <= 20 && y >= 10 && y <= 22, 'brass', (x, y) => (Math.hypot(x - 11.5, y - 15) < 2 || (Math.abs(x - 11.5) < 1 && y > 15 && y < 19) ? ['coal', 0] : lit(x, y) - 0.1), 0.05);
-  }
-}
-
-/** Pec na dvore: tri veľkosti, každá studená a zapálená. */
-function furnace(a, frame) {
-  const size = frame >> 1, lit = frame % 2 === 1;
-  const W = 156, BASE = 134, CX = 66 + size * 4, half = [36, 44, 52][size], top = [58, 40, 24][size];
-  a.shadow(CX + 10, BASE - 2, half * 1.6, 12, 0.5);
-  const side = (y) => half * (0.62 + 0.38 * smooth(top, BASE, y));
-  // Kamenná pec zúžená ku komínu
-  a.shape(CX - half, top, CX + half, BASE, (x, y) => y >= top && y <= BASE - Math.abs(x - CX) * 0.06 && Math.abs(x - CX) <= side(y), 'stone', (x, y) => {
-    const u = (x - CX) / side(y), c = cells(x, y, 17, 11, 460 + size, 0.7);
-    if (c.edge < 0.12) return ['coal', 0.25];
-    return ['cliff', 0.52 + (c.id - 0.5) * 0.22 - u * 0.2 - c.dy * 0.25];
-  });
-  a.shape(CX - half, top - 9, CX + half, top + 7, (x, y) => Math.abs(x - CX) <= side(top) + 5 && y >= top - 6 && y <= top + 6, 'dirt', (x, y) => 0.62 - (x - CX) / half * 0.2 - (y - top) * 0.03);
-  a.shape(CX - half, top - 12, CX + half, top, (x, y) => Math.hypot((x - CX) / (side(top) - 2), (y - top + 6) / 4.5) <= 1, lit ? 'fire' : 'coal', (x) => (lit ? 0.85 - Math.abs(x - CX) / half * 0.5 : 0.2));
-  if (size) for (const y of [top + 24, ...(size > 1 ? [top + 54] : [])]) for (let x = Math.ceil(CX - side(y)); x <= CX + side(y); ++x) for (let k = 0; k < 4; ++k) a.px(x, y + k, 'iron', 0.72 - k * 0.14 - (x - CX) / half * 0.15);
-  // Ústie pece
-  const mouth = (r, h) => (x, y) => Math.abs(x - CX) <= r && y <= BASE - 6 && (y >= BASE - h || Math.hypot(x - CX, y - BASE + h) <= r);
-  a.shape(CX - 24, BASE - 50, CX + 24, BASE, mouth(19, 22), 'dirt', (x, y) => 0.6 - (x - CX) * 0.008 + (hash(x >> 3, y >> 2, 463) - 0.5) * 0.2);
-  a.shape(CX - 16, BASE - 42, CX + 16, BASE, mouth(13, 20), lit ? 'fire' : 'coal', (x, y) => (lit ? 0.98 - Math.hypot(x - CX, y - BASE + 14) / 34 + (noise(x / 4, y / 4, 464) - 0.5) * 0.3 : 0.12 + noise(x / 4, y / 3, 464) * 0.25));
-  if (lit) {
-    for (let y = 0; y < a.h; ++y) for (let x = 0; x < W; ++x) if (mouth(12, 20)(x, y) || Math.hypot((x - CX) / (side(top) - 3), (y - top + 6) / 3.5) <= 1) a.glow[y * W + x] = 1;
-    for (let i = 0; i < 9; ++i) { const h = 5 + hash(i, 1, 465) * 9, x0 = CX - 12 + i * 3; for (let k = 0; k < h; ++k) a.px(x0 + Math.sin(k / 3 + i) * 1.5, top - 7 - k, 'fire', 0.9 - k / h * 0.5, 1); }
-  }
-  // Mechy vpravo
-  const bx = CX + half + 4, by = BASE - 16;
-  for (let x = CX + 18; x < bx + 6; ++x) for (let k = 0; k < 4; ++k) a.px(x, by + k, 'iron', 0.65 - k * 0.12);
-  a.shape(bx, by - 18, bx + 34, by + 18, (x, y) => x >= bx + 2 && x <= bx + 32 && Math.abs(y - by - 1) <= 3 + (x - bx) * 0.38, 'leather', (x, y) => ((x - bx) % 7 < 2 ? 0.3 : 0.62) - (y - by) * 0.012);
-  for (const s of [-1, 1]) for (let x = bx; x < bx + 40; ++x) for (let k = 0; k < 3; ++k) a.px(x, by + s * (3 + (x - bx) * 0.38) + k, 'wood', 0.75 - k * 0.2);
-}
-
-/** Mechy v minihre: roztiahnuté, napoly a stlačené. */
-function bellows(a, frame) {
-  const CY = 60, open = [0.3, 0.2, 0.1][frame];
-  a.shape(0, 40, 40, 80, (x, y) => x <= 34 && Math.abs(y - CY) <= 4 + x * 0.12, 'iron', (x, y) => 0.7 - (y - CY) * 0.05);
-  const gap = (x) => 7 + (x - 30) * open;
-  a.shape(28, 0, 170, 120, (x, y) => x >= 32 && x <= 142 && Math.abs(y - CY) <= gap(x), 'leather', (x, y) => ((x + Math.abs(y - CY) * 0.2) % 15 < 3 ? 0.28 : 0.66) - (y - CY) / 160 + (noise(x / 6, y / 5, 470) - 0.5) * 0.14);
-  for (const s of [-1, 1]) a.shape(26, 0, 179, 119, (x, y) => { const d = y - CY - s * (gap(Math.min(x, 150)) + 3); return x >= 30 && x <= (x > 146 ? 176 : 146) && Math.abs(d) <= (x > 146 ? 3.4 : 5); }, 'wood', (x, y) => grain(x, y * 2, 471 + s) + 0.1 - s * 0.06);
-  for (const s of [-1, 1]) for (const x of [44, 84, 124]) rivet(a, x, CY + s * (gap(x) + 3), 2);
-}
-
-/** Prítmie dielne, aby ozdoby zapadli do obrázka. */
-const dim = (art) => Object.assign(art, { ambient: [0.86, 0.76, 0.74] });
+const S = 2.7;
+const sleeve = smithLook.shirt;
+const skin = '#f6cba6';
+const smithBody = figure(0, 0, S, smithLook, { eyes: true, shadow: 0.2 });
+const smithTongs = L('M-14-34L-15.5-19', sleeve, 10) + L('M-15.5-20L-13.5-13', skin, 7.5) + L('M-13-13L4-4M-11-15.5L4.5-7', iron[2], 2.6) + C(-13.5, -13, 4.6, skin);
+/** Rameno je v bode (0, 0), päsť v bode (27, 0). */
+const smithArm = L('M0 0H13', sleeve, 10.5) + L('M13 0H25', skin, 7.5) + C(27, 0, 5, skin);
+/** Päsť je v bode (0, 0), hlava kladiva v bode (25, 0). */
+const smithHammer = R(-7, -2, 33, 4, wood[1], 2) + R(18, -9.5, 13, 19, iron[1], 2) + R(18, -9.5, 13, 5, iron[0], 2) + R(18, 5, 13, 4.5, iron[2], 2) + C(0, 0, 4.6, skin);
 
 export const sprites = {
-  icons: () => sheet(24, 24, 23, icon),
-  workpieces: () => sheet(256, 128, 8, (a, frame) => [horseshoe, sword, nailPieces, knife, axe, falchion, longsword, halberd][frame](a)),
-  tools: () => sheet(64, 64, 6, tool),
-  plot: () => sheet(128, 100, 8, plot),
-  coop: () => sheet(188, 172, 4, coop),
-  shed: () => sheet(228, 200, 4, shed),
-  furnace: () => sheet(156, 138, 6, furnace),
-  bellows: () => Object.assign(sheet(180, 120, 3, bellows), { ambient: [0.95, 0.85, 0.78] }),
-  animals: () => sheet(96, 72, 9, animal),
-  bucket: () => sheet(64, 80, 3, bucket),
-  banner: () => dim(sheet(80, 112, 3, banner)),
-  anvil: () => dim(sheet(172, 118, 2, anvilUpgrade)),
-  shelf: () => dim(sheet(62, 56, 3, shelf)),
-  bed: () => dim(sheet(134, 176, 3, bed)),
-  workers: () => dim(sheet(32, 56, LOOKS, small)),
-  people: () => Object.assign(sheet(88, 100, LOOKS, (a, frame) => bust(a, 44, 99, frame)), { ambient: [0.98, 0.9, 0.84] }),
-  clients: () => Object.assign(sheet(88, 100, CLIENTS, client), { ambient: [0.98, 0.9, 0.84] }),
-  client_window: () => dim(sheet(72, 78, CLIENTS, clientWindow)),
-  hammer: () => sheet(64, 64, 1, hammer),
-  mark: () => sheet(32, 32, 5, mark),
-  ring: () => sheet(64, 64, 25, (a, frame) => circle(a, 29 - frame, 3, 'plaster', 1)),
-  ring_target: () => sheet(64, 64, 1, (a) => circle(a, 13, 3, 'fire', 0.84)),
-  gauge: () => sheet(272, 36, 1, gauge),
-  gauge_pointer: () => sheet(16, 44, 1, pointer),
+  icons: { view: [0, 0, 24, 24], frames: Object.values(icons) },
+  workpieces: { view: [-64, -32, 128, 64], frames: pieces.map(picture) },
+  tools: { view: [-132, -58, 150, 118], frames: [...levels(3, pickaxe), ...levels(3, axe)] },
+  hammer: { view: [-126, -36, 144, 68], frames: [hammer] },
+  bellows: { view: [-96, -74, 192, 120], frames: levels(5, (i) => bellows(1 - i / 4)) },
+  leaning: { view: [-66, -84, 90, 96], frames: [...levels(3, (level) => leaning('pickaxe', level)), ...levels(3, (level) => leaning('axe', level))] },
+  anvil: { view: [-52, -84, 104, 112], frames: levels(3, (level) => E(4, 3, 42, 23, '#6f695d', 'opacity=".55"') + anvil(iso(17.5), 0, 0, level)) },
+  smith: { view: [-28, -86, 60, 94], frames: [smithBody, smithTongs] },
+  smith_arm: { view: [-8, -9, 44, 18], frames: [smithArm] },
+  smith_hammer: { view: [-10, -12, 44, 24], frames: [smithHammer] },
+  bed: { view: [26, 84, 184, 196], frames: levels(4, bed) },
+  banner: { view: [54, -128, 86, 104], frames: levels(3, banner) },
+  shelf: { view: [138, -100, 62, 92], frames: levels(3, shelf) },
+  client_window: { view: [140, -44, 60, 116], frames: clientLooks.map(clientWindow) },
+  seat: { view: [-16, -10, 32, 20], frames: [`<ellipse rx="12.5" ry="6.8" fill="none" stroke="${wood[2]}" stroke-width="2.4" stroke-dasharray="4.2 3.6" stroke-linecap="round"/>`] },
+  workers: { view: [-22, -66, 44, 74], frames: looks.map((look) => figure(0, 0, 1.9, look, { eyes: true })) },
+  guests: { view: [-52, -116, 104, 154], frames: looks.map((look) => E(4, 6, 48, 25, '#7a4e2b', 'opacity=".4"') + put(0, -34, room.cyl(0, 0, 0, 0.6, 1, wood)) + figure(0, -38, 2.3, look, { shadow: 0, eyes: true }) + guestTable(room, room.cyl(0.45, 0.15, 1.37, 0.24, 0.5, ochre) + room.disc(0.45, 0.15, 1.87, 0.18, paper))) },
+  people: { view: [0, 0, 88, 100], frames: looks.map(bust) },
+  clients: { view: [0, 0, 88, 100], frames: clientLooks.map(bust) },
+  plot: { view: [-66, -24, 132, 100], frames: levels(8, plot) },
+  coop: { view: [-78, -110, 156, 160], frames: levels(4, coop) },
+  shed: { view: [-88, -124, 176, 180], frames: levels(4, shed) },
+  furnace: { view: [-74, -110, 156, 164], frames: levels(6, (frame) => furnace(frame >> 1, frame % 2 === 1)) },
+  animals: { view: [-36, -48, 72, 58], frames: [chick(0, 0), hen(0, 0), pig(0, 0, 1, 0.6), pig(0, 0), cow(0, 0, 1, 0.66), cow(0, 0), deadHen(0, 0), deadPig(0, 0), deadCow(0, 0), redHen(0, 0)] },
+  bucket: { view: [-36, -74, 76, 96], frames: levels(3, bucket) },
 };
-export { clamp, hash };

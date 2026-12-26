@@ -171,6 +171,15 @@ Majstrovstvo a zručnosti, dohodnuté s hráčom 25. 12. 2026 (verzia 0.17):
 - Uložená hra z 0.16: majstrovstvo sa odhadne z úrovne kováčstva, skladu a prijatých úloh, obchod z doterajších tržieb, ostatné začínajú od začiatku.
 - Ďalšia verzia: výskum receptov, podrobnosti ešte treba dohodnúť.
 
+Nová grafika, dohodnutá s hráčom 26. 12. 2026 (verzia 0.18, nahrádza pixel art z W1 aj obrázky 240×160 zo zadania):
+
+- Štýl „Krajina pod hradom“: hladké farebné plochy, jeseň, pohľad šikmo zhora. Hráč ho vybral zo šiestich návrhov, drevené hračky odmietol.
+- Obrázky sú SVG, na každom displeji ostré, a vypĺňajú celú plochu bez čiernych pásov.
+- Na prianie hráča sa hýbe oheň, dym a údery na nákove. Určil som sám: aj iskry, para, voda a lístie, kováč pri nákove na úvodnej obrazovke, na mape (iba do konca dňa) a v dielni. Kto má v telefóne obmedzený pohyb, vidí ich stáť.
+- Určil som sám: písmo Signika namiesto Jersey 20, farby ponúk, žeravá podkova na ikone, tabuľa zákaziek v meste je vpravo, lebo vľavo by ju zakryli hradby.
+- Zelená zóna má stále zátvorky a studené pásmo je šrafované, nerozoznávajú sa iba podľa farby.
+- Pravidlá, miesta úderov, vyváženie ani uložená hra sa nezmenili.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

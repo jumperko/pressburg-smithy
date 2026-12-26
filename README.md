@@ -2,7 +2,7 @@
 
 Hra o kováčskej dielni pre mobil (PWA). Pravidlá sú prenesené z verzie pre Game Boy Advance (`C:\gba\pressburg-smithy`), zadanie je v `zadanie-web.md`, rozhodnutia v `docs/rozhodnutia-web.md`.
 
-**Stav:** etapa W5 (verzia 0.17), vyváženie podľa hrania: hodiny a týždeň namiesto energie, dane na úrade, dva stánky s denným dopytom a zásobou, učenie pomocníkov, pomoc na dvore, mlieko a vajcia, tavenie rudy v peci, prehľad dielne, osem výrobkov, oceľ a zdobenie, tabuľa so zákazkami v meste. Oproti verzii pre GBA sa tým pravidlá zámerne líšia, pozri docs/rozhodnutia-web.md.
+**Stav:** etapa W5 (verzia 0.18), vyváženie podľa hrania: hodiny a týždeň namiesto energie, dane na úrade, dva stánky s denným dopytom a zásobou, učenie pomocníkov, pomoc na dvore, mlieko a vajcia, tavenie rudy v peci, prehľad dielne, osem výrobkov, oceľ a zdobenie, tabuľa so zákazkami v meste. Oproti verzii pre GBA sa tým pravidlá zámerne líšia, pozri docs/rozhodnutia-web.md.
 
 ## Ovládanie
 
@@ -46,10 +46,10 @@ Každé zostavenie má vlastnú verziu. Otvorená hra ju stiahne na pozadí a v 
 
 - `src/rules/`: hodnoty na ladenie (`balance.ts`), pravidlá kovania a dielne (`state.ts`). Bez grafiky, zvuku a stránky.
 - `src/game/`: pevný krok 60-krát za sekundu priebeh kovania, tavenia a zberu surovín, uložená hra.
-- `src/ui/`: kreslenie, ozdoby, zvuk, miesta na obrázkoch (`places.ts`), nastavenia, záloha, offline režim.
+- `src/ui/`: miesta na obrázkoch (`places.ts`) a ich kreslenie (`scene.ts`), oheň, dym a kováč, ktorí sa na nich hýbu (`life.ts`), kovanie a ostatné minihry (`play.ts`, `stage.ts`), oheň, iskry a para (`effects.ts`), zvuk, nastavenia, záloha, offline režim.
 - `src/texts.ts`: všetky texty, slovensky a anglicky.
-- `src/assets/grafika/`: nová grafika. `pozadia/` a `obrazky/` sú pôvodné obrázky z GBA pre neskoršie etapy.
-- `tools/grafika/`: program, ktorý grafiku kreslí. Jedna jednotka pravidiel sú 2 body obrázka.
+- `src/assets/grafika/`: obrázky SVG, ktoré vytvoril program v `tools/grafika/`. Uprav program, nie obrázky. `pozadia/` a `obrazky/` sú pôvodné obrázky z GBA.
+- `tools/grafika/`: program, ktorý grafiku kreslí. Miesta sú v `places.mjs`, pozadia minihier v `stages.mjs`, výrobky v `pieces.mjs`, postavy, zvieratá a predmety v `sprites.mjs`.
 - `tools/sw.js`: šablóna offline režimu.
 
-Písmo Jersey 20 má licenciu OFL (`public/licencie/`).
+Písmo Signika má licenciu OFL (`public/licencie/`).

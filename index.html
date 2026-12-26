@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <title>Pressburg Smithy</title>
-    <meta name="theme-color" content="#1a1310" />
+    <meta name="theme-color" content="#1f3d44" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -21,7 +21,7 @@
       </section>
 
       <section id="title" hidden>
-        <header class="cover"><h1 data-text="GAME_TITLE"></h1></header>
+        <header id="cover"><h1 data-text="GAME_TITLE"></h1></header>
         <p id="test-note" data-text="TEST_MODE" hidden></p>
         <div class="choices">
           <button id="continue" class="main" data-text="TITLE_CONTINUE"></button>
@@ -38,7 +38,10 @@
 
       <section id="place" hidden>
         <button class="status"></button>
-        <div id="scene"><div id="view"></div></div>
+        <div id="scene">
+          <p id="map-note" role="status" hidden></p>
+          <button id="open-settings" hidden></button>
+        </div>
         <div class="foot">
           <h2 id="place-name"></h2>
           <p id="place-message" aria-live="polite"></p>
@@ -62,13 +65,13 @@
         <h2 id="phase"></h2>
         <div id="picture">
           <canvas id="stage" role="img" data-label="PICTURE_LABEL"></canvas>
-          <p id="feedback" aria-live="polite"></p>
           <div id="paused" hidden>
             <p data-text="PAUSED"></p>
             <p id="hold-again" data-text="PAUSED_HOLD"></p>
             <button id="resume" class="main" data-text="CONTINUE"></button>
           </div>
         </div>
+        <p id="feedback" aria-live="polite"></p>
         <p id="hint"></p>
         <div class="controls">
           <button id="move"></button>

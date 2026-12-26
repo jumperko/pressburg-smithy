@@ -1,26 +1,35 @@
 @font-face {
-  font-family: 'Jersey 20';
-  font-weight: 400;
-  src: url('@fontsource/jersey-20/files/jersey-20-latin-ext-400-normal.woff2') format('woff2');
+  font-family: 'Signika Variable';
+  font-weight: 300 700;
+  font-display: block;
+  src: url('@fontsource-variable/signika/files/signika-latin-ext-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF;
 }
 @font-face {
-  font-family: 'Jersey 20';
-  font-weight: 400;
-  src: url('@fontsource/jersey-20/files/jersey-20-latin-400-normal.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+2000-206F;
+  font-family: 'Signika Variable';
+  font-weight: 300 700;
+  font-display: block;
+  src: url('@fontsource-variable/signika/files/signika-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
 }
 
 :root {
-  --night: #1a1310;
-  --stone: #35261d;
-  --stone-light: #5b4030;
-  --text: #f6ead2;
-  --dim: #d3bd9c;
-  --ember: #e39a3d;
-  --ember-dark: #8c4a1c;
-  --line: #150d0a;
-  --brass: #b98a45;
+  /* Farby večerného Dunaja, svetlo z vyhne a krémové tabuľky na obrázkoch */
+  --night: #1f3d44;
+  --deep: #14292f;
+  --panel: #2a4e56;
+  --raised: #3a626b;
+  --pressed: #2f535c;
+  --text: #fff8e6;
+  --soft: #d3e0dc;
+  --dim: #b3c8c7;
+  --ember: #f0a63c;
+  --ember-pressed: #d98d24;
+  --gold: #ffd56b;
+  --paper: #fff8e6;
+  --ink: #24434a;
+  --on-ember: #1f2a20;
+  --radius: 12px;
   color-scheme: dark;
 }
 
@@ -44,8 +53,9 @@ body {
   position: fixed;
   inset: 0;
   color: var(--text);
-  font: 400 21px/1.3 'Jersey 20', system-ui, sans-serif;
+  font: 400 17px/1.35 'Signika Variable', system-ui, sans-serif;
   touch-action: none;
+  -webkit-text-size-adjust: 100%;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -67,42 +77,48 @@ section {
 }
 h1,
 h2 {
-  font-weight: 400;
+  font-weight: 700;
   line-height: 1.15;
 }
 h2 {
-  font-size: 28px;
+  font-size: 24px;
+}
+strong,
+b {
+  font-weight: 600;
 }
 
 button {
   min-width: 44px;
   min-height: 48px;
   padding: 8px 14px;
-  /* Drevená tabuľka v mosadznom ráme, rohy zubaté ako v pixel arte */
   border: 0;
-  margin: 4px;
-  background: linear-gradient(#7a573d 0 3px, var(--stone-light) 3px calc(100% - 5px), #3c291f calc(100% - 5px));
+  border-radius: var(--radius);
+  background: var(--raised);
   color: var(--text);
-  box-shadow: 0 -2px var(--brass), 0 2px var(--brass), -2px 0 var(--brass), 2px 0 var(--brass), 0 -4px var(--line), 0 4px var(--line), -4px 0 var(--line), 4px 0 var(--line);
   font: inherit;
+  font-weight: 600;
   touch-action: none;
   cursor: pointer;
 }
 button.main {
-  background: linear-gradient(#f8c668 0 4px, var(--ember) 4px calc(100% - 7px), var(--ember-dark) calc(100% - 7px));
-  color: #24110a;
+  background: var(--ember);
+  color: var(--on-ember);
 }
 button:active,
 button.down {
-  background: linear-gradient(#3c291f 0 5px, #4b3427 5px);
+  background: var(--pressed);
 }
 button.main:active,
 button.main.down {
-  background: linear-gradient(var(--ember-dark) 0 6px, #cf8431 6px);
+  background: var(--ember-pressed);
 }
 button:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
+}
+button:disabled {
+  opacity: 0.45;
 }
 
 #loading {
@@ -111,13 +127,12 @@ button:focus-visible {
 }
 
 .piece {
-  --scale: 1.5;
+  --scale: 1.1;
   display: block;
   flex: none;
   width: calc(128px * var(--scale));
   height: calc(64px * var(--scale));
-  background: url('./assets/grafika/workpieces.png') 0 0 / 100% 800% no-repeat;
-  image-rendering: pixelated;
+  background: url('./assets/grafika/workpieces.svg') 0 0 / 100% 800% no-repeat;
 }
 .piece[data-product='sword'] {
   background-position-y: calc(100% * 1 / 7);
@@ -141,26 +156,27 @@ button:focus-visible {
   background-position-y: calc(100% * 7 / 7);
 }
 #list > .piece {
+  --scale: 1.5;
   margin: 0 auto;
 }
 
-/* Ponuka */
+/* Hlavná ponuka */
 #title {
-  padding-bottom: 12px;
+  padding-bottom: 14px;
 }
-.cover {
+#cover {
+  position: relative;
   flex: 1 1 0;
   min-height: 90px;
   width: 100%;
-  display: grid;
-  place-items: start center;
-  background: url('./assets/grafika/bg_title.png') 50% 0 / cover;
-  image-rendering: pixelated;
+  overflow: hidden;
 }
-.cover h1 {
-  font-size: clamp(38px, 13vw, 60px);
-  padding: 5% 12px 0;
-  text-shadow: 0 3px #1a1310, 3px 0 #1a1310, -3px 0 #1a1310, 0 -3px #1a1310;
+#cover h1 {
+  position: relative;
+  padding: clamp(10px, 3vh, 26px) 12px 0;
+  font-size: clamp(34px, 11vw, 52px);
+  letter-spacing: -0.01em;
+  color: var(--ink);
 }
 .choices {
   width: 100%;
@@ -170,7 +186,7 @@ button:focus-visible {
 }
 .choices button {
   min-height: 60px;
-  font-size: 28px;
+  font-size: 22px;
 }
 .settings {
   width: 100%;
@@ -181,18 +197,23 @@ button:focus-visible {
 }
 .settings button {
   flex: 1 1 auto;
-  font-size: 19px;
-  padding: 8px;
+  padding: 8px 10px;
+  font-size: 15.5px;
 }
 
 /* Stav hráča */
 .icon {
   flex: none;
   display: inline-block;
-  width: 24px;
-  height: 24px;
-  background: url('./assets/grafika/icons.png') 0 calc(var(--frame) * -24px) / 24px 552px no-repeat;
-  image-rendering: pixelated;
+  width: 1.35em;
+  height: 1.35em;
+  background: url('./assets/grafika/icons.svg') 0 calc(var(--frame) * 100% / 22) / 100% 2300% no-repeat;
+}
+/* Hodiny, zámok a nastavenia majú farbu textu okolo. */
+.icon.glyph {
+  background: currentColor;
+  -webkit-mask: url('./assets/grafika/icons.svg') 0 calc(var(--frame) * 100% / 22) / 100% 2300% no-repeat;
+  mask: url('./assets/grafika/icons.svg') 0 calc(var(--frame) * 100% / 22) / 100% 2300% no-repeat;
 }
 .amount {
   display: inline-flex;
@@ -200,103 +221,107 @@ button:focus-visible {
   gap: 4px;
   white-space: nowrap;
 }
+/* Na oranžovom tlačidle by farebné ikony zanikli. */
+.main .amount {
+  padding: 1px 9px 1px 5px;
+  border-radius: 99px;
+  background: var(--night);
+  color: var(--text);
+}
 button.status,
 button.status:active,
 button.status.down {
-  margin: 0;
   width: 100%;
   min-height: 48px;
-  padding: 6px 10px;
+  padding: 7px 14px;
+  border-radius: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 2px 10px;
-  background: var(--stone);
-  box-shadow: 0 2px var(--brass), 0 4px var(--line);
+  justify-content: space-between;
+  gap: 5px 10px;
+  background: var(--night);
+  font-weight: 500;
 }
 button.status:active,
 button.status.down {
-  background: #4b3427;
+  background: var(--panel);
+}
+.status > .amount {
+  gap: 7px;
 }
 /* Znak, že sa lišta dá otvoriť */
 .more {
-  padding: 0 9px;
-  color: var(--brass);
-  box-shadow: inset 0 0 0 2px var(--brass);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--raised);
+  font-weight: 700;
+}
+.extra {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 26px;
+  font-size: 16px;
+}
+.extra:has(> :nth-child(5)) {
+  column-gap: 12px;
 }
 
-/* Všetky suroviny na mape */
+/* Povesť a všetky suroviny na mape */
 .fame {
-  width: 100%;
+  flex: 1 0 100%;
   display: flex;
   align-items: center;
   gap: 8px;
   white-space: nowrap;
+  font-size: 16px;
 }
 .fame .progress {
   flex: 1;
   min-width: 30px;
 }
-.portrait.client {
-  background-size: 100% 400%;
-}
 .stock {
   flex: 1 0 100%;
   display: grid;
   grid-template-columns: repeat(8, 1fr);
-  gap: 2px 0;
-  font-size: 18px;
+  gap: 4px 0;
+  font-size: 14.5px;
 }
 .stock .amount {
-  gap: 2px;
+  gap: 4px;
   justify-content: center;
 }
 .stock .none {
-  opacity: 0.45;
-}
-@media (max-width: 379px) {
-  .stock .amount {
-    flex-direction: column;
-    gap: 0;
-    line-height: 1;
-  }
+  opacity: 0.5;
 }
 #place[data-place='map'] :is(#place-name, #place-message) {
   display: none;
 }
-.map-note {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  top: 8px;
-  pointer-events: none;
-  margin: 0;
-  padding: 6px 10px;
-  background: var(--stone);
-  box-shadow: 0 0 0 2px var(--line);
-  text-align: center;
-  line-height: 1.2;
-}
 
 /* Stupne kvality */
-.grade-c { --grade: #b9ab99; }
-.grade-b { --grade: #8fd069; }
-.grade-a { --grade: #6fbcff; }
-.grade-ap { --grade: #ffcf4a; }
-.grade-s { --grade: #b58cff; }
+.grade-c { --grade: #c5d2d0; }
+.grade-b { --grade: #a5dd7f; }
+.grade-a { --grade: #8fcfff; }
+.grade-ap { --grade: #ffd56b; }
+.grade-s { --grade: #d0b3ff; }
 [class*='grade-']:not(.badge),
 .badge span {
   color: var(--grade);
 }
 .badge {
   display: inline-block;
-  min-width: 1.5em;
-  padding: 0 0.3em;
-  background: var(--night);
+  min-width: 1.7em;
+  padding: 0 0.4em;
+  border-radius: 7px;
+  background: var(--deep);
   box-shadow: inset 0 0 0 2px var(--grade);
-  font-weight: inherit;
-  line-height: 1.3;
+  font-weight: 700;
+  line-height: 1.45;
   text-align: center;
 }
 .title,
@@ -311,7 +336,8 @@ button.status.down {
 }
 .grade-s:not(.badge),
 .grade-s.badge span {
-  background: linear-gradient(90deg, #a77bff, #ff9df2, #8f9bff, #d38bff, #a77bff) 0 0 / 300% 100%;
+  background: linear-gradient(90deg, #c7a5ff, #ffb3f4, #aeb9ff, #e0a9ff, #c7a5ff) 0 0 / 300% 100%;
+  -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   animation: shine 6s linear infinite;
@@ -326,16 +352,16 @@ button.status.down {
 }
 @keyframes glow {
   33% {
-    --grade: #ff9df2;
+    --grade: #ffb3f4;
   }
   66% {
-    --grade: #8f9bff;
+    --grade: #aeb9ff;
   }
 }
 @property --grade {
   syntax: '<color>';
   inherits: true;
-  initial-value: #b9ab99;
+  initial-value: #c5d2d0;
 }
 @media (prefers-reduced-motion: reduce) {
   .grade-s,
@@ -343,170 +369,177 @@ button.status.down {
     animation: none !important;
   }
 }
-/* Jedlo a pitie pred spaním */
-.meals {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.meals .task {
-  margin: 0;
-  font-size: 18px;
-  padding: 4px 6px;
-  align-content: center;
-}
-/* Späť a Spať vedľa seba, aby sa zmestilo viac jedla */
-#sheet-buttons.pair {
-  grid-template-columns: 1fr 2fr;
-}
-.meals .task.main small {
-  color: inherit;
-}
 
 /* Obrázky miest */
 #place {
-  gap: 6px;
-  padding-bottom: 12px;
+  gap: 0;
 }
 #scene {
+  position: relative;
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
-  display: grid;
-  place-items: center;
   overflow: hidden;
 }
-#view {
-  position: relative;
-  container-type: inline-size;
-  background-size: 100% 100%;
-  image-rendering: pixelated;
-}
-.decor {
-  position: absolute;
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
-  pointer-events: none;
-}
-.sign .icon {
-  zoom: 0.6667;
-}
-/* Malá ikona v rohu obrázka, dosiahne na ňu palec. */
-.corner {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 48px;
-  min-height: 48px;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  place-items: center;
-}
-/* Záhony sú vedľa seba, výdaj je preto pod nápisom. */
-.sign.shut {
-  color: var(--dim);
-  box-shadow: 0 0 0 2px var(--dim), 0 0 0 4px var(--line);
-}
-.sign.due {
-  background: var(--ember);
-  color: #24110a;
-}
-.daylight {
+.scenery {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.view {
+  position: absolute;
+}
+.life {
+  position: absolute;
   pointer-events: none;
-  mix-blend-mode: multiply;
-}
-.late {
-  color: var(--ember);
-}
-#list > .amount {
-  justify-content: center;
-  font-size: 26px;
-}
-.sign.tall {
-  flex-direction: column;
-  gap: 0;
-  line-height: 1;
 }
 .spot,
 .spot.down,
 .spot:active {
   position: absolute;
   min-height: 44px;
-  margin: 0;
   padding: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   background: none;
-  box-shadow: none;
 }
+/* Tabuľka na obrázku */
 .sign {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 2cqw;
-  background: #2b1d15f2;
-  box-shadow: 0 0 0 2px var(--brass), 0 0 0 4px var(--line);
-  font-size: clamp(15px, 5.2cqw, 21px);
+  padding: 0.22em 0.62em 0.26em;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: clamp(15px, calc(var(--unit) * 17px), 21px);
+  font-weight: 600;
+  line-height: 1.25;
   white-space: nowrap;
 }
-/* Tri záhony vedľa seba sa musia zmestiť aj na najmenší displej. */
-.sign.tall {
-  padding-inline: 1px;
-  letter-spacing: -0.02em;
-}
-.sign.tall .icon {
-  margin-right: -2px;
-}
-/* Tabuľa je pri okraji obrázka, dlhší nápis by z neho vytŕčal. */
 .spot.left {
   justify-content: flex-start;
-  padding-left: 2px;
 }
 .spot.right {
   justify-content: flex-end;
-  padding-right: 4px;
+  padding-right: 6px;
+}
+/* Záhony sú vedľa seba, čas je preto pod nápisom. */
+.sign.tall {
+  flex-direction: column;
+  gap: 0;
+  padding-block: 0.12em 0.2em;
+  line-height: 1.15;
+}
+.sign.tall .amount {
+  font-size: 0.86em;
+  font-weight: 500;
+  gap: 3px;
+}
+.sign.tall .icon {
+  width: 1.1em;
+  height: 1.1em;
+}
+.sign.shut {
+  background: #ccd3ca;
+  color: #425559;
+}
+.sign.due {
+  background: var(--ember);
+  color: var(--on-ember);
 }
 .spot.down .sign,
 .spot:active .sign {
-  background: var(--ember);
-  color: #24110a;
+  background: var(--ember-pressed);
+  color: var(--on-ember);
+}
+.spot:focus-visible {
+  outline: none;
+}
+.spot:focus-visible .sign {
+  outline: 3px solid var(--night);
+  outline-offset: 2px;
+}
+#map-note {
+  position: absolute;
+  z-index: 1;
+  inset: 10px 10px auto;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--night);
+  line-height: 1.25;
+  text-wrap: balance;
+  pointer-events: none;
+}
+/* Malá ikona v rohu obrázka, dosiahne na ňu palec. */
+#open-settings {
+  position: absolute;
+  z-index: 1;
+  right: 12px;
+  bottom: 12px;
+  width: 52px;
+  min-height: 52px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: var(--night);
+  font-size: 21px;
+}
+#open-settings:active,
+#open-settings.down {
+  background: var(--raised);
+}
+.late {
+  color: var(--ember);
 }
 .foot {
   width: 100%;
-  padding: 0 14px;
+  padding: 10px 14px 14px;
   display: grid;
-  gap: 6px;
+  gap: 2px 14px;
+}
+#place[data-place='map'] .foot:not(:has(#test-tools:not([hidden]))) {
+  display: none;
 }
 #place-message {
-  min-height: 1.3em;
-  color: var(--dim);
+  min-height: 1.35em;
+  color: var(--soft);
+}
+#place-back {
+  margin-top: 8px;
+  min-height: 52px;
+  font-size: 19px;
 }
 #test-tools {
   display: flex;
+  gap: 8px;
 }
 #test-tools button {
   flex: 1;
+  min-height: 44px;
 }
 #test-note {
-  color: #ffd95a;
+  color: var(--gold);
 }
 
 /* Zoznamy */
 #sheet {
-  padding-bottom: 12px;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+#sheet-title {
+  padding: 0 14px;
 }
 #list {
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
-  padding: 4px 14px;
+  padding: 0 14px 4px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -518,14 +551,23 @@ button.status.down {
   touch-action: pan-y;
 }
 #list h3 {
-  font-weight: 400;
-  font-size: 23px;
+  margin-top: 6px;
+  font-weight: 600;
+  font-size: 18px;
   text-align: left;
-  color: #ffd9a0;
+  color: var(--gold);
+}
+#list h3 small {
+  display: block;
+}
+#list > .amount {
+  justify-content: center;
+  font-size: 21px;
 }
 .detail {
   padding: 6px 4px;
-  font-size: 23px;
+  font-size: 18px;
+  text-wrap: pretty;
 }
 .info {
   flex: 1;
@@ -534,66 +576,85 @@ button.status.down {
   gap: 2px;
 }
 small {
-  font-size: 19px;
+  font-size: 15px;
+  font-weight: 400;
   color: var(--dim);
 }
+/* Na svetlejšom tlačidle by bol tlmený text málo čitateľný. */
+button small {
+  color: var(--soft);
+}
+.main small {
+  color: inherit;
+}
 .product {
+  padding: 8px 12px 8px 6px;
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 26px;
+  background: var(--panel);
+  font-size: 19px;
+  text-align: left;
 }
 .product.closed {
-  background: var(--stone);
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--panel);
   color: var(--dim);
 }
 .product.closed .piece {
-  opacity: 0.45;
+  opacity: 0.4;
 }
 .costs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 2px 10px;
-  font-size: 20px;
+  gap: 3px 12px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.main .costs {
+  gap: 4px 6px;
+}
+.product .costs {
+  justify-content: start;
 }
 .begin {
   min-height: 60px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px 16px;
-  font-size: 26px;
+  gap: 6px 12px;
+  font-size: 21px;
 }
-.begin .costs {
-  font-size: 24px;
+.begin .amount {
+  font-size: 17px;
 }
 .banner {
-  height: min(30vh, 300px);
-  background: 50% 45% / cover no-repeat;
-  image-rendering: pixelated;
-  box-shadow: 0 0 0 2px var(--brass), 0 0 0 4px var(--line);
+  height: min(30vh, 280px);
+  border-radius: var(--radius);
+  background: 50% 50% / 460px no-repeat;
 }
 .finished {
-  color: #ffd95a;
+  color: var(--gold);
 }
 .news {
   text-align: left;
 }
 .news ul {
   margin-top: 6px;
-  padding-left: 22px;
+  padding-left: 20px;
   display: grid;
   gap: 6px;
 }
 .row,
 .order {
-  background: var(--stone);
-  box-shadow: 0 0 0 2px var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
 }
 .row {
-  padding: 4px 4px 4px 12px;
+  padding: 6px 6px 6px 12px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -604,40 +665,48 @@ small {
   justify-content: start;
 }
 .row button {
-  min-width: 136px;
+  min-width: 128px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 .row button.narrow {
-  min-width: 90px;
+  min-width: 84px;
+  padding-inline: 8px;
   flex-direction: column;
   gap: 0;
   justify-content: center;
 }
 .order {
-  padding: 10px 12px;
+  padding: 12px;
   text-align: left;
   display: grid;
   justify-items: start;
-  gap: 2px;
+  gap: 3px;
 }
 .order strong {
-  font-weight: 400;
-  font-size: 26px;
+  font-size: 19px;
 }
 .order button {
   justify-self: stretch;
   margin-top: 8px;
 }
-button:disabled {
-  opacity: 0.45;
+.order.hard {
+  box-shadow: inset 5px 0 0 var(--ember);
+}
+.order .pair {
+  justify-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
 }
 #sheet-message {
-  min-height: 1.3em;
   padding: 0 14px;
-  color: #ffd95a;
+  color: var(--gold);
+}
+#sheet-message:empty {
+  display: none;
 }
 #sheet-buttons {
   width: 100%;
@@ -646,70 +715,91 @@ button:disabled {
   gap: 10px;
 }
 #sheet-buttons button {
-  min-height: 56px;
-  font-size: 24px;
+  min-height: 54px;
+  font-size: 19px;
+}
+/* Späť a Spať vedľa seba, aby sa zmestilo viac jedla */
+#sheet-buttons.pair {
+  grid-template-columns: 1fr 2fr;
+}
+
+/* Jedlo a pitie pred spaním */
+.meals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.meals .task {
+  margin: 0;
+  font-size: 16px;
+  padding: 7px 8px;
+  align-content: center;
 }
 
 /* Kovanie: obrázok hore, tlačidlá pri palci */
 #play {
-  gap: 8px;
-  padding: 10px 0 12px;
+  gap: 0;
+  padding: 12px 0 14px;
+}
+#phase {
+  font-size: 26px;
 }
 #picture {
   position: relative;
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
-  display: grid;
-  place-items: center;
   overflow: hidden;
 }
 #stage {
   display: block;
-  image-rendering: pixelated;
 }
 #feedback {
-  position: absolute;
-  inset: auto 0 6%;
-  font-size: 36px;
+  height: 48px;
+  padding-top: 10px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
   pointer-events: none;
-  text-shadow: 0 3px #1a1310, 3px 0 #1a1310, -3px 0 #1a1310, 0 -3px #1a1310;
 }
-#feedback[data-kind='perfect'] {
-  color: #ffd95a;
+#feedback[data-kind='perfect'],
+#feedback[data-kind='good'] {
+  color: var(--gold);
 }
 #feedback[data-kind='poor'],
 #feedback[data-kind='cold'],
 #feedback[data-kind='overworked'] {
-  color: #ffb4a0;
+  color: #ffb8a3;
 }
 #hint {
-  min-height: 2.6em;
-  padding: 0 14px;
+  min-height: 2.7em;
+  padding: 0 20px;
   display: grid;
   place-items: center;
-  color: var(--dim);
+  color: var(--soft);
+  text-wrap: balance;
 }
 .controls {
   width: 100%;
-  height: clamp(84px, 19vh, 150px);
+  height: clamp(84px, 15vh, 128px);
+  margin-top: 12px;
   padding: 0 14px;
   display: flex;
-  gap: 10px;
+  gap: 12px;
 }
 .controls button {
-  font-size: 26px;
+  font-size: 20px;
 }
 #move {
   flex: 1 1 0;
 }
 #action {
-  flex: 1.7 1 0;
-  font-size: 34px;
+  flex: 2 1 0;
+  font-size: 28px;
 }
 #action.off {
-  background: var(--stone);
-  color: #a08a70;
+  background: var(--panel);
+  color: #9fb6b6;
 }
 #paused {
   position: absolute;
@@ -720,24 +810,82 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  background: #1a1310d9;
-  font-size: 26px;
+  background: #1f3d44e6;
+  font-size: 20px;
+}
+/* Nízky displej: výsledok úderu je na spodku obrázka */
+@media (max-height: 700px) and (orientation: portrait) {
+  #play {
+    padding: 8px 0 10px;
+  }
+  #phase {
+    font-size: 22px;
+  }
+  #feedback {
+    z-index: 1;
+    height: 40px;
+    margin-top: -48px;
+    margin-bottom: 8px;
+    padding: 2px 16px 0;
+    border-radius: 10px;
+    background: var(--night);
+    font-size: 25px;
+  }
+  #feedback:empty {
+    visibility: hidden;
+  }
+  #hint {
+    padding-top: 4px;
+  }
+  .controls {
+    margin-top: 8px;
+  }
+  /* Názov miesta vedľa tlačidla, obrázok má viac miesta */
+  .foot {
+    padding: 8px 14px 10px;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    text-align: left;
+  }
+  #place-name {
+    font-size: 19px;
+    align-self: end;
+  }
+  #place-message {
+    min-height: 0;
+    font-size: 15px;
+    line-height: 1.2;
+    align-self: start;
+  }
+  #place-back {
+    grid-area: 1 / 2 / 3 / 3;
+    margin: 0;
+    padding-inline: 20px;
+    font-size: 17px;
+  }
+  #test-tools {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Výsledok */
 #result {
   justify-content: center;
-  padding: 20px 14px 12px;
+  padding: 20px 14px 14px;
 }
 #result .piece {
   --scale: 2;
 }
 #result-quality {
-  font-size: 28px;
-  line-height: 1.1;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.15;
 }
 #result dl {
   width: 100%;
+  padding: 12px 0;
+  border-radius: var(--radius);
+  background: var(--panel);
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -745,25 +893,23 @@ button:disabled {
 #result dt {
   color: var(--dim);
 }
-#result-news {
-  color: #ffd95a;
-}
 #result dd {
-  font-size: 26px;
+  font-size: 21px;
+  font-weight: 600;
+}
+#result-news {
+  color: var(--gold);
 }
 #done {
   width: 100%;
-  min-height: 72px;
+  min-height: 68px;
   margin-top: auto;
-  font-size: 28px;
-}
-#done:disabled {
-  opacity: 0.5;
+  font-size: 22px;
 }
 
 .notice {
   position: fixed;
-  z-index: 1;
+  z-index: 2;
   inset: calc(env(safe-area-inset-top) + 10px) 10px auto;
   max-width: 540px;
   margin: 0 auto;
@@ -772,101 +918,9 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-radius: 4px;
-  background: var(--stone);
-  box-shadow: 0 0 0 2px var(--ember);
-}
-
-/* Telefón otočený na šírku */
-@media (orientation: landscape) and (max-height: 520px) {
-  #play {
-    max-width: none;
-    padding: 8px;
-    display: grid;
-    grid-template: auto 1fr auto / minmax(0, 1.3fr) minmax(0, 1fr);
-    align-items: center;
-  }
-  #picture {
-    grid-area: 1 / 1 / 4 / 2;
-    height: 100%;
-  }
-  .controls {
-    height: 40vh;
-    padding: 0;
-  }
-  #title {
-    max-width: none;
-    gap: 8px;
-  }
-  .cover {
-    min-height: 50px;
-  }
-  .cover h1 {
-    padding: 0;
-    font-size: 28px;
-  }
-  .choices {
-    grid-template-columns: 1fr 1fr;
-  }
-  .choices button {
-    min-height: 48px;
-  }
-  #place {
-    max-width: none;
-    padding: 0;
-    display: grid;
-    grid-template: auto 1fr / auto minmax(0, 1fr);
-  }
-  #scene {
-    grid-area: 1 / 1 / 3 / 2;
-    width: calc((100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.75);
-    height: 100%;
-  }
-  .foot {
-    align-self: end;
-    padding-bottom: 8px;
-  }
-  #sheet {
-    max-width: 760px;
-    gap: 6px;
-    padding-bottom: 6px;
-  }
-  #sheet-buttons {
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-  }
-  #sheet-buttons button {
-    min-height: 48px;
-  }
-  #result {
-    gap: 4px;
-    padding: 8px 14px;
-  }
-  #result .piece {
-    --scale: 0.75;
-  }
-  #result-quality {
-    font-size: 24px;
-  }
-  #result-news {
-    display: flex;
-    gap: 0 18px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  #done {
-    min-height: 48px;
-  }
-}
-@media (max-height: 600px) and (orientation: portrait) {
-  .cover {
-    background-position-y: 60%;
-  }
-}
-@media (max-width: 400px) {
-  .product .piece {
-    --scale: 1;
-  }
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 0 0 2px var(--ember), 0 6px 20px #0006;
 }
 
 /* Pomocníci */
@@ -882,23 +936,19 @@ button:disabled {
   align-items: center;
   gap: 14px;
 }
-.person .info {
-  display: grid;
-  gap: 2px;
-}
 .portrait {
   flex: none;
-  width: 88px;
-  height: 100px;
-  background: url('./assets/grafika/people.png') 0 0 / 100% 800% no-repeat;
-  image-rendering: pixelated;
+  width: 75px;
+  height: 85px;
+  border-radius: 10px;
+  background: url('./assets/grafika/people.svg') 0 0 / 100% 800% no-repeat #cfe3dc;
+}
+.portrait.client {
+  background-size: 100% 400%;
 }
 button.person {
-  padding: 6px 12px;
+  padding: 10px 12px;
   text-align: left;
-}
-button.person.main small {
-  color: inherit;
 }
 /* Skúsenosti pomocníka */
 .skills {
@@ -920,58 +970,48 @@ button.person.main small {
 }
 .pips i {
   width: 18px;
-  height: 14px;
-  background: var(--line);
+  height: 12px;
+  border-radius: 4px;
+  background: var(--deep);
 }
 .pips .full {
   background: var(--ember);
 }
 .progress {
-  height: 8px;
-  background: var(--line);
+  height: 10px;
+  border-radius: 5px;
+  background: var(--deep);
+  overflow: hidden;
+}
+.status .progress {
+  background: var(--raised);
 }
 .progress i {
   display: block;
   height: 100%;
-  background: #7fb24a;
-}
-.order .pair {
-  justify-self: stretch;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
+  border-radius: 5px;
+  background: var(--ember);
 }
 .warning {
-  color: #ffb4a0;
+  color: #ffb8a3;
 }
 /* Čo hráčovi chýba na nákup alebo prácu. */
-.short {
-  padding: 0 5px;
-  background: #5a0f0c;
-  box-shadow: 0 0 0 1px #d8452f;
-  color: #ff9c8a;
+.short,
+.main .short {
+  padding: 1px 8px 1px 5px;
+  border-radius: 99px;
+  background: #8f2a1d;
+  color: #fff1ea;
 }
-.task {
-  padding: 8px 12px;
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-}
-/* Voľba materiálu */
+.task,
 .variant {
-  padding: 8px 12px;
+  padding: 9px 12px;
   display: grid;
   justify-items: center;
   gap: 2px;
 }
-.variant.main small {
-  color: inherit;
-}
-.order.hard {
-  box-shadow: 0 0 0 2px var(--line), inset 4px 0 0 var(--ember);
-}
-.task.main small {
-  color: inherit;
+.task.closed {
+  background: var(--panel);
 }
 .row .locked {
   min-height: 44px;
@@ -979,64 +1019,183 @@ button.person.main small {
 
 /* Prehľad dielne */
 .stat {
-  padding: 6px 12px;
+  padding: 9px 12px;
   align-items: center;
-}
-.stat .icon {
-  flex: none;
 }
 .stat .value {
   flex: none;
   max-width: 50%;
   text-align: right;
+  font-weight: 600;
 }
 .choose {
   display: grid;
   justify-items: center;
-  line-height: 1.15;
-}
-.choose.main small {
-  color: inherit;
-}
-.task.closed {
-  background: var(--stone);
-}
-
-/* Stánky: nákup a predaj */
-.tabs {
-  position: sticky;
-  top: -4px;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 4px 0 8px;
-  background: var(--night);
+  line-height: 1.2;
 }
 /* Zručnosti v prehľade */
 .practice {
   display: grid;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 12px;
   text-align: left;
+}
+
+/* Stánky: nákup a predaj */
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 0 6px;
+  background: var(--night);
 }
 /* Päť kariet prehľadu na šírku telefónu */
 .tabs.many {
   grid-template-columns: repeat(5, auto);
-  gap: 3px;
+  gap: 4px;
 }
 .tabs.many button {
-  padding: 4px 0;
-  font-size: clamp(13px, 4.3vw, 20px);
-}
-#list h3 small {
-  display: block;
+  padding: 4px 2px;
+  font-size: clamp(12.5px, 3.75vw, 16px);
 }
 
-/* Lišta s dňom sa má na najužších telefónoch zmestiť do jedného riadka */
+/* Úzke telefóny */
+@media (max-width: 400px) {
+  .product .piece {
+    --scale: 0.9;
+  }
+}
+@media (max-width: 379px) {
+  .stock {
+    font-size: 13px;
+  }
+  .stock .amount {
+    gap: 2px;
+  }
+}
 @media (max-width: 350px) {
   button.status {
+    padding-inline: 10px;
     column-gap: 6px;
-    font-size: 17px;
+    font-size: 15.5px;
+  }
+  .extra {
+    column-gap: 16px;
+  }
+  .product .piece {
+    --scale: 0.7;
+  }
+}
+
+/* Telefón otočený na šírku */
+@media (orientation: landscape) and (max-height: 520px) {
+  #play {
+    max-width: none;
+    padding: 8px;
+    display: grid;
+    grid-template: auto auto 1fr auto / minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 12px;
+  }
+  #picture {
+    grid-area: 1 / 1 / 5 / 2;
+    height: 100%;
+  }
+  #feedback {
+    padding: 0;
+    height: 36px;
+  }
+  .controls {
+    height: 38vh;
+    margin: 0;
+    padding: 0;
+  }
+  #title {
+    max-width: none;
+    display: grid;
+    grid-template: 1fr auto auto auto 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    padding-bottom: 0;
+  }
+  #title > * {
+    grid-column: 2;
+  }
+  #cover {
+    grid-area: 1 / 1 / 6 / 2;
+    height: 100%;
+  }
+  #cover h1 {
+    padding-top: 10px;
+    font-size: clamp(28px, 5vw, 40px);
+  }
+  #test-note {
+    grid-row: 2;
+  }
+  .choices {
+    grid-row: 3;
+  }
+  .settings {
+    grid-row: 4;
+  }
+  #place {
+    max-width: none;
+    display: grid;
+    grid-template: auto 1fr / auto minmax(0, 1fr);
+  }
+  #scene {
+    grid-area: 1 / 1 / 3 / 2;
+    width: calc((100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.1);
+    height: 100%;
+  }
+  /* V úzkom stĺpci je deň s tlačidlom hore, hodiny a peniaze pod ním. */
+  #place .status > :first-child {
+    flex: 1 0 calc(100% - 60px);
+    justify-content: start;
+  }
+  #place .status > :nth-child(n + 2) {
+    order: 1;
+  }
+  #place .status > .more {
+    order: 0;
+  }
+  .foot {
+    align-self: end;
+  }
+  #sheet {
+    max-width: 760px;
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+  #sheet-buttons {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+  #sheet-buttons button {
+    min-height: 48px;
+  }
+  #result {
+    gap: 4px;
+    padding: 8px 14px;
+  }
+  #result .piece {
+    --scale: 0.75;
+  }
+  #result-quality {
+    font-size: 19px;
+  }
+  #result dl {
+    padding: 4px 0;
+  }
+  #result-news {
+    display: flex;
+    gap: 0 18px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #done {
+    min-height: 48px;
   }
 }

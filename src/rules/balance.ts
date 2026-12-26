@@ -9,7 +9,7 @@ export interface Spot {
 
 export interface Product {
   id: 'horseshoe' | 'sword' | 'nails' | 'knife' | 'axe' | 'falchion' | 'longsword' | 'halberd';
-  picture: number; // snímka vo workpieces.png
+  picture: number; // snímka vo workpieces.svg
   spots: readonly Spot[];
   ringPeriod: number; // kruh sa stretne s cieľom po 2/3 periódy
   perfectWindow: number; // ± kroky

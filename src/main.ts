@@ -23,9 +23,11 @@ import { languages, setLanguage, text, type Language, type TextKey } from './tex
 import { Audio, canVibrate } from './ui/audio';
 import { readBackup, saveBackup } from './ui/backup';
 import { $, amount, el, icon, piece, setText, type IconName } from './ui/dom';
-import { loadPictures, pictures, spriteInfo } from './ui/pictures';
-import { PICTURE, places, spotMinutes, spotLabel, clientLook, workerNames, type Decor, type PlaceName, type Spot, type Target } from './ui/places';
+import { stopLife, type Light } from './ui/life';
+import { PLACE, loadPictures, pictures, spriteInfo } from './ui/pictures';
+import { places, spotMinutes, spotLabel, clientLook, titleView, workerNames, type PlaceName, type Spot, type Target } from './ui/places';
 import { pause, setupPlay, startForging, startGathering, startSmelting } from './ui/play';
+import { Scene } from './ui/scene';
 import { loadSettings, saveSettings } from './ui/settings';
 import { setupTouch } from './ui/touch';
 import { watchUpdates } from './ui/updates';
@@ -82,6 +84,7 @@ let goBack: (() => void) | null = null;
 function show(next: Screen, back: (() => void) | null) {
   screen = next;
   goBack = back;
+  if (next !== 'title' && next !== 'place') stopLife();
   for (const name of screens) $(name).hidden = name !== next;
   // Nová verzia sa ponúka iba v hlavnej ponuke.
   $('update').hidden = !applyUpdate || next !== 'title';
@@ -147,8 +150,9 @@ function showStatus(more: IconName[] = [], everything = false, fame = false) {
     ...state.goods, day: shortDay(state.day), time: clock(state.time), money: state.money, skill: skillLevel(state), reputation: state.reputation,
   };
   for (const bar of document.querySelectorAll('.status')) {
-    bar.replaceChildren(...(['day', 'time', 'money', ...more] as IconName[]).map((name) => amount(name, values[name] ?? 0)), el('span', 'more', 'i'),
-      everything && el('span', 'stock', ...allGoods.map((good) => { const item = amount(good, state.goods[good]); item.classList.toggle('none', !state.goods[good]); return item; })) || '', fame ? fameBar() : '');
+    const list = (names: IconName[]) => names.map((name) => amount(name, values[name] ?? 0));
+    bar.replaceChildren(...list(['day', 'time', 'money']), el('span', 'more', 'i'), more.length ? el('span', 'extra', ...list(more)) : '',
+      everything ? el('span', 'stock', ...allGoods.map((good) => { const item = amount(good, state.goods[good]); item.classList.toggle('none', !state.goods[good]); return item; })) : '', fame ? fameBar() : '');
     // Nadčas
     bar.children[1].classList.toggle('late', state.time > balance.dayEnd);
     bar.setAttribute('aria-description', text('OVERVIEW'));
@@ -169,6 +173,8 @@ for (const bar of document.querySelectorAll('.status')) {
 
 // ---------- Hlavná ponuka ----------
 
+const cover = new Scene($('cover'));
+
 function showTitle() {
   $('continue').hidden = !game.saved;
   $('new-game').classList.toggle('main', !game.saved);
@@ -177,6 +183,7 @@ function showTitle() {
   setText($('news'), text(fresh ? 'NEWS_NEW' : 'NEWS'));
   $('news').classList.toggle('main', fresh);
   show('title', null);
+  cover.show(titleView);
 }
 
 function startNewGame() {
@@ -217,6 +224,7 @@ function showNews() {
 
 // ---------- Miesta na obrázkoch ----------
 
+const scene = new Scene($('scene'));
 let currentPlace: PlaceName = 'map';
 
 /** Kto má pomocníka bez úlohy, ten sa to v dielni dozvie. */
@@ -236,76 +244,51 @@ function showPlace(name: PlaceName, message = placeHint(name)) {
   message = withProgress(message);
   const place = places[name];
   const back = () => (name === 'map' ? showTitle() : showPlace(place.parent ?? 'map'));
-  const view = $('view');
-  view.style.backgroundImage = `url("${pictures[place.picture].src}")`;
-  view.replaceChildren(
-    ...(place.decor?.(game.state) ?? []).map(decorPicture),
-    ...(place.outside ? [daylight()] : []),
-    ...place.spots.flatMap((spot) => {
-      const label = spotLabel(game.state, spot);
-      return label === null ? [] : [spotButton(name, spot, label)];
-    }),
-  );
   setText($('place-name'), text(place.title));
   setText($('place-message'), message);
   $('place').dataset.place = name;
   // Mapa nemá spodný pás, dôležitá správa je na obrázku.
-  if (name === 'map' && message !== text('HINT_PLACE')) {
-    const banner = el('p', 'map-note', message);
-    banner.setAttribute('role', 'status');
-    view.append(banner);
-  }
+  setText($('map-note'), name === 'map' && message !== text('HINT_PLACE') ? message : '');
+  $('map-note').hidden = !$('map-note').textContent;
   const goBack = () => {
     audio.play('select');
     back();
   };
   $('place-back').hidden = !place.back;
   if (place.back) setText($('place-back'), text(place.back));
-  else {
-    const button = el('button', 'corner', icon('settings'));
-    button.id = 'open-settings';
-    button.addEventListener('click', goBack);
-    view.append(button);
-  }
+  $('open-settings').hidden = Boolean(place.back);
+  $('open-settings').replaceChildren(icon('settings'));
   $('place-back').onclick = goBack;
+  $('open-settings').onclick = goBack;
   $('test-tools').hidden = !testMode;
   showStatus(place.status, name === 'map', name === 'workshop');
   show('place', back);
-  fitScene();
+  const { picture, safe, above, windows } = place;
+  scene.show(
+    { picture, safe, above, windows, decor: place.decor?.(game.state), light: place.outside && daylight(), life: place.life?.(game.state) },
+    place.spots.flatMap((spot) => {
+      const label = spotLabel(game.state, spot);
+      return label === null ? [] : [spotButton(name, spot, label)];
+    }),
+  );
 }
 
 /** Farba svetla vonku podľa hodiny: úsvit, deň, podvečer, noc. */
-const skies: [from: number, color: [number, number, number]][] = [
-  [4 * 60, [120, 125, 190]], [6 * 60, [240, 205, 195]], [8 * 60, [255, 255, 255]], [16 * 60 + 30, [255, 255, 255]],
-  [18 * 60 + 30, [255, 198, 140]], [20 * 60, [150, 130, 185]], [22 * 60, [88, 96, 160]],
+const skies: [from: number, color: Light][] = [
+  [4 * 60, [106, 128, 188]], [6 * 60, [255, 240, 226]], [8 * 60, [255, 255, 255]], [16 * 60 + 30, [255, 255, 255]],
+  [18 * 60 + 30, [255, 214, 168]], [20 * 60, [170, 160, 206]], [22 * 60, [92, 118, 180]],
 ];
-function daylight() {
+function daylight(): Light | undefined {
   const { time } = game.state;
   const next = Math.max(skies.findIndex(([from]) => from >= time), 1);
   const [from, a] = skies[next - 1];
   const [to, b] = skies[next];
   const part = Math.min(Math.max((time - from) / (to - from), 0), 1);
-  const element = el('span', 'daylight');
-  element.style.backgroundColor = `rgb(${a.map((value, index) => Math.round(value + (b[index] - value) * part)).join(' ')})`;
-  return element;
+  const color = [0, 1, 2].map((index) => Math.round(a[index] + (b[index] - a[index]) * part));
+  return color.every((value) => value === 255) ? undefined : [color[0], color[1], color[2]];
 }
 
 const percent = (value: number, whole: number) => `${(value / whole) * 100}%`;
-
-function decorPicture({ sprite, frame, x, y }: Decor) {
-  const { width, height, frames } = spriteInfo[sprite];
-  const element = el('span', 'decor');
-  Object.assign(element.style, {
-    left: percent(x, PICTURE.width),
-    top: percent(y, PICTURE.height),
-    width: percent(width, PICTURE.width),
-    height: percent(height, PICTURE.height),
-    backgroundImage: `url("${pictures[sprite].src}")`,
-    backgroundSize: `100% ${frames * 100}%`,
-    backgroundPositionY: percent(frame, frames - 1),
-  });
-  return element;
-}
 
 function spotButton(place: PlaceName, spot: Spot, label: string) {
   const waiting = spot.target === 'coop' ? game.state.uncollected.eggs : spot.target === 'shed' ? game.state.uncollected.milk
@@ -315,12 +298,12 @@ function spotButton(place: PlaceName, spot: Spot, label: string) {
   const plot = spot.target.startsWith('plot') ? Number(spot.target.slice(4)) : -1;
   const minutes = spotMinutes(game.state, spot);
   const sign = el('span', plot >= 0 && minutes ? 'sign tall' : isShut(spot.target) ? 'sign shut' : (spot.target === 'office' && (game.state.tax || game.state.debt)) || (spot.target === 'client' && game.state.visit?.status === 'waiting') ? 'sign due' : 'sign', waiting ? `${label} (${waiting})` : label, minutes > 0 && took(minutes));
-  const button = el('button', spot.target === 'board' ? 'spot left' : spot.target === 'client' ? 'spot right' : 'spot', sign);
+  const button = el('button', `spot ${spot.align ?? ''}`, sign);
   const [left, top, right, bottom] = spot.area;
-  button.style.left = percent(left, PICTURE.width);
-  button.style.top = percent(top, PICTURE.height);
-  button.style.width = percent(right - left, PICTURE.width);
-  button.style.height = percent(bottom - top, PICTURE.height);
+  button.style.left = percent(left - PLACE.x, PLACE.width);
+  button.style.top = percent(top - PLACE.y, PLACE.height);
+  button.style.width = percent(right - left, PLACE.width);
+  button.style.height = percent(bottom - top, PLACE.height);
   button.addEventListener('click', () => {
     if (plot >= 0) usePlot(plot);
     else if (spot.target === 'water') takeWater();
@@ -384,15 +367,6 @@ function openTarget(place: PlaceName, target: Target) {
     default: return showPlace(target as PlaceName);
   }
 }
-
-/** Celý obrázok, čo najväčší, bez skreslenia. */
-function fitScene() {
-  const box = $('scene').getBoundingClientRect();
-  const scale = Math.min(box.width / PICTURE.width, box.height / PICTURE.height);
-  $('view').style.width = `${Math.floor(PICTURE.width * scale)}px`;
-  $('view').style.height = `${Math.floor(PICTURE.height * scale)}px`;
-}
-new ResizeObserver(fitScene).observe($('scene'));
 
 $('test-goods').addEventListener('click', () => {
   addTestGoods(game.state);
@@ -1713,6 +1687,7 @@ $('vibration').hidden = !canVibrate;
 $('language').addEventListener('click', () => {
   const all = Object.keys(languages) as Language[];
   change({ language: all[(all.indexOf(settings.language) + 1) % all.length] });
+  showTitle(); // aj Novinky v novom jazyku
 });
 $('update-now').addEventListener('click', () => applyUpdate?.());
 $('retry').addEventListener('click', () => void load());
@@ -1728,7 +1703,7 @@ async function load() {
     await Promise.all([
       loadPictures(),
       audio.load(),
-      document.fonts.load('16px "Jersey 20"', 'aľščťžýáíéúäôňŕĺď'),
+      document.fonts.load('16px "Signika Variable"', 'aľščťžýáíéúäôňŕĺď'),
     ]);
     showTitle();
   } catch (error) {
