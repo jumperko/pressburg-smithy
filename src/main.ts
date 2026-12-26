@@ -22,6 +22,7 @@ import {
 import { qualityOf, type Quality } from './rules/smithing';
 import { languages, setLanguage, text, type Language, type TextKey } from './texts';
 import { Audio, canVibrate } from './ui/audio';
+import { greeting } from './greetings';
 import { readBackup, saveBackup } from './ui/backup';
 import { $, amount, el, icon, piece, setText, type IconName } from './ui/dom';
 import { stopLife, type Light } from './ui/life';
@@ -65,7 +66,17 @@ const badge = (quality: number) => el('b', `badge ${gradeClass(quality)}`, el('s
 /** Miesto pre odznak v texte, doplní ho až withBadges. */
 const badgeMark = (quality: number) => `\uE000${quality}`;
 const withBadges = (line: string) => line.split(/\uE000(\d)/).map((part, index) => (index % 2 ? badge(Number(part)) : part));
-const detail = (line: string) => el('p', 'detail', ...withBadges(line));
+const detail = (message: string) => el('p', 'detail', ...withBadges(message));
+/** Dôležité časti sú v texte medzi hviezdičkami. */
+const marked = (line: string) => line.split('*').flatMap((part, index) => (index % 2 ? [el('strong', '', ...withBadges(part))] : withBadges(part)));
+/** bad je strata, warn treba riešiť dnes, good je zisk. */
+type Tone = 'bad' | 'warn' | 'good' | '';
+/** Riadok správy s ikonou toho, o čo ide. Ikona iba opakuje text, čítačka ju preto vynechá. */
+function line(image: IconName | HTMLElement, tone: Tone, message: string) {
+  const picture = typeof image === 'string' ? icon(image) : image;
+  picture.setAttribute('aria-hidden', 'true');
+  return el('p', `line ${tone}`, picture, el('span', '', ...marked(message)));
+}
 /** Názov výrobku s odznakom. */
 const pieceTitle = (product: number, grade: number) => el('span', 'title', productName(product), badge(qualityIn(grade)));
 function showQuality(name: string, quality: Quality) {
@@ -371,7 +382,7 @@ function openTarget(place: PlaceName, target: Target) {
     case 'bench': return showBench();
     case 'workers': return showWorkers();
     case 'furnace': return showFurnace();
-    case 'inn': return showInn();
+    case 'inn': return enterInn();
     case 'mine':
     case 'forest': return showGathering(target);
     case 'coop':
@@ -732,6 +743,12 @@ const skillRows = (person: Candidate, current: Area | null = null) => areas.map(
   return row;
 });
 
+/** Krčmár privíta iba toho, kto práve vošiel. Pri návrate od stola už mlčí. */
+function enterInn() {
+  showInn();
+  $('scene').querySelector('.view')!.append(el('p', 'speech', greeting((count) => Math.floor(Math.random() * count))));
+}
+
 function showInn(message = '') {
   const hint = game.state.candidates.some(Boolean) ? 'INN_HINT' : 'INN_EMPTY';
   showPlace('inn', message || text(hint, daysToNewPeople()));
@@ -901,10 +918,15 @@ function workLines({ work, wages }: DayReport) {
       : task === 'smelt' && !first ? 'WORK_SMELT_COPPER'
       : workText[task as keyof typeof workText];
     const making = productOf(task);
-    const line = result === 'worked' ? making && !first ? text('WORK_PROGRESS', name, text(productText[making.id]), second) : done === 'WORK_PIECE' ? text(done, name, text(productText[productOf(task)!.id]), badgeMark(second)) : text(done, name, first, second) : text(workProblem[result], name);
-    return newLevel ? [line, text('WORK_LEVEL', name, text(areaText[taskArea(task)!]), newLevel)] : [line];
+    const message = result !== 'worked' ? text(workProblem[result], name)
+      : making && !first ? text('WORK_PROGRESS', name, text(productText[making.id]), second)
+      : done === 'WORK_PIECE' ? text(done, name, text(productText[making!.id]), badgeMark(second)) : text(done, name, first, second);
+    const image = making ? piece(making.id, el('span', 'icon'))
+      : task === 'mine' ? 'ironOre' : task === 'smelt' ? (first ? 'iron' : 'copper') : task === 'forest' ? 'wood' : task === 'yard' ? 'vegetables' : task === 'nails' ? 'nails' : task === 'sell' ? 'money' : 'skill';
+    const row = line(image, result === 'worked' ? '' : 'bad', message);
+    return newLevel ? [row, line('skill', 'good', text('WORK_LEVEL', name, text(areaText[taskArea(task)!]), newLevel))] : [row];
   });
-  return [el('h3', '', text('WORK_TITLE')), el('div', 'work', ...[...lines, text('WORK_WAGES', wages)].map(detail))];
+  return [el('h3', '', text('WORK_TITLE')), ...lines, line('money', '', text('WORK_WAGES', wages))];
 }
 
 // ---------- Dvor ----------
@@ -1232,18 +1254,21 @@ function youngAnimals(trade: (done: boolean, result: string) => void) {
 
 // ---------- Zákazky ----------
 
+const orderReputation = (order: Order) => (order.hard ? balance.hardReputationDone : balance.reputationDone);
 /** Čo zákazník chce a čo za to dá. */
 function orderCard(order: Order, button: HTMLElement) {
   const { state } = game;
   const offered = order.status === 'offered';
   const left = order.lastDay - state.day;
+  const gain = orderReputation(order);
   return el('div', order.hard ? 'order hard' : 'order',
     el('small', '', text(order.hard ? 'ORDER_HARD' : 'ORDER_COMMON')),
     el('strong', '', `${order.count} × ${productName(order.product)}`),
     el('span', '', ...withBadges([text('ORDER_QUALITY', `${badgeMark(order.minQuality)} ${text(qualityText[order.minQuality])}`), ...(order.steel ? [text('VARIANT_STEEL')] : [])].join(', '))),
     el('span', '', offered ? text('ORDER_DAYS', order.days) : left ? text('ORDER_LEFT', left) : text('ORDER_LAST_DAY')),
     el('span', '', text('ORDER_READY', Math.min(matchingStock(state, order), order.count), order.count)),
-    amount('money', order.reward),
+    el('span', 'costs', amount('money', order.reward), amount('reputation', `+${gain}`)),
+    el('small', '', text('ORDER_LATE', order.hard ? balance.hardReputationFailed : balance.reputationFailed)),
     button,
   );
 }
@@ -1259,7 +1284,7 @@ function acceptedCards(again: (message: string) => void) {
       const done = deliverOrder(state, index);
       audio.play(done ? 'finish' : 'hit_poor');
       if (done) game.save();
-      again(done ? text('ORDER_DONE', order.reward) : text('ORDER_NOT_READY'));
+      again(done ? text('ORDER_DONE', order.reward, orderReputation(order)) : text('ORDER_NOT_READY'));
     });
     return [orderCard(order, button)];
   });
@@ -1563,11 +1588,11 @@ function showStory() {
 // ---------- Spánok ----------
 
 const sleepDetail = () => [
-  ...(game.state.tax ? [text('SLEEP_TAX', game.state.tax, balance.taxPenalty)] : []),
-  ...(visitDue() ? [text('SLEEP_VISIT', balance.visitFailed)] : []),
-  ...(castleDue() ? [text('SLEEP_CASTLE', balance.castleFailed)] : []),
-  ...(game.state.visit?.status === 'waiting' ? [text('SLEEP_CLIENT', balance.visitRefused)] : []),
-  ...(game.state.time < balance.dayEnd ? [text('SLEEP_DETAIL', clock(game.state.time), span(balance.dayEnd - game.state.time))] : []),
+  ...(game.state.tax ? [line('money', 'bad', text('SLEEP_TAX', game.state.tax, balance.taxPenalty))] : []),
+  ...(visitDue() ? [line('client', 'bad', text('SLEEP_VISIT', balance.visitFailed))] : []),
+  ...(castleDue() ? [line('castle', 'bad', text('SLEEP_CASTLE', balance.castleFailed))] : []),
+  ...(game.state.visit?.status === 'waiting' ? [line('client', 'bad', text('SLEEP_CLIENT', balance.visitRefused))] : []),
+  ...(game.state.time < balance.dayEnd ? [line('time', '', text('SLEEP_DETAIL', clock(game.state.time), span(balance.dayEnd - game.state.time)))] : []),
 ];
 
 type Meal = Exclude<Supper | Drink, 'nothing'>;
@@ -1601,7 +1626,7 @@ function showSupper(place: PlaceName, supper = plainMeal(game.state), drink = pl
     }));
   const pace = paceAfter(supper, drink);
   showSheet(text('SUPPER'), [
-    ...sleepDetail().map(detail),
+    ...sleepDetail(),
     el('h3', '', text('EAT')), choice('eat', [...meals, 'nothing'] as const, supper, balance.hungrySlower, (value) => showSupper(place, value, drink)),
     el('h3', '', text('DRINK')), choice('drink', [...drinks, 'nothing'] as const, drink, balance.thirstySlower, (value) => showSupper(place, supper, value)),
     el('p', 'detail', text('INN_SELLS')),
@@ -1616,29 +1641,40 @@ function goSleep(place: PlaceName, supper = plainMeal(game.state), drink = plain
   game.save();
   const { state } = game;
   const day = weekday(state);
-  const lines = [text(report.overtime ? 'MORNING_LATE' : 'MORNING_UP', clock(state.time))];
-  if (supper !== 'nothing' && balance.mealFaster[supper]) lines.push(text('MORNING_BONUS', text(goodText[supper]), balance.mealFaster[supper]));
-  if (drink !== 'nothing' && balance.drinkFaster[drink]) lines.push(text('MORNING_BONUS', text(goodText[drink]), balance.drinkFaster[drink]));
-  if (!report.ate) lines.push(text('MORNING_HUNGRY', balance.hungrySlower));
-  if (!report.drank) lines.push(text('MORNING_THIRSTY', balance.thirstySlower));
-  if (day === balance.marketDay) lines.push(text('MORNING_MARKET'));
-  if (day === balance.weekendFrom) lines.push(text('MORNING_SATURDAY'));
-  if (day === balance.restDay) lines.push(text('MORNING_SUNDAY', taxSoFar(state)));
-  for (const good of ['eggs', 'milk'] as const) if (report[good]) lines.push(text(good === 'eggs' ? 'MORNING_EGGS' : 'MORNING_MILK', report[good]));
-  if (report.vegetables) lines.push(text('MORNING_VEGETABLES'));
-  if (report.dry) lines.push(text('MORNING_DRY', report.dry));
-  if (report.withered) lines.push(text('MORNING_WITHERED', report.withered));
+  const lines: HTMLElement[] = [];
+  const add = (image: IconName, tone: Tone, message: string) => lines.push(line(image, tone, message));
+  for (const [good, faster] of [[supper, supper !== 'nothing' && balance.mealFaster[supper]], [drink, drink !== 'nothing' && balance.drinkFaster[drink]]] as const) {
+    if (good !== 'nothing' && faster) add(good, 'good', text('MORNING_BONUS', text(goodText[good]), faster));
+  }
+  if (!report.ate) add('food', 'bad', text('MORNING_HUNGRY', balance.hungrySlower));
+  if (!report.drank) add('water', 'bad', text('MORNING_THIRSTY', balance.thirstySlower));
+  if (day === balance.marketDay) add('money', 'good', text('MORNING_MARKET'));
+  if (day === balance.weekendFrom) add('beer', '', text('MORNING_SATURDAY'));
+  if (day === balance.restDay) add('money', 'warn', text('MORNING_SUNDAY', taxSoFar(state)));
+  for (const good of ['eggs', 'milk'] as const) if (report[good]) add(good, 'good', text(good === 'eggs' ? 'MORNING_EGGS' : 'MORNING_MILK', report[good]));
+  if (report.vegetables) add('vegetables', 'good', text('MORNING_VEGETABLES'));
+  if (report.dry) add('water', 'warn', text('MORNING_DRY', report.dry));
+  if (report.withered) add('vegetables', 'bad', text('MORNING_WITHERED', report.withered));
   // Tri rovnaké sliepky stačí ohlásiť raz.
-  lines.push(...new Set(report.old.map(({ kind, left }) => text(left > 0 ? 'MORNING_OLD' : left ? 'MORNING_DEAD' : 'MORNING_LAST', text(animalText[kind][1])))));
-  if (report.clientLost) lines.push(report.clientLost === 'left' ? text('MORNING_CLIENT_LEFT', balance.visitRefused) : text('MORNING_CLIENT_FAILED', balance.visitFailed));
-  if (report.clientCame) lines.push(text('MORNING_CLIENT'));
-  if (report.castle) lines.push(report.castle === 'came' ? text('MORNING_CASTLE') : text('MORNING_CASTLE_FAILED', balance.castleFailed));
-  if (examToday()) lines.push(text('HINT_GUILD'));
-  if (castleDue()) lines.push(text('HINT_CASTLE_LAST'));
-  if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
-  if (report.orderFailed) lines.push(text('MORNING_FAILED', report.nameLost));
+  const old = new Map(report.old.map((animal) => [`${animal.kind} ${animal.left}`, animal]));
+  for (const { kind, left } of old.values()) add(kind, left < 0 ? 'bad' : 'warn', text(left > 0 ? 'MORNING_OLD' : left ? 'MORNING_DEAD' : 'MORNING_LAST', text(animalText[kind][1])));
+  if (report.clientLost) add('reputation', 'bad', report.clientLost === 'left' ? text('MORNING_CLIENT_LEFT', balance.visitRefused) : text('MORNING_CLIENT_FAILED', balance.visitFailed));
+  if (report.clientCame) add('client', 'warn', text('MORNING_CLIENT'));
+  if (report.castle === 'came') add('castle', 'warn', text('MORNING_CASTLE'));
+  if (report.castle === 'failed') add('reputation', 'bad', text('MORNING_CASTLE_FAILED', balance.castleFailed));
+  if (examToday()) add('skill', 'warn', `*${text('HINT_GUILD')}*`);
+  if (castleDue()) add('castle', 'warn', `*${text('HINT_CASTLE_LAST')}*`);
+  if (report.newWeek) {
+    add('money', '', text('MORNING_WEEK'));
+    add('people', '', text('MORNING_PEOPLE'));
+  }
+  if (report.orderFailed) add('reputation', 'bad', text('MORNING_FAILED', report.nameLost));
+  // Najprv straty, potom to, čo treba riešiť dnes, a až potom ostatné.
+  const rank = (element: HTMLElement) => (element.classList.contains('bad') ? 0 : element.classList.contains('warn') ? 1 : 2);
+  lines.sort((a, b) => rank(a) - rank(b));
+  lines.unshift(line('time', report.overtime ? 'warn' : '', text(report.overtime ? 'MORNING_LATE' : 'MORNING_UP', clock(state.time))));
   const next = () => (report.collector ? showCollector(report, place) : state.tax ? showTaxDay(place) : showPlace(place));
-  showSheet(longDay(state.day), [...lines.map((line) => el('p', 'detail', line)), ...workLines(report)], [{ label: text('CONTINUE'), main: true, action: next }], next, '', ['food', 'water']);
+  showSheet(longDay(state.day), [...lines, ...workLines(report)], [{ label: text('CONTINUE'), main: true, action: next }], next, '', ['food', 'water']);
 }
 
 // ---------- Týždeň a dane ----------

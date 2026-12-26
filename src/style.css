@@ -548,6 +548,65 @@ button.status.down {
   font-size: 18px;
   text-wrap: pretty;
 }
+/* Riadok správy s ikonou. Dôležité je hrubým a farbou, straty a dnešné úlohy majú aj pás vľavo. */
+.line {
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  text-align: left;
+  font-size: 17px;
+  line-height: 1.25;
+  text-wrap: pretty;
+}
+.line .icon {
+  width: 26px;
+  height: 26px;
+}
+.line strong {
+  color: var(--mark, var(--text));
+}
+.line.good {
+  --mark: #b4e58f;
+}
+.line.warn {
+  --mark: var(--gold);
+  box-shadow: inset 5px 0 0 var(--ember);
+}
+.line.bad {
+  --mark: #ffb8a3;
+  box-shadow: inset 5px 0 0 #e2674a;
+}
+/* Krčmár víta hosťa, cíp bubliny ukazuje na neho. */
+.speech {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 70.8%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(330px, 90vw);
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: balance;
+  pointer-events: none;
+}
+.speech::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 1px);
+  /* Krčmár stojí 87 bodov obrázka vpravo od stredu. */
+  left: min(calc(50% + 87px * var(--unit) - 9px), calc(100% - 32px));
+  border: 9px solid transparent;
+  border-top: 12px solid var(--paper);
+  border-bottom: 0;
+}
 .info {
   flex: 1;
   min-width: 0;
@@ -908,13 +967,6 @@ button small {
 }
 
 /* Pomocníci */
-.work {
-  display: grid;
-  gap: 8px;
-}
-.work .detail {
-  padding: 0;
-}
 .person {
   display: flex;
   align-items: center;

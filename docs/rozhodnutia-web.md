@@ -196,6 +196,12 @@ Cesta k mestskému kováčovi, dohodnutá s hráčom 26. 12. 2026 (verzia 0.20):
 - Určil som sám: hrad platí bežnú cenu bez bonusov; materiál na skúšku dá cech a kus si nechá, do majstrovstva sa neráta; kupcov má mestská dielňa spoločných so stánkom, ktorý potom od kováča kupuje iba suroviny; o 15 % drahšie predáva aj pomocník; kúpa trvá 2 hodiny a s dlhom sa nedá; pomocník na predaji kusy pre hrad odkladá.
 - Uložená hra z 0.19: kto má 100 povesti, tomu príde posol hneď ďalšie ráno.
 
+Zákazky, ranný súhrn a krčmár, na želanie hráča 26. 12. 2026 (verzia 0.21):
+
+- Zákazka ukazuje povesť za splnenie aj stratu po termíne. Hodnoty sa nezmenili.
+- Ranný súhrn a upozornenia pred spaním: riadok s ikonou, dôležité hrubým a farbou. Poradie: vstávanie, straty, dnešné úlohy, ostatné. V textoch je dôležité medzi hviezdičkami.
+- Krčmár víta 36 vetami (`src/greetings.ts`), iba keď hráč vojde z mesta. Žiadna sa nezopakuje, kým nezaznejú všetky.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

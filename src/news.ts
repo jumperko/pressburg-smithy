@@ -10,6 +10,25 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.21',
+    date: '26. 12. 2026',
+    title: { sk: 'Krčmár má čo povedať', en: 'The innkeeper has a word' },
+    changes: {
+      sk: [
+        'Pri zákazkách vidíš, koľko povesti získaš a koľko stratíš po termíne.',
+        'Ranný súhrn má pri každej správe ikonu a dôležité časti sú zvýraznené. Hore sú straty, potom to, čo treba riešiť dnes.',
+        'Rovnako vyzerajú aj upozornenia pred spaním.',
+        'Krčmár ťa v hostinci privíta, vždy inak. Pozná 36 hlášok.',
+      ],
+      en: [
+        'Orders show how much reputation you gain and how much you lose if you are late.',
+        'Every message in the morning report has an icon and the important parts stand out. Losses come first, then what needs doing today.',
+        'Warnings before sleep look the same way.',
+        'The innkeeper greets you differently each time. He knows 36 lines.',
+      ],
+    },
+  },
+  {
     version: '0.20',
     date: '26. 12. 2026',
     title: { sk: 'Cesta k mestskému kováčovi', en: 'Road to town smith' },
