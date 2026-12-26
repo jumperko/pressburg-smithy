@@ -147,7 +147,8 @@ export interface DayReport {
   newWeek: boolean;
   orderFailed: boolean;
   nameLost: number; // za nesplnené zákazky
-  client: 'came' | 'left' | 'failed' | null; // prišiel, odišiel bez odpovede, nedočkal sa úlohy
+  clientCame: boolean; // ráno prišiel nový klient
+  clientLost: 'left' | 'failed' | null; // odišiel bez odpovede, nedočkal sa úlohy
   ate: boolean;
   drank: boolean;
   overtime: number; // o koľko minút sa preto vstáva neskôr
@@ -567,9 +568,10 @@ export function acceptVisit(state: GameState) {
   return true;
 }
 
-/** Odmietnuť sa dá iba pred prijatím, povesť sa nezmení. */
+/** Odmietnuť sa dá iba pred prijatím a stojí to povesť. */
 export function refuseVisit(state: GameState) {
   if (state.visit?.status !== 'waiting') return false;
+  state.reputation -= balance.visitRefused;
   state.visit = null;
   return true;
 }
@@ -604,18 +606,18 @@ export function finishVisitRepair(state: GameState, score: number) {
   return true;
 }
 
-/** Ráno: kto nestihol, stratí povesť, kto neodpovedal, tomu klient odíde. Potom môže prísť ďalší. */
+/** Ráno: kto nestihol úlohu alebo klientovi neodpovedal, stratí povesť. Potom môže prísť ďalší. */
 function morningVisit(state: GameState, report: DayReport, random: RandomInt) {
   const { visit } = state;
   if (visit && state.day > visit.lastDay) {
-    report.client = visit.status === 'accepted' ? 'failed' : 'left';
-    if (visit.status === 'accepted') state.reputation -= balance.visitReputation;
+    report.clientLost = visit.status === 'accepted' ? 'failed' : 'left';
+    state.reputation -= visit.status === 'accepted' ? balance.visitFailed : balance.visitRefused;
     state.visit = null;
   }
   if (state.visit || state.day < state.nextVisit) return;
   state.visit = rollVisit(state, random);
   state.nextVisit = state.day + between(random, balance.visitGapMin, balance.visitGapMax);
-  report.client = 'came';
+  report.clientCame = true;
 }
 
 function rollBoard(state: GameState, random: RandomInt): GameState['board'] {
@@ -1183,7 +1185,7 @@ export const paceAfter = (supper: Supper, drink: Drink) =>
 
 export function sleep(state: GameState, random: RandomInt, supper: Supper = plainMeal(state), drink: Drink = plainDrink(state)): DayReport {
   const report: DayReport = {
-    newWeek: false, orderFailed: false, nameLost: 0, client: null,
+    newWeek: false, orderFailed: false, nameLost: 0, clientCame: false, clientLost: null,
     ate: false, drank: false, overtime: Math.max(state.time - balance.dayEnd, 0), eggs: 0, milk: 0, vegetables: false, dry: 0, withered: 0, old: [], wages: 0, work: [], collector: false, collected: 0,
   };
   workDay(state, report);

@@ -180,6 +180,12 @@ Nová grafika, dohodnutá s hráčom 26. 12. 2026 (verzia 0.18, nahrádza pixel 
 - Zelená zóna má stále zátvorky a studené pásmo je šrafované, nerozoznávajú sa iba podľa farby.
 - Pravidlá, miesta úderov, vyváženie ani uložená hra sa nezmenili.
 
+Častejší klienti a prísnejšia povesť, dohodnuté s hráčom 26. 12. 2026 (verzia 0.19, mení dohodu z 0.15):
+
+- Klient príde každý 2. až 3. deň. Odmietnutie aj klient bez odpovede do večera vezmú 5 povesti, prijatá a nesplnená úloha 8. Splnená dá stále +5.
+- Určil som sám: upozornenie pred spaním, keď klient ešte čaká; ranná správa ohlási nesplnenú úlohu aj nového klienta naraz.
+- Uložená hra: už naplánovaný ďalší klient príde v pôvodný deň, potom platí nový rozostup.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

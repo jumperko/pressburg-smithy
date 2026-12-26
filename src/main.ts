@@ -1361,8 +1361,8 @@ function showVisit(message = '', afterGame = false) {
   if (visit?.status === 'waiting') {
     rows.push(visitCard(visit,
       action('visit-accept', 'ACCEPT', true, () => acceptVisit(state), () => text('VISIT_TAKEN'), 'NO_TIME'),
-      action('visit-refuse', 'REFUSE', false, () => refuseVisit(state), () => text('VISIT_REFUSED'), 'NO_TIME')),
-    el('p', 'detail', text('VISIT_RULES', balance.visitReputation)));
+      action('visit-refuse', 'REFUSE', false, () => refuseVisit(state), () => text('VISIT_REFUSED', balance.visitRefused), 'NO_TIME')),
+    el('p', 'detail', text('VISIT_RULES', balance.visitReputation, balance.visitFailed, balance.visitRefused)));
   } else if (visit?.kind === 'repair') {
     const button = el('button', canRepairVisit(state) ? 'main begin' : 'begin', text('BUTTON_REPAIR'), needTime(jobMinutes(state, visitJob(visit))));
     button.dataset.key = 'visit-repair';
@@ -1396,7 +1396,8 @@ function showVisitResult(session: SmithingSession) {
 
 const sleepDetail = () => [
   ...(game.state.tax ? [text('SLEEP_TAX', game.state.tax, balance.taxPenalty)] : []),
-  ...(visitDue() ? [text('SLEEP_VISIT', balance.visitReputation)] : []),
+  ...(visitDue() ? [text('SLEEP_VISIT', balance.visitFailed)] : []),
+  ...(game.state.visit?.status === 'waiting' ? [text('SLEEP_CLIENT', balance.visitRefused)] : []),
   ...(game.state.time < balance.dayEnd ? [text('SLEEP_DETAIL', clock(game.state.time), span(balance.dayEnd - game.state.time))] : []),
 ];
 
@@ -1460,7 +1461,8 @@ function goSleep(place: PlaceName, supper = plainMeal(game.state), drink = plain
   if (report.withered) lines.push(text('MORNING_WITHERED', report.withered));
   // Tri rovnaké sliepky stačí ohlásiť raz.
   lines.push(...new Set(report.old.map(({ kind, left }) => text(left > 0 ? 'MORNING_OLD' : left ? 'MORNING_DEAD' : 'MORNING_LAST', text(animalText[kind][1])))));
-  if (report.client) lines.push(text(report.client === 'came' ? 'MORNING_CLIENT' : report.client === 'left' ? 'MORNING_CLIENT_LEFT' : 'MORNING_CLIENT_FAILED', balance.visitReputation));
+  if (report.clientLost) lines.push(report.clientLost === 'left' ? text('MORNING_CLIENT_LEFT', balance.visitRefused) : text('MORNING_CLIENT_FAILED', balance.visitFailed));
+  if (report.clientCame) lines.push(text('MORNING_CLIENT'));
   if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
   if (report.orderFailed) lines.push(text('MORNING_FAILED', report.nameLost));
   const next = () => (report.collector ? showCollector(report, place) : state.tax ? showTaxDay(place) : showPlace(place));

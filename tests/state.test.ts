@@ -136,6 +136,7 @@ describe('zákazky', () => {
   it.each([[false, 2], [true, 4]])('nesplnená zákazka (náročná: %s) zhorší meno o %d až po termíne', (hard, lost) => {
     const random = seeded();
     const state = newGame(random);
+    state.nextVisit = 1000; // klient bez odpovede by povesť zmenil tiež
     take(state, { hard });
     for (let i = 0; i < 4; ++i) expect(sleep(state, random).orderFailed).toBe(false);
     expect(sleep(state, random)).toMatchObject({ orderFailed: true, nameLost: lost });
@@ -1065,13 +1066,13 @@ describe('klient pri okienku a povesť', () => {
     return state;
   };
 
-  it('v každom týždni príde raz alebo dvakrát', () => {
+  it('v každom týždni príde dva až štyri razy', () => {
     for (let seed = 1; seed <= 20; ++seed) {
       const random = seeded(seed);
       const state = newGame(random);
       const weeks = Array<number>(10).fill(0);
-      while (state.day < 70) if (sleep(state, random).client === 'came') ++weeks[Math.trunc((state.day - 1) / 7)];
-      expect(weeks.every((count) => count === 1 || count === 2)).toBe(true);
+      while (state.day < 70) if (sleep(state, random).clientCame) ++weeks[Math.trunc((state.day - 1) / 7)];
+      expect(weeks.every((count) => count >= 2 && count <= 4)).toBe(true);
     }
   });
 
@@ -1109,15 +1110,24 @@ describe('klient pri okienku a povesť', () => {
     expect([deliverVisit(goods), goods.goods.wood]).toEqual([true, 0]);
   });
 
-  it('nestihnutá úloha vezme 5, odmietnutá ani nezodpovedaná nič', () => {
+  it('nestihnutá úloha vezme 8, odmietnutá aj nezodpovedaná 5', () => {
     const late = withVisit({});
     acceptVisit(late);
-    expect([sleep(late, seeded()).client, late.reputation]).toEqual([null, 0]);
-    expect([sleep(late, seeded()).client, late.reputation, late.visit]).toEqual(['failed', -5, null]);
+    expect([sleep(late, seeded()).clientLost, late.reputation]).toEqual([null, 0]);
+    expect([sleep(late, seeded()).clientLost, late.reputation, late.visit]).toEqual(['failed', -8, null]);
     const silent = withVisit({});
-    expect([sleep(silent, seeded()).client, silent.reputation, silent.visit]).toEqual(['left', 0, null]);
+    expect([sleep(silent, seeded()).clientLost, silent.reputation, silent.visit]).toEqual(['left', -5, null]);
     const refused = withVisit({});
-    expect([refuseVisit(refused), refused.visit, sleep(refused, seeded()).client, refused.reputation]).toEqual([true, null, null, 0]);
+    expect([refuseVisit(refused), refused.visit, sleep(refused, seeded()).clientLost, refused.reputation]).toEqual([true, null, null, -5]);
+  });
+
+  it('ráno ohlási nesplnenú úlohu aj nového klienta', () => {
+    const state = withVisit({});
+    acceptVisit(state);
+    state.nextVisit = 3;
+    sleep(state, seeded());
+    expect(sleep(state, seeded())).toMatchObject({ clientLost: 'failed', clientCame: true });
+    expect(state).toMatchObject({ reputation: -8, visit: { status: 'waiting' } });
   });
 
   it('slabú opravu neprevezme, dá sa zopakovať', () => {

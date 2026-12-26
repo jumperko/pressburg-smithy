@@ -10,6 +10,15 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.19',
+    date: '26. 12. 2026',
+    title: { sk: 'Klienti chodia častejšie', en: 'Clients come more often' },
+    changes: {
+      sk: ['Klient príde k okienku dielne každý druhý alebo tretí deň.', 'Odmietnutie klienta stojí 5 povesti, rovnako ako keď mu do večera neodpovieš.', 'Prijatá a nesplnená úloha vezme 8 povesti, predtým 5.', 'Pred spaním ťa hra upozorní, že klient ešte čaká.'],
+      en: ['A client comes to the workshop window every two or three days.', 'Refusing a client costs 5 reputation, and so does leaving them without an answer until evening.', 'A task you accept but do not finish costs 8 reputation, before it was 5.', 'Before you sleep, the game warns you that a client is still waiting.'],
+    },
+  },
+  {
     version: '0.18.1',
     date: '26. 12. 2026',
     title: { sk: 'Opravy novej grafiky', en: 'Fixes for the new graphics' },

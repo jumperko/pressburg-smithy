@@ -160,11 +160,13 @@ export const balance = {
   fameFrom: [0, 15, 40, 80, 150],
   fameRewardPercent: 5,
 
-  // Klient pri okienku dielne: rozostup 4 až 6 dní znamená jednu alebo dve návštevy v každom týždni
+  // Klient pri okienku dielne: rozostup 2 až 3 dni znamená dve až štyri návštevy v každom týždni
   firstVisitDay: 3,
-  visitGapMin: 4,
-  visitGapMax: 6,
-  visitReputation: 5, // za splnenú úlohu, rovnako sa stratí za nesplnenú
+  visitGapMin: 2,
+  visitGapMax: 3,
+  visitReputation: 5, // za splnenú úlohu
+  visitRefused: 5, // stratí sa za odmietnutie aj za klienta bez odpovede
+  visitFailed: 8, // stratí sa za prijatú a nesplnenú úlohu
   visitRewardPercent: 150, // z toho, čo zaplatí trh
   visitRepairPay: 30,
   visitRepairQuality: 1, // horšiu opravu klient neprevezme
