@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { pieces } from './pieces.mjs';
-import { VIEW, inn, map, title, town, well, workshop, yard } from './places.mjs';
+import { VIEW, end, inn, map, title, town, well, workshop, yard } from './places.mjs';
 import { sprites } from './sprites.mjs';
 import * as stages from './stages.mjs';
 import { file, sheet } from './svg.mjs';
@@ -13,7 +13,7 @@ const folder = fileURLToPath(new URL('../../src/assets/grafika/', import.meta.ur
 mkdirSync(folder, { recursive: true });
 const save = (name, content) => { if (!only || only === name) writeFileSync(`${folder}${name}`, content); };
 
-for (const [name, draw] of Object.entries({ map, workshop, town, inn, well, yard, title })) save(`bg_${name}.svg`, file(VIEW, draw()));
+for (const [name, draw] of Object.entries({ map, workshop, town, inn, well, yard, title, end })) save(`bg_${name}.svg`, file(VIEW, draw()));
 const { anvil, fire, bucket, wheel, furnace, mine, forest, STAGE } = stages;
 for (const [name, draw] of Object.entries({ anvil, fire, bucket, wheel, furnace, mine, forest })) save(`bg_${name}.svg`, file(STAGE, draw()));
 

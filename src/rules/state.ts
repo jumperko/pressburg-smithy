@@ -1,6 +1,6 @@
 // Pravidlá dielne: peniaze, čas, zručnosť, trh, zákazky, vylepšenia, dvor a zamestnanci. Prenesené zo src/game_state.cpp.
 import {
-  ANIMAL_SLOTS, animals, areas, balance, buildings, forest, goods, meatOf, metals, mine, nails, oreOf, practices, products, taskArea, taskProduct, tasks, upgrades, visitGoods,
+  ANIMAL_SLOTS, animals, areas, balance, buildings, castleWants, forest, goods, meatOf, metals, guildPiece, mine, nails, oreOf, practices, products, taskArea, taskProduct, tasks, upgrades, visitGoods,
   type AnimalKind, type Area, type Building, type Good, type Metal, type Practice, type Product, type Task, type Upgrade, type YardGood,
 } from './balance';
 import { qualities, qualityOf, type RandomInt } from './smithing';
@@ -88,6 +88,18 @@ export interface Plot {
   watered: boolean; // dnes
 }
 
+/** Čaká na povesť, ponuka hradu, dodávka pre hrad, skúška cechu, kúpa dielne, mestský kováč. */
+export const pathStages = ['closed', 'offered', 'castle', 'guild', 'shop', 'done'] as const;
+/** Cesta k mestskému kováčovi. */
+export interface Path {
+  stage: (typeof pathStages)[number];
+  delivered: number[]; // [položka castleWants]
+  lastDay: number; // termín hradu
+  examDay: number; // deň poslednej skúšky
+  finished: number; // deň, keď sa stal mestským kováčom
+}
+export const newPath = (): Path => ({ stage: 'closed', delivered: castleWants.map(() => 0), lastDay: 0, examDay: 0, finished: 0 });
+
 /** Iba čísla a texty, ukladá sa ako JSON. Pri zmene tvaru zvýš SAVE_VERSION v save.ts. */
 export interface GameState {
   day: number;
@@ -105,6 +117,7 @@ export interface GameState {
   board: { job: Job | null; offers: Order[] }; // tabuľa v meste, každé ráno nová: bežná a náročná ponuka
   visit: Visit | null; // klient pri okienku alebo jeho prijatá úloha
   nextVisit: number; // deň, keď príde ďalší
+  path: Path;
   upgrades: Record<Upgrade, number>; // úrovne
   buildings: Record<Building, number>; // úroveň, 0 nestojí
   uncollected: Record<YardGood, number>; // vajcia a mlieko, ktoré čakajú na zber
@@ -149,6 +162,7 @@ export interface DayReport {
   nameLost: number; // za nesplnené zákazky
   clientCame: boolean; // ráno prišiel nový klient
   clientLost: 'left' | 'failed' | null; // odišiel bez odpovede, nedočkal sa úlohy
+  castle: 'came' | 'failed' | null; // posol z hradu, nestihnutý termín
   ate: boolean;
   drank: boolean;
   overtime: number; // o koľko minút sa preto vstáva neskôr
@@ -232,6 +246,7 @@ export function newGame(random: RandomInt): GameState {
     board: { job: null, offers: [] },
     visit: null,
     nextVisit: 0,
+    path: newPath(),
     ...emptySurroundings(),
     workers: noWorkers(),
     candidates: rollCandidates([], random),
@@ -358,6 +373,9 @@ export function finishForging(state: GameState, product: Product, score: number,
   return points;
 }
 
+/** Kováč predáva vo vlastnej dielni v meste. */
+export const ownsShop = (state: GameState) => state.path.stage === 'done';
+
 /** O koľko percent je výrobok lacnejší, lebo ho je tento týždeň na trhu veľa. */
 export const glut = (state: GameState, product: number) => Math.min(state.sold[product] * balance.glutPercent, balance.glutMax);
 
@@ -374,7 +392,8 @@ export const price = (state: GameState, product: number, grade: number) =>
     (products[product].basePrice *
       gradePercent(grade) *
       (100 + state.demand[product] + state.upgrades.design * balance.designPricePercent + practiceBonus(state, 'trade')) *
-      (100 - glut(state, product))) / 1000000,
+      (100 - glut(state, product)) *
+      (100 + (ownsShop(state) ? balance.shopPricePercent : 0))) / 100000000,
   );
 
 /** Každá tržba sa počíta do daní. */
@@ -618,6 +637,94 @@ function morningVisit(state: GameState, report: DayReport, random: RandomInt) {
   state.visit = rollVisit(state, random);
   state.nextVisit = state.day + between(random, balance.visitGapMin, balance.visitGapMax);
   report.clientCame = true;
+}
+
+// ---------- Cesta k mestskému kováčovi ----------
+
+/** Ráno: hrad pošle posla, alebo prepadne termín. Potom sa dá ponuka prijať znova. */
+function morningCastle(state: GameState, report: DayReport) {
+  const { path } = state;
+  if (path.stage === 'castle' && state.day > path.lastDay) {
+    path.stage = 'offered';
+    state.reputation -= balance.castleFailed;
+    report.castle = 'failed';
+  } else if (path.stage === 'closed' && state.reputation >= balance.castleReputation) {
+    path.stage = 'offered';
+    report.castle = 'came';
+  }
+}
+
+export function acceptCastle({ path, day }: GameState) {
+  if (path.stage !== 'offered') return false;
+  path.stage = 'castle';
+  path.lastDay = day + balance.castleDays;
+  return true;
+}
+
+export const castleProduct = (index: number) => products.findIndex(({ id }) => id === castleWants[index].product);
+/** Čo z položky ešte chýba, v tvare zákazky. */
+export function castleOrder(state: GameState, index: number): Order {
+  const { count, minQuality } = castleWants[index];
+  return { ...emptyOrder(), product: castleProduct(index), count: count - state.path.delivered[index], minQuality };
+}
+/** Hrad platí za kus bežnú cenu. */
+export const castlePay = (index: number) => Math.trunc((products[castleProduct(index)].basePrice * gradePercent(castleWants[index].minQuality)) / 100);
+
+/** Odovzdá, čo je hotové. Vráti počet kusov. */
+export function deliverCastle(state: GameState, index: number) {
+  const { path } = state;
+  if (path.stage !== 'castle') return 0;
+  const order = castleOrder(state, index);
+  const given = Math.min(matchingStock(state, order), order.count);
+  if (!given) return 0;
+  takeFor(order, state.stock[order.product]);
+  path.delivered[index] += given;
+  sellMyself(state, given * castlePay(index));
+  if (castleWants.every(({ count }, item) => path.delivered[item] >= count)) path.stage = 'guild';
+  return given;
+}
+
+export const guildProduct = () => products.find(({ id }) => id === guildPiece)!;
+/** Na skúške nepomáha nikto. */
+export const guildMinutes = (state: GameState) => duration(state, guildProduct().minutes, state.upgrades.comfort * balance.comfortTimePercent);
+export type GuildCheck = 'ok' | 'not_sunday' | 'tomorrow' | 'no_money' | 'no_time';
+/** Skúša sa v nedeľu, raz za deň. */
+export function canTakeExam(state: GameState): GuildCheck {
+  if (weekday(state) !== balance.restDay) return 'not_sunday';
+  if (state.path.examDay === state.day) return 'tomorrow';
+  if (state.money < balance.guildFee) return 'no_money';
+  return fits(state, guildMinutes(state)) ? 'ok' : 'no_time';
+}
+/** Skúšobný kus aj materiál patrí cechu. Vráti, či skúška vyšla. */
+export function finishExam(state: GameState, score: number) {
+  if (state.path.stage !== 'guild' || canTakeExam(state) !== 'ok') return false;
+  state.money -= balance.guildFee;
+  state.time += guildMinutes(state);
+  state.path.examDay = state.day;
+  if (score < balance.guildScore) return false;
+  state.path.stage = 'shop';
+  return true;
+}
+
+export const shopMinutes = (state: GameState) => duration(state, balance.buildMinutes);
+export function canBuyShop(state: GameState): UpgradeCheck {
+  const { money, wood, nails: needed } = balance.shopCost;
+  if (state.path.stage !== 'shop') return 'finished';
+  if (state.debt) return 'debt';
+  if (state.money < money) return 'no_money';
+  if (state.goods.wood < wood || state.goods.nails < needed) return 'no_material';
+  return fits(state, shopMinutes(state)) ? 'ok' : 'no_time';
+}
+export function buyShop(state: GameState) {
+  if (canBuyShop(state) !== 'ok') return false;
+  const { money, wood, nails: needed } = balance.shopCost;
+  state.money -= money;
+  state.goods.wood -= wood;
+  state.goods.nails -= needed;
+  state.time += shopMinutes(state);
+  state.path.stage = 'done';
+  state.path.finished = state.day;
+  return true;
 }
 
 function rollBoard(state: GameState, random: RandomInt): GameState['board'] {
@@ -974,10 +1081,11 @@ export const helperOf = (state: GameState) => bestWorker(state, 'help');
 /** Kto pomáha na dvore a pri studni. */
 export const yardHelper = (state: GameState) => bestWorker(state, 'yard');
 
-/** Kusy, ktoré nepotrebujú prijaté zákazky. Najprísnejšie zákazky vyberajú prvé. */
+/** Kusy, ktoré nepotrebujú prijaté zákazky ani hrad. Najprísnejšie zákazky vyberajú prvé. */
 function freePieces(state: GameState, product: number) {
   const free = [...state.stock[product]];
-  const orders = state.orders
+  const castle = state.path.stage === 'castle' ? castleWants.map((_, index): Order => ({ ...castleOrder(state, index), status: 'accepted' })) : [];
+  const orders = [...state.orders, ...castle]
     .filter((order) => order.status === 'accepted' && order.product === product)
     .sort((a, b) => Number(b.steel) - Number(a.steel) || b.minQuality - a.minQuality);
   for (const order of orders) takeFor(order, free);
@@ -1017,7 +1125,7 @@ function hasWork(state: GameState, worker: Worker) {
   if (product) return worker.progress + forgedInDay(worker) < 100 || state.goods.iron >= product.iron && state.goods.wood >= product.wood;
   if (task === 'smelt') return nextMetal(state) !== undefined;
   if (task === 'yard') return hasYard(state);
-  return task !== 'sell' || openHours(state, 'stalls') !== null && products.some((_, product) => customersLeft(state, product) > 0 && freePieces(state, product).some((count) => count > 0));
+  return task !== 'sell' || openHours(state, ownsShop(state) ? 'shop' : 'stalls') !== null && products.some((_, product) => customersLeft(state, product) > 0 && freePieces(state, product).some((count) => count > 0));
 }
 
 /** Začiatočník zvládne polovicu, majster všetko. */
@@ -1116,13 +1224,14 @@ export const weekday = (state: GameState) => (state.day - 1) % balance.daysPerWe
 export const daysToNewWeek = (state: GameState) => balance.daysPerWeek - weekday(state);
 
 /** Od kedy do kedy je dnes otvorené, null keď vôbec. */
-export function openHours(state: GameState, place: 'stalls' | 'inn'): [from: number, to: number] | null {
+export function openHours(state: GameState, place: 'stalls' | 'inn' | 'shop'): [from: number, to: number] | null {
   const day = weekday(state);
   if (place === 'inn') return [day >= balance.weekendFrom ? 0 : balance.innFrom, balance.latest];
-  return day === balance.restDay ? null : [balance.stallsFrom, balance.stallsTo];
+  // Vlastná dielňa predáva aj v nedeľu.
+  return day === balance.restDay && place === 'stalls' ? null : [balance.stallsFrom, balance.stallsTo];
 }
 
-export function isOpen(state: GameState, place: 'stalls' | 'inn') {
+export function isOpen(state: GameState, place: 'stalls' | 'inn' | 'shop') {
   const hours = openHours(state, place);
   return hours !== null && state.time >= hours[0] && (place === 'inn' || state.time < hours[1]);
 }
@@ -1185,7 +1294,7 @@ export const paceAfter = (supper: Supper, drink: Drink) =>
 
 export function sleep(state: GameState, random: RandomInt, supper: Supper = plainMeal(state), drink: Drink = plainDrink(state)): DayReport {
   const report: DayReport = {
-    newWeek: false, orderFailed: false, nameLost: 0, clientCame: false, clientLost: null,
+    newWeek: false, orderFailed: false, nameLost: 0, clientCame: false, clientLost: null, castle: null,
     ate: false, drank: false, overtime: Math.max(state.time - balance.dayEnd, 0), eggs: 0, milk: 0, vegetables: false, dry: 0, withered: 0, old: [], wages: 0, work: [], collector: false, collected: 0,
   };
   workDay(state, report);
@@ -1237,6 +1346,7 @@ export function sleep(state: GameState, random: RandomInt, supper: Supper = plai
   state.reputation -= report.nameLost;
   state.board = rollBoard(state, random);
   morningVisit(state, report, random);
+  morningCastle(state, report);
   return report;
 }
 

@@ -10,6 +10,27 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.20',
+    date: '26. 12. 2026',
+    title: { sk: 'Cesta k mestskému kováčovi', en: 'Road to town smith' },
+    changes: {
+      sk: [
+        'Hra má cieľ a záver. Od 100 bodov povesti ťa zavolá hrad, kam sa ide z mapy.',
+        'Zbrojnica hradu chce 15 kusov: podkovy a meče stupňa S, sekery, tesáky, dlhý meč a halapartňu od A+. Máš na to 4 týždne. Kto nestihne, stratí 15 povesti a skúsi to znova, odovzdané kusy platia ďalej.',
+        'Potom ťa cech pozve na skúšku. V nedeľu za 100 denárov vykuješ bez pomocníka dlhý meč aspoň za 90 bodov.',
+        'Po skúške si môžeš kúpiť vlastnú dielňu na námestí za 3000 denárov, 60 dreva a 30 klincov. Výrobky sa v nej predávajú o 15 % drahšie a aj v nedeľu.',
+        'Kde práve si, vidíš v prehľade dielne. Po závere sa dá hrať ďalej.',
+      ],
+      en: [
+        'The game has a goal and an ending. From 100 reputation the castle calls you, you go there from the map.',
+        'The castle armory wants 15 pieces: horseshoes and swords of grade S, axes, falchions, a longsword and a halberd of at least A+. You have 4 weeks. If you are late, you lose 15 reputation and try again, delivered pieces still count.',
+        'Then the guild invites you to an exam. On Sunday, for 100 denars, you forge a longsword without a helper for at least 90 points.',
+        'After the exam you can buy your own workshop on the square for 3000 denars, 60 wood and 30 nails. Products sell for 15 % more there, even on Sunday.',
+        'The workshop overview shows where you are. You can keep playing after the ending.',
+      ],
+    },
+  },
+  {
     version: '0.19',
     date: '26. 12. 2026',
     title: { sk: 'Klienti chodia častejšie', en: 'Clients come more often' },

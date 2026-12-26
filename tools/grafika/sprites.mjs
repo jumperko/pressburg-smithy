@@ -1,10 +1,10 @@
 // Obrázky, ktoré sa kladú na pozadia. Bod (0, 0) je miesto, kam ich hra postaví; view je výrez okolo neho.
 import {
-  C, E, G, L, P, R, brass, clip, copper, cream, darkStone, ink, iron, iso, leaf, lit, n1, ochre, paper, put, roofRed, roofStraw, rust, soil, steel,
+  C, E, G, L, P, R, brass, clip, copper, cream, darkStone, ink, iron, iso, leaf, lit, n1, ochre, paper, put, roofRed, roofStraw, roofTeal, rust, soil, steel,
   stone, straw, teal, times, water, wetSoil, white, wood,
 } from './svg.mjs';
 import {
-  anvil, bust, chick, clientLooks, copperOre, cow, deadCow, deadHen, deadPig, figure, hen, ironOre, looks, pig, redHen, rock, smithLook,
+  anvil, bust, chick, clientLooks, copperOre, cow, deadCow, deadHen, deadPig, figure, hen, house, ironOre, looks, pig, redHen, rock, smithLook,
 } from './props.mjs';
 import { guestTable, windowHole } from './places.mjs';
 import { icons } from './icons.mjs';
@@ -183,7 +183,22 @@ const smithArm = L('M0 0H13', sleeve, 10.5) + L('M13 0H25', skin, 7.5) + C(27, 0
 /** Päsť je v bode (0, 0), hlava kladiva v bode (25, 0). */
 const smithHammer = R(-7, -2, 33, 4, wood[1], 2) + R(18, -9.5, 13, 19, iron[1], 2) + R(18, -9.5, 13, 5, iron[0], 2) + R(18, 5, 13, 4.5, iron[2], 2) + C(0, 0, 4.6, skin);
 
+// ---------- Dom na námestí: najprv cechu, potom vlastná dielňa ----------
+
+/** Stred spodku je v bode (0, 0). Oheň v otvorenej vyhni kreslí hra. */
+function lot(own) {
+  const { box, front, side } = small;
+  const shoe = L('M-7 8C-11-2-7-10 0-10C7-10 11-2 7 8', lit, 4);
+  let s = E(4, 10, 62, 31, '#a88f55', 'opacity=".45"') + put(...small.at(-1.9, -1.7), house(small, 3.8, 3.4, 2.7, 1.9, own ? cream : ochre, own ? roofTeal : roofRed)
+    + [0.6, 1.8].map((y) => side(3.84, y, 1, 0.8, 0.9, own ? lit : ink)).join('')
+    + (own ? front(0.4, 3.44, 0, 2, 1.8, wood[2]) + front(0.55, 3.45, 0, 1.7, 1.65, '#3a1a12') + front(2.8, 3.44, 0.9, 0.7, 0.8, lit) + box(2.2, 0.7, 3.4, 0.8, 0.8, 1.9, stone)
+      : front(0.5, 3.44, 1, 0.7, 0.8, ink) + front(1.5, 3.44, 0, 1, 1.6, wood[2]) + front(2.8, 3.44, 1, 0.7, 0.8, ink)));
+  const [x, y] = small.at(1.1, 1.9, own ? 2.75 : 2.6);
+  return s + put(x, y, P('M-10-9H10V7L0 14L-10 7Z', own ? rust[1] : teal[1]) + G(0, 0, 0.62, shoe));
+}
+
 export const sprites = {
+  lot: { view: [-70, -112, 140, 156], frames: [lot(false), lot(true)] },
   icons: { view: [0, 0, 24, 24], frames: Object.values(icons) },
   workpieces: { view: [-64, -32, 128, 64], frames: pieces.map(picture) },
   tools: { view: [-132, -58, 150, 118], frames: [...levels(3, pickaxe), ...levels(3, axe)] },

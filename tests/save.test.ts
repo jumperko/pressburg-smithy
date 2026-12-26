@@ -338,7 +338,7 @@ describe('záloha', () => {
       { ...base, goods: { iron: 1 } }, { ...base, stock: [[0, 0, 0, 0]] }, { ...base, orders: [] }, { ...base, demand: base.demand.map(() => 90) },
       { ...base, goods: { ...base.goods, water: 6 } }, { ...base, upgrades: { ...base.upgrades, design: 4 } }, { ...base, plots: [{ grown: 4, dry: 0, watered: false }, null, null] }, { ...base, plots: [{ grown: 1, dry: 2, watered: false }, null, null] },
       { ...base, animals: [{ kind: 'cow', boughtDay: 1, extra: 0 }, ...Array(12).fill(null)] }, { ...base, buildings: {} },
-      { ...base, made: [0] }, { ...base, practice: { mine: 1 } }, { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] }, { ...base, today: {} }, { ...base, trends: { ...base.trends, iron: 90 } },
+      { ...base, made: [0] }, { ...base, path: { ...base.path, stage: 'king' } }, { ...base, path: { ...base.path, delivered: [6, 0, 0, 0, 0, 0] } }, { ...base, practice: { mine: 1 } }, { ...base, workers: [] }, { ...base, debt: -1 }, { ...base, sold: [0] }, { ...base, today: {} }, { ...base, trends: { ...base.trends, iron: 90 } },
       { ...base, upgrades: { ...base.upgrades, pickaxe: 3 } },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'rest', unpaid: 0, busy: false, lessons: { zvon: { count: 1, best: 5 } } }, null, null] }, { ...base, candidates: [candidateOf(8, 1), null, null] }, { ...base, candidates: [candidateOf(1, 6), null, null] },
       { ...base, workers: [{ name: 1, level: 1, wage: 5, days: 0, task: 'spi', unpaid: 0, busy: false, lessons: {} }, null, null] },
@@ -346,5 +346,17 @@ describe('záloha', () => {
       { ...base, board: { ...base.board, offers: [] } }, { ...base, board: { ...base.board, job: { kind: 'spi', product: 0 } } },
     ];
     for (const state of broken) expect(decode(encode(state as GameState))).toEqual({ ok: false, reason: 'damaged' });
+  });
+});
+
+describe('hra z 0.19', () => {
+  it('pokračuje na začiatku cesty k mestskému kováčovi', () => {
+    const base = { ...newGame(random), reputation: 120 };
+    const { path: _p, ...rest } = base;
+    const body = JSON.stringify(rest);
+    let hash = 0x811c9dc5;
+    for (const char of `16 4 ${body}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    const file = JSON.stringify({ format: 'pressburg-smithy', version: 16, serial: 4, checksum: (hash >>> 0).toString(16).padStart(8, '0'), state: body });
+    expect(decode(file)).toEqual({ ok: true, serial: 4, state: base });
   });
 });

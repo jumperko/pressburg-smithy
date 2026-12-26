@@ -1,9 +1,9 @@
 // Ukladanie: číslo verzie, kontrolný súčet a dve striedané kópie. Úložisko sa odovzdáva zvonka.
-import { ANIMAL_SLOTS, animals, areas, balance, buildings, goods, nails, practices, products, tasks, upgrades as workshopUpgrades, visitGoods, type Good } from '../rules/balance';
-import { GRADES, QUALITIES, candidateOf, skillsOf, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newTrade, noPractice, noWorkers, qualityIn, skillLevel, type Animal, type Candidate, type Order, type Visit, type Worker, type GameState } from '../rules/state';
+import { ANIMAL_SLOTS, animals, areas, balance, buildings, castleWants, goods, nails, practices, products, tasks, upgrades as workshopUpgrades, visitGoods, type Good } from '../rules/balance';
+import { GRADES, QUALITIES, candidateOf, skillsOf, emptyOrder, emptySurroundings, firstCandidates, newAccounts, newPath, newTrade, pathStages, noPractice, noWorkers, qualityIn, skillLevel, type Animal, type Candidate, type Order, type Visit, type Worker, type GameState } from '../rules/state';
 
 /** Pri zmene tvaru GameState zvýš verziu a do `upgrades` pridaj prevod zo staršej. */
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 const FORMAT = 'pressburg-smithy';
 
 type Json = Record<string, unknown>;
@@ -141,6 +141,8 @@ const upgrades: Record<number, (state: Json) => Json> = {
     });
     return { ...state, made, practice: { ...noPractice(), trade: old.totals.earned } };
   },
+  // 0.20: cesta k mestskému kováčovi. Kto má povesť, tomu príde posol hneď ráno.
+  16: (state) => ({ ...state, path: newPath() }),
 };
 
 export interface SaveStorage {
@@ -245,6 +247,10 @@ function isValid(value: Json) {
       (['sharpen', 'repair'].includes(state.board.job.kind) && whole(state.board.job.product, 0, products.length - 1))) &&
     (state.visit === null || isVisit(state.visit)) &&
     whole(state.nextVisit) &&
+    pathStages.includes(state.path.stage) &&
+    state.path.delivered.length === castleWants.length &&
+    state.path.delivered.every((count, index) => whole(count, 0, castleWants[index].count)) &&
+    [state.path.lastDay, state.path.examDay, state.path.finished].every((day) => whole(day)) &&
     Object.entries(workshopUpgrades).every(([name, levels]) =>
       whole(state.upgrades[name as keyof typeof workshopUpgrades], 0, levels.length),
     ) &&

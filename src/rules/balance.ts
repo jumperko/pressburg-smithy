@@ -173,6 +173,15 @@ export const balance = {
   visitMinutes: 480, // viac kovania naraz nechce
   visitLongMinutes: 240, // dlhšia práca má deň navyše
 
+  // Cesta k mestskému kováčovi: zbrojnica hradu, skúška cechu, dielňa v meste
+  castleReputation: 100, // od koľkej povesti príde posol z hradu
+  castleDays: 28,
+  castleFailed: 15, // povesť za nestihnutý termín, odovzdané kusy platia ďalej
+  guildFee: 100,
+  guildScore: 90, // body, od ktorých cech skúšku uzná
+  shopCost: { money: 3000, wood: 60, nails: 30 },
+  shopPricePercent: 15, // o koľko drahšie sa predáva vo vlastnej dielni v meste
+
   // Drobné práce: trvanie a odmena pri 0 a 100 bodoch
   jobMinutes: { sharpen: 30, repair: 60 },
   jobPay: { sharpen: [8, 14], repair: [12, 20] },
@@ -550,6 +559,18 @@ export const products: readonly Product[] = [
     orderMax: 1,
   },
 ];
+
+/** Čo chce zbrojnica hradu. S sa dá až od 20 vykovaných kusov, preto ho chce iba pri tom, čo kováč kuje najviac. */
+export const castleWants: readonly { product: Product['id']; count: number; minQuality: number }[] = [
+  { product: 'horseshoe', count: 5, minQuality: 4 },
+  { product: 'sword', count: 2, minQuality: 4 },
+  { product: 'axe', count: 4, minQuality: 3 },
+  { product: 'falchion', count: 2, minQuality: 3 },
+  { product: 'longsword', count: 1, minQuality: 3 },
+  { product: 'halberd', count: 1, minQuality: 3 },
+];
+/** Skúšobný kus cechu. */
+export const guildPiece: Product['id'] = 'longsword';
 
 /** Klince sú materiál, nie tovar: nemajú kvalitu ani cenu. */
 export const nails: Product = {

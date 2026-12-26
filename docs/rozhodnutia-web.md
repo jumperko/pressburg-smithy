@@ -186,6 +186,16 @@ Nová grafika, dohodnutá s hráčom 26. 12. 2026 (verzia 0.18, nahrádza pixel 
 - Určil som sám: upozornenie pred spaním, keď klient ešte čaká; ranná správa ohlási nesplnenú úlohu aj nového klienta naraz.
 - Uložená hra: už naplánovaný ďalší klient príde v pôvodný deň, potom platí nový rozostup.
 
+Cesta k mestskému kováčovi, dohodnutá s hráčom 26. 12. 2026 (verzia 0.20):
+
+- Hráčovi chýbal cieľ a po kúpe vylepšení aj výzva. Jedna cesta s tromi krokmi, prehra v hre nie je.
+- Zbrojnica hradu: otvorí sa pri 100 povesti. 5 podkov a 2 meče od S, 4 sekery, 2 tesáky, 1 dlhý meč a 1 halapartňa od A+. Termín 4 týždne, po ňom −15 povesti a ponuka sa zopakuje, odovzdané kusy platia ďalej.
+- Skúška cechu: v nedeľu, 100 denárov, dlhý meč aspoň za 90 bodov bez pomocníka. Neúspech znamená počkať do ďalšej nedele.
+- Dielňa v meste: 3000 denárov, 60 dreva a 30 klincov. Výrobky o 15 % drahšie a aj v nedeľu. Potom záver a hrá sa ďalej.
+- Termín je overený simuláciou na pravidlách hry: hráč z 5. až 6. týždňa potrebuje pri priemernej hre asi 26 dní, dobrý 19, slabší dodá až v druhom termíne.
+- Určil som sám: hrad platí bežnú cenu bez bonusov; materiál na skúšku dá cech a kus si nechá, do majstrovstva sa neráta; kupcov má mestská dielňa spoločných so stánkom, ktorý potom od kováča kupuje iba suroviny; o 15 % drahšie predáva aj pomocník; kúpa trvá 2 hodiny a s dlhom sa nedá; pomocník na predaji kusy pre hrad odkladá.
+- Uložená hra z 0.19: kto má 100 povesti, tomu príde posol hneď ďalšie ráno.
+
 Rozdiely medzi zadaním a kódom GBA, platí kód:
 
 - Pomocník pri nákove dostane mzdu, aj keď sa v ten deň nekovalo.

@@ -615,6 +615,11 @@ button small {
   border-radius: var(--radius);
   background: 50% 50% / 460px no-repeat;
 }
+.banner.ending {
+  position: relative;
+  overflow: hidden;
+  height: min(44vh, 400px);
+}
 .finished {
   color: var(--gold);
 }

@@ -4,7 +4,7 @@ import info from '../assets/grafika/grafika.json';
 const urls = import.meta.glob<string>(['../assets/grafika/*.svg', '!../assets/grafika/{clients,icons,workpieces}.svg'], { eager: true, query: '?url', import: 'default' });
 
 export type SpriteName = Exclude<keyof typeof info, 'clients' | 'icons' | 'workpieces'>;
-export type PlacePicture = 'bg_map' | 'bg_workshop' | 'bg_town' | 'bg_well' | 'bg_yard' | 'bg_inn' | 'bg_title';
+export type PlacePicture = 'bg_map' | 'bg_workshop' | 'bg_town' | 'bg_well' | 'bg_yard' | 'bg_inn' | 'bg_title' | 'bg_end';
 /** Pozadia minihier, stred výrobku je uprostred. */
 export type StagePicture = 'bg_fire' | 'bg_anvil' | 'bg_bucket' | 'bg_wheel' | 'bg_mine' | 'bg_forest' | 'bg_furnace';
 

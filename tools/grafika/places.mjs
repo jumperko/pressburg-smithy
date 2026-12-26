@@ -4,7 +4,7 @@ import {
   C, E, G, L, P, R, clip, cream, darkStone, earth, foam, grass, grassDark, grassLight, grassShade, hash, ink, iron, iso, leaf, lit, ochre, paper, put,
   road, roofRed, roofTeal, rust, sky, soil, stone, straw, teal, times, water, waterDark, wood, copper,
 } from './svg.mjs';
-import { barrel, bush, figure, flower, hay, house, rock, smithLook, spruce, tower, tree, tuft, waterBarrel } from './props.mjs';
+import { barrel, bush, figure, flower, hay, house, looks, rock, smithLook, spruce, tower, tree, tuft, waterBarrel } from './props.mjs';
 
 /** Celý obrázok miesta: vľavo, hore, šírka, výška. */
 export const VIEW = [-155, -40, 700, 940];
@@ -65,6 +65,11 @@ export function map() {
 
 /** Kde je na titulnej obrazovke dielňa a v akej mierke stojí kováč. */
 export const TITLE = [195, 262];
+const bigWorkshop = (big, roof) => put(...TITLE, big.poly([[1.6, 5.8, 0], [7, 5.8, 0], [7, 2, 0], [8.6, 3, 0], [8.6, 7.2, 0], [2.6, 7.2, 0]], '#c9b378') + big.box(1.6, 2, 0, 5.4, 3.8, 2.7, cream) + big.front(1.6, 5.82, 1.3, 5.4, 0.2, wood[2]) + big.side(7.02, 2, 1.3, 3.8, 0.2, wood[2]) + big.front(1.6, 5.82, 0, 0.22, 2.7, wood[2]) + big.front(6.78, 5.82, 0, 0.22, 2.7, wood[2]) + big.side(7.02, 5.58, 0, 0.22, 2.7, wood[2])
+    + big.box(2.4, 2.5, 2.7, 1, 1, 4.2, stone) + big.box(2.3, 2.4, 6.9, 1.2, 1.2, 0.35, stone) + big.roof(1.6, 2, 2.7, 5.4, 3.8, 2.7, roof, cream[2])
+    + big.front(2.1, 5.84, 0, 2.7, 2.2, '#3a1a12') + big.front(1.9, 5.85, 0, 0.22, 2.4, wood[2]) + big.front(4.8, 5.85, 0, 0.22, 2.4, wood[2]) + big.front(1.9, 5.85, 2.2, 3.12, 0.22, wood[2])
+    + big.front(5.4, 5.84, 0.8, 1, 0.9, lit) + big.front(5.86, 5.85, 0.8, 0.1, 0.9, wood[2]) + big.side(7.04, 3, 0.8, 1.4, 1, lit) + big.side(7.05, 3.65, 0.8, 0.1, 1, wood[2])
+    + big.box(8.2, 2.6, 0, 1.4, 2.6, 0.6, wood) + big.box(8.3, 2.8, 0.6, 1.2, 2.2, 0.5, wood) + put(...big.at(8.6, 6.4), barrel(big, 0, 0, 0, 0.55, 1.2, water)));
 export function title() {
   const k = iso(15);
   const big = iso(21);
@@ -87,16 +92,42 @@ export function title() {
   s += put(...TITLE, big.flat(0.4, 1.4, 0, 9.6, 8.6, '#e0cb92') + big.flat(3.6, 10, 0, 2.6, 24, road) + big.flat(10, 4, 0, 24, 2.6, road));
   s += [[-120, 352, 1], [-76, 334, 0], [-36, 352, 2], [2, 336, 1], [40, 352, 0], [-140, 398, 0], [-98, 392, 1], [-54, 404, 1], [-10, 398, 0], [368, 372, 1], [404, 356, 0], [444, 372, 2], [486, 360, 1], [524, 380, 0], [420, 412, 1], [470, 420, 0], [516, 430, 1]].map(([x, y, kind]) => tree(x, y, 1.3, kind)).join('');
   // Dielňa
-  s += put(...TITLE, big.poly([[1.6, 5.8, 0], [7, 5.8, 0], [7, 2, 0], [8.6, 3, 0], [8.6, 7.2, 0], [2.6, 7.2, 0]], '#c9b378') + big.box(1.6, 2, 0, 5.4, 3.8, 2.7, cream) + big.front(1.6, 5.82, 1.3, 5.4, 0.2, wood[2]) + big.side(7.02, 2, 1.3, 3.8, 0.2, wood[2]) + big.front(1.6, 5.82, 0, 0.22, 2.7, wood[2]) + big.front(6.78, 5.82, 0, 0.22, 2.7, wood[2]) + big.side(7.02, 5.58, 0, 0.22, 2.7, wood[2])
-    + big.box(2.4, 2.5, 2.7, 1, 1, 4.2, stone) + big.box(2.3, 2.4, 6.9, 1.2, 1.2, 0.35, stone) + big.roof(1.6, 2, 2.7, 5.4, 3.8, 2.7, roofRed, cream[2])
-    + big.front(2.1, 5.84, 0, 2.7, 2.2, '#3a1a12') + big.front(1.9, 5.85, 0, 0.22, 2.4, wood[2]) + big.front(4.8, 5.85, 0, 0.22, 2.4, wood[2]) + big.front(1.9, 5.85, 2.2, 3.12, 0.22, wood[2])
-    + big.front(5.4, 5.84, 0.8, 1, 0.9, lit) + big.front(5.86, 5.85, 0.8, 0.1, 0.9, wood[2]) + big.side(7.04, 3, 0.8, 1.4, 1, lit) + big.side(7.05, 3.65, 0.8, 0.1, 1, wood[2])
-    + big.box(8.2, 2.6, 0, 1.4, 2.6, 0.6, wood) + big.box(8.3, 2.8, 0.6, 1.2, 2.2, 0.5, wood) + put(...big.at(8.6, 6.4), barrel(big, 0, 0, 0, 0.55, 1.2, water)));
+  s += bigWorkshop(big, roofRed);
   s += hayPair(iso(18)) + bush(20, 446, 1.4, 1) + bush(368, 470, 1.5, 0) + [[60, 520, 1], [330, 540, 0], [-20, 560, 2], [420, 560, 1], [-80, 500, 1], [470, 510, 2]].map(([x, y, kind]) => tree(x, y, 1.7, kind)).join('');
   s += [[96, 470], [84, 486], [300, 500], [318, 512], [150, 540], [250, 560], [30, 600], [360, 610]].map(([x, y], i) => G(x, y, 1.5, i % 2 ? tuft(0, 0) : flower(0, 0, ['#fff8e6', '#d9533b', '#ffd56b'][i % 3]))).join('');
   return s;
 }
 const hayPair = (k) => put(52, 404, hay(k, 0, 0, 1));
+
+// ---------- Vlastná dielňa v meste: záver cesty ----------
+
+export function end() {
+  const k = iso(15);
+  const big = iso(21);
+  const { front, side } = k;
+  let s = base(sky);
+  s += P('M-155 190Q-40 130 90 176Q230 110 350 160Q460 120 545 170V400H-155Z', '#9cc3a0');
+  // Hrad nad mestom
+  const castle = iso(8.5);
+  s += P('M214 250Q256 150 312 138H356Q414 150 470 250Z', '#a7c062')
+    + put(326, 106, tower(castle, 0.3, 0.3, 6, 1.2, roofRed) + castle.box(1.5, 0.5, 0, 4.2, 1.9, 4.6, cream) + castle.roof(1.5, 0.5, 4.6, 4.2, 1.9, 1.5, roofRed, cream[2]) + [2, 3, 4, 5].map((x) => castle.front(x, 2.42, 3, 0.4, 0.8, ink)).join('') + tower(castle, 5.6, 0.3, 6, 1.2, roofRed)
+      + castle.box(0.4, 3.6, 0, 6.3, 0.5, 1.5, stone) + castle.front(3, 4.12, 0, 1.1, 1.1, ink));
+  // Námestie
+  s += P('M-155 330L195 128L545 330V900H-155Z', '#e6d19a');
+  const stones = [];
+  for (let a = 0; a < 40; ++a) for (let b = 0; b < 40; ++b) if (((a * 7 + b * 13) % 5) < 2) stones.push([[a * 1.6, b * 1.6, 0], [a * 1.6 + 1.25, b * 1.6, 0], [a * 1.6 + 1.25, b * 1.6 + 0.8, 0], [a * 1.6, b * 1.6 + 0.8, 0]]);
+  s += clip('<path d="M-155 330L195 128L545 330V900H-155Z"/>', put(195, 132, k.polys(stones, '#eeddb0')));
+  // Domy okolo námestia
+  const home = (x, y, h, wall, roof, light) => put(x, y, house(k, 4.4, 4, h, 2.4, wall, roof) + [0.6, 2.8].map((a) => front(a, 4.04, h - 1.6, 0.8, 1, light)).join('') + front(1.7, 4.04, 0, 1.1, 1.7, wood[2]) + [0.7, 2.4].map((a) => side(4.44, a, h - 1.6, 0.8, 1, light)).join(''));
+  s += home(196, 148, 3.6, ochre, roofTeal, lit) + home(118, 194, 4.2, cream, roofRed, ink) + home(276, 196, 4, cream, roofRed, lit) + home(38, 242, 4, ochre, roofRed, lit) + home(358, 244, 4.4, ochre, roofTeal, ink) + home(-44, 290, 4.4, cream, roofTeal, ink) + home(440, 292, 4, cream, roofRed, lit) + home(-124, 338, 4, ochre, roofRed, ink) + home(520, 340, 4.4, ochre, roofRed, ink);
+  // Dielňa a nad vchodom znak cechu
+  s += bigWorkshop(big, roofTeal);
+  s += put(...TITLE, L(`M${big.at(7, 5.3, 2.6).join(' ')}L${big.at(8.7, 5.3, 2.6).join(' ')}`, wood[2], 4) + put(...big.at(8.2, 5.3, 2.5), P('M-13 0H13V20L0 30L-13 20Z', rust[1]) + G(0, 12, 0.72, L('M-7 8C-11-2-7-10 0-10C7-10 11-2 7 8', lit, 4))));
+  // Susedia prišli zablahoželať
+  const crowd = [[70, 500, 0], [104, 522, 1], [140, 546, 2], [36, 526, 3], [84, 560, 4], [256, 546, 5], [292, 524, 6], [326, 504, 7], [318, 560, 1], [360, 528, 3], [-30, 520, 5], [420, 520, 2], [-70, 560, 0], [466, 560, 6]];
+  s += crowd.map(([x, y, look]) => figure(x, y, 1.75, looks[look % looks.length], { eyes: true })).join('');
+  return s;
+}
 
 // ---------- Miestnosť: ľavá stena je rovina x = 0, pravá y = 0 ----------
 
@@ -252,7 +283,7 @@ export function town() {
   s += shade(98, 392, 76) + put(82, 344, stall(rust, [['#dfe6e4', '#8fa3aa'], ['#c9a27f', '#87552d'], ['#f2a57c', '#c9622f'], ['#b9c6cb', '#647b84']], figure(...seller, 1.3, { hair: '#3b2a22', shirt: '#5f9a4e' })));
   s += shade(312, 442, 76) + put(296, 392, stall(leaf, [['#a9d18c', '#5f9a4e'], ['#f7d78a', '#e39a35'], ['#ffffff', '#dcd2ba'], ['#e58870', '#b84431']], figure(...seller, 1.3, { hair: '#7a4630', shirt: teal[1] })));
   // Ľudia na námestí
-  s += figure(196, 400, 1.3, { hair: '#7a4630', shirt: '#e39a35' }) + figure(220, 410, 1.2, { hair: '#3b2a22', shirt: '#a34a20' }) + figure(200, 312, 1.15, { hair: '#b5793e', shirt: teal[1] });
+  s += figure(206, 352, 1.3, { hair: '#7a4630', shirt: '#e39a35' }) + figure(230, 362, 1.2, { hair: '#3b2a22', shirt: '#a34a20' }) + figure(200, 312, 1.15, { hair: '#b5793e', shirt: teal[1] });
   // Tabuľa so zákazkami
   s += shade(306, 602, 36) + put(304, 588, box(-1.7, 0, 0, 0.3, 0.3, 4, wood) + box(1.7, 0, 0, 0.3, 0.3, 4, wood) + box(-1.7, 0.3, 1.3, 3.7, 0.2, 2.5, [wood[0], soil[0], wood[2]]) + front(-1.3, 0.52, 2.4, 0.9, 1.1, paper) + front(0.1, 0.52, 2.6, 0.9, 0.9, paper) + front(-0.5, 0.52, 1.5, 1, 0.7, paper) + k.roof(-2, -0.5, 4, 4.3, 1.5, 0.8, roofRed, wood[2]));
   // Hradby, za nimi cesta a Dunaj

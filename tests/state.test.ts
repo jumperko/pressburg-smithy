@@ -1,8 +1,9 @@
 // Prenesené zo src/tests.cpp: test_economy, test_orders, test_long_game test_food, test_gathering, test_upgrades, test_yard, test_workers.
 import { describe, expect, it } from 'vitest';
-import { areas, balance, practices, goods, meatOf, nails, products, smelting, type Good } from '../src/rules/balance';
+import { areas, balance, castleWants, practices, goods, meatOf, nails, products, smelting, type Good } from '../src/rules/balance';
 import { Grinding, noControls, type RandomInt } from '../src/rules/smithing';
 import {
+  acceptCastle, buyShop, canBuyShop, canTakeExam, castleProduct, deliverCastle, finishExam,
   acceptOffer, orderPlacesLeft, canMakeSteel, makeSteel, finishJob, jobProduct, matchingStock, materials, emptyOrder, STEEL, DECORATED, GRADES, QUALITIES, addTestGoods, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, deliverOrder, drawWater,
   bestQuality, gatherMinutes, piecesToBetter, practiceLevel, qualityFor, buyPrice, buyersLeft, customersLeft, daysToNewWeek, sellPrice, supplyLeft, finishCutting, finishForging, finishMining, forgeMinutes, harvest, newGame, plant, price, sellGood, sellPiece,
   type GameState, cutInDay, minedInDay, acceptVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitReady, type Visit, paceAfter, plainDrink, plainMeal, clearDead, isDead, waterPlot, daysToLive, skillsOf, soldInDay, wageFor, yardMinutes, canSmelt, finishSmelting, smeltMinutes, isOpen, openHours, payTax, taxSoFar, waitUntil, weekday, duration, customersToday, dailyWages, dismiss, glut, knows, payDebt, workerScore, freeWorkerPlace, helperOf, hire, setTask, skillLevel, slaughter, collect, collectMinutes, canBuild, slotsOf, sleep, unlocked,
@@ -1296,5 +1297,73 @@ describe('majstrovstvo a zručnosti', () => {
     state.time = 600;
     sellGood(state, 'iron');
     expect(state.practice).toEqual({ mine: 0, forest: 0, furnace: 2, yard: 1, trade: state.money });
+  });
+});
+
+describe('cesta k mestskému kováčovi', () => {
+  const at = (stage: GameState['path']['stage']) => {
+    const state = newGame(seeded());
+    state.nextVisit = 1000;
+    state.path.stage = stage;
+    return state;
+  };
+
+  it('posol z hradu príde ráno od 100 povesti, iba raz', () => {
+    const state = at('closed');
+    state.reputation = 99;
+    expect([sleep(state, seeded()).castle, state.path.stage]).toEqual([null, 'closed']);
+    state.reputation = 100;
+    expect([sleep(state, seeded()).castle, state.path.stage]).toEqual(['came', 'offered']);
+    expect(sleep(state, seeded()).castle).toBe(null);
+    expect([acceptCastle(state), acceptCastle(state), state.path.lastDay]).toEqual([true, false, state.day + 28]);
+  });
+
+  it('hrad berie po kusoch, iba dosť dobré, a platí bežnú cenu', () => {
+    const state = at('castle');
+    state.path.lastDay = 28;
+    state.stock[0] = pieces(0, 0, 0, 9, 2);
+    expect([deliverCastle(state, 0), deliverCastle(state, 0), state.path.delivered[0], state.money]).toEqual([2, 0, 2, 100]);
+    state.stock[0] = pieces(0, 0, 0, 0, 7);
+    expect([deliverCastle(state, 0), state.stock[0][4], state.path.stage]).toEqual([3, 4, 'castle']);
+    castleWants.forEach(({ count, minQuality }, index) => { state.stock[castleProduct(index)][minQuality] += count; });
+    castleWants.forEach((_, index) => deliverCastle(state, index));
+    expect(state.path.stage).toBe('guild');
+  });
+
+  it('nestihnutý termín vezme 15 povesti, odovzdané kusy zostanú', () => {
+    const state = at('castle');
+    Object.assign(state, { reputation: 120 });
+    state.path.lastDay = 2;
+    state.path.delivered[0] = 3;
+    expect(sleep(state, seeded()).castle).toBe(null);
+    expect(sleep(state, seeded()).castle).toBe('failed');
+    expect(state).toMatchObject({ reputation: 105, path: { stage: 'offered' } });
+    acceptCastle(state);
+    expect([state.path.delivered[0], state.path.lastDay]).toEqual([3, 31]);
+  });
+
+  it('cech skúša v nedeľu, raz za deň, od 90 bodov', () => {
+    const state = at('guild');
+    state.money = 250;
+    expect(canTakeExam(state)).toBe('not_sunday');
+    state.day = 7;
+    expect([finishExam(state, 89), state.money, state.path.stage, canTakeExam(state)]).toEqual([false, 150, 'guild', 'tomorrow']);
+    Object.assign(state, { day: 14, time: 360 });
+    expect([finishExam(state, 90), state.money, state.path.stage]).toEqual([true, 50, 'shop']);
+  });
+
+  it('vlastná dielňa predáva o 15 % drahšie a aj v nedeľu', () => {
+    const state = at('shop');
+    Object.assign(state, { money: 3000, debt: 1, day: 7 });
+    Object.assign(state.goods, { wood: 60, nails: 29 });
+    const before = price(state, 1, 4);
+    expect(canBuyShop(state)).toBe('debt');
+    state.debt = 0;
+    expect(canBuyShop(state)).toBe('no_material');
+    state.goods.nails = 30;
+    expect([buyShop(state), state.money, state.goods.wood, state.goods.nails]).toEqual([true, 0, 0, 0]);
+    expect(state.path).toMatchObject({ stage: 'done', finished: 7 });
+    expect(Math.abs(price(state, 1, 4) - before * 1.15)).toBeLessThan(2);
+    expect([openHours(state, 'stalls'), openHours(state, 'shop')]).toEqual([null, [480, 1080]]);
   });
 });

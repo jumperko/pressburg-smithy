@@ -4,7 +4,7 @@ import type { GatheringKind } from './game/gathering';
 import type { SmithingSession } from './game/session';
 import { news } from './news';
 import {
-  animals, areas, balance, buildings, goods, meatOf, metals, nails, oreOf, products, taskArea, tasks, upgrades,
+  animals, areas, balance, buildings, castleWants, goods, meatOf, metals, nails, oreOf, products, taskArea, tasks, upgrades,
   practices, type Area, type Practice,
   type AnimalKind, type Building, type Good, type Product, type Stall, type Task, type Upgrade,
 } from './rules/balance';
@@ -13,10 +13,11 @@ import {
   DECORATED, GRADES, STEEL, VARIANTS, acceptOffer, canDoJob, canMakeSteel, finishJob, jobProduct, makeSteel, materials, orderPlacesLeft, qualityIn, variantIn, variantPercent, addTestGoods, animalAge, bucketSize, clearDead, daysToLive, isDead, forgedInDay, levelIn, lifeOf, soldInDay, wageFor, yardMinutes, needsWater, waterPlot, build, buyAnimal, buyGood, buyUpgrade, canForge, canUpgrade, cutInDay,
   dailyWages, daysToNewWeek, deliverOrder, dismiss, drawWater, finishCutting, finishForging, finishMining, forgeMinutes, freeWorkerPlace,
   glut, harvest, helperOf, hire, isAdult, knows, matchingStock, minedInDay, newGame, payDebt, plant, price,
+  acceptCastle, buyShop, canBuyShop, canTakeExam, castleOrder, castlePay, castleProduct, deliverCastle, finishExam, guildMinutes, guildProduct, ownsShop, shopMinutes,
   canBuild, collect, collectMinutes, nextBuilding, acceptVisit, canRepairVisit, deliverVisit, fameLevel, finishVisitRepair, refuseVisit, rewardBonus, visitJob, visitReady,
   bestQuality, gatherMinutes, piecesToBetter, practiceBonus, practiceLevel, qualityFor, drinks, meals, paceAfter, plainDrink, productOf, qualities, sellGood, sellPiece, setTask,
   skillLevel, slaughter, sleep, slotsOf, unlocked, vegetablesLeft, workerScore,
-  type Animal, type Candidate, type Craft, type DayReport, type ForgeCheck, type Order, type GameState, type SmeltCheck, type Drink, type Supper, type UpgradeCheck, type Visit, type Worker, type WorkReport,
+  type Animal, type Candidate, type Craft, type DayReport, type ForgeCheck, type Order, type GameState, type GuildCheck, type SmeltCheck, type Drink, type Supper, type UpgradeCheck, type Visit, type Worker, type WorkReport,
 } from './rules/state';
 import { qualityOf, type Quality } from './rules/smithing';
 import { languages, setLanguage, text, type Language, type TextKey } from './texts';
@@ -25,7 +26,7 @@ import { readBackup, saveBackup } from './ui/backup';
 import { $, amount, el, icon, piece, setText, type IconName } from './ui/dom';
 import { stopLife, type Light } from './ui/life';
 import { PLACE, loadPictures, pictures } from './ui/pictures';
-import { places, spotMinutes, spotLabel, clientLook, titleView, workerNames, type PlaceName, type Spot, type Target } from './ui/places';
+import { places, spotMinutes, spotLabel, clientLook, endView, titleView, workerNames, type PlaceName, type Spot, type Target } from './ui/places';
 import { pause, setupPlay, startForging, startGathering, startSmelting } from './ui/play';
 import { Scene } from './ui/scene';
 import { loadSettings, saveSettings } from './ui/settings';
@@ -234,10 +235,16 @@ const placeHint = (name: PlaceName) =>
     : (name === 'workshop' || name === 'map') && visitDue() ? 'HINT_VISIT_DUE'
     : name === 'workshop' && idleWorkers() ? 'WORKER_IDLE'
     : (name === 'town' || name === 'map') && game.state.tax ? 'HINT_TAX'
+    : (name === 'town' || name === 'map') && castleDue() ? 'HINT_CASTLE_LAST'
+    : name === 'map' && game.state.path.stage === 'offered' ? 'HINT_CASTLE'
+    : (name === 'town' || name === 'map') && examToday() ? 'HINT_GUILD'
     : name === 'map' && game.state.visit?.status === 'waiting' ? 'HINT_CLIENT_MAP'
     : game.state.time >= balance.dayEnd ? 'HINT_LATE' : 'HINT_PLACE');
 /** Prijatú úlohu treba odovzdať ešte dnes. */
 const visitDue = () => game.state.visit?.status === 'accepted' && game.state.visit.lastDay === game.state.day;
+const castleDue = () => game.state.path.stage === 'castle' && game.state.path.lastDay === game.state.day;
+/** Dnes sa dá ísť na skúšku do cechu. */
+const examToday = () => game.state.path.stage === 'guild' && !['not_sunday', 'tomorrow'].includes(canTakeExam(game.state));
 const idleWorkers = () => game.state.workers.filter((worker) => worker?.task === 'rest').length;
 
 function showPlace(name: PlaceName, message = placeHint(name)) {
@@ -298,7 +305,7 @@ function spotButton(place: PlaceName, spot: Spot, label: string) {
     : spot.target === 'board' ? game.state.board.offers.filter((offer) => offer.status !== 'empty').length + Number(game.state.board.job !== null) : 0;
   const plot = spot.target.startsWith('plot') ? Number(spot.target.slice(4)) : -1;
   const minutes = spotMinutes(game.state, spot);
-  const sign = el('span', plot >= 0 && minutes ? 'sign tall' : isShut(spot.target) ? 'sign shut' : (spot.target === 'office' && (game.state.tax || game.state.debt)) || (spot.target === 'client' && game.state.visit?.status === 'waiting') ? 'sign due' : 'sign', waiting ? `${label} (${waiting})` : label, minutes > 0 && took(minutes));
+  const sign = el('span', plot >= 0 && minutes ? 'sign tall' : isShut(spot.target) ? 'sign shut' : (spot.target === 'office' && (game.state.tax || game.state.debt)) || (spot.target === 'client' && game.state.visit?.status === 'waiting') || (spot.target === 'castle' && (game.state.path.stage === 'offered' || castleDue())) || (spot.target === 'lot' && (examToday() || game.state.path.stage === 'shop')) ? 'sign due' : 'sign', waiting ? `${label} (${waiting})` : label, minutes > 0 && took(minutes));
   const button = el('button', `spot ${spot.align ?? ''}`, sign);
   const [left, top, right, bottom] = spot.area;
   button.style.left = percent(left - PLACE.x, PLACE.width);
@@ -317,7 +324,7 @@ function spotButton(place: PlaceName, spot: Spot, label: string) {
 }
 
 /** Stánky a hostinec majú hodiny. */
-const hoursOf = (target: Target) => (target === 'smithStall' || target === 'foodStall' ? 'stalls' : target === 'inn' ? 'inn' : null);
+const hoursOf = (target: Target) => (target === 'smithStall' || target === 'foodStall' ? 'stalls' : target === 'inn' ? 'inn' : target === 'sellShop' ? 'shop' : null);
 const isShut = (target: Target) => {
   const place = hoursOf(target);
   return place !== null && !isOpen(game.state, place);
@@ -327,8 +334,9 @@ function showShut(target: Target, title: TextKey) {
   const { state } = game;
   const place = hoursOf(target)!;
   const from = openHours(state, place)?.[0] ?? 0;
-  const back = () => showPlace('town');
-  const rows: Node[] = [el('p', 'detail', text('SHUT_NOW')), el('p', 'detail', text(place === 'inn' ? 'HOURS_INN' : 'HOURS_STALLS'))];
+  const home = place === 'shop' ? 'shop' : 'town';
+  const back = () => showPlace(home);
+  const rows: Node[] = [el('p', 'detail', text('SHUT_NOW')), el('p', 'detail', text(place === 'inn' ? 'HOURS_INN' : place === 'shop' ? 'HOURS_SHOP' : 'HOURS_STALLS'))];
   if (from > state.time) {
     const wait = el('button', 'main', text('WAIT_UNTIL', clock(from)));
     wait.id = 'wait';
@@ -336,7 +344,7 @@ function showShut(target: Target, title: TextKey) {
       waitUntil(state, from);
       audio.play('select');
       game.save();
-      openTarget('town', target);
+      openTarget(home, target);
     });
     rows.push(wait);
   }
@@ -345,9 +353,13 @@ function showShut(target: Target, title: TextKey) {
 
 function openTarget(place: PlaceName, target: Target) {
   if (target.startsWith('guest')) return showGuest(Number(target.slice(5)));
-  if (isShut(target)) return showShut(target, target === 'inn' ? 'PLACE_INN' : target === 'foodStall' ? 'PLACE_FOOD_STALL' : 'PLACE_SMITH_STALL');
+  if (isShut(target)) return showShut(target, target === 'inn' ? 'PLACE_INN' : target === 'sellShop' ? 'PLACE_SHOP' : target === 'foodStall' ? 'PLACE_FOOD_STALL' : 'PLACE_SMITH_STALL');
   switch (target) {
     case 'office': return showOffice();
+    case 'castle': return showCastle();
+    case 'lot': return game.state.path.stage === 'guild' ? showGuild() : ownsShop(game.state) ? showPlace('shop') : showForSale();
+    case 'sellShop': return showStall('shop');
+    case 'story': return showStory();
     case 'forge': return showForge();
     case 'client': return showVisit();
     case 'orders': return showOrders();
@@ -1109,15 +1121,17 @@ function showFurnace(message = '', afterGame = false) {
 // ---------- Stánky ----------
 
 type Side = 'sell' | 'buy';
-const stallText: Record<Stall, TextKey> = { smith: 'PLACE_SMITH_STALL', food: 'PLACE_FOOD_STALL', inn: 'PLACE_BAR' };
+/** Stánky a vlastná dielňa v meste, tá iba predáva výrobky. */
+type Counter = Stall | 'shop';
+const stallText: Record<Counter, TextKey> = { shop: 'PLACE_SHOP', smith: 'PLACE_SMITH_STALL', food: 'PLACE_FOOD_STALL', inn: 'PLACE_BAR' };
 /** Naposledy otvorená strana stánku. */
 const stallSide: Record<Stall, Side> = { smith: 'sell', food: 'buy', inn: 'buy' };
 const signed = (value: number) => `${value > 0 ? '+' : ''}${value}\u00a0%`;
 
 /** Vypredané kusy zostanú do odchodu, aby rýchle ťukanie nepredalo tovar pod nimi. */
-function showStall(stall: Stall, message = '', shown = new Set<string>()) {
+function showStall(stall: Counter, message = '', shown = new Set<string>()) {
   const { state } = game;
-  const side = stallSide[stall];
+  const side = stall === 'shop' ? 'sell' : stallSide[stall];
   const trade = (done: boolean, result: string) => {
     if (done) {
       audio.play('hit_good', 0.5);
@@ -1155,7 +1169,9 @@ function showStall(stall: Stall, message = '', shown = new Set<string>()) {
     });
   });
 
-  if (stall === 'smith' && side === 'sell') {
+  const own = ownsShop(state);
+  if (stall === 'smith' && side === 'sell' && own) rows.unshift(el('p', 'detail', text('SELL_IN_SHOP')));
+  if (stall === 'shop' || (stall === 'smith' && side === 'sell' && !own)) {
     rows.unshift(...bySkill.flatMap((product) => {
       const index = products.indexOf(product);
       const left = customersLeft(state, index);
@@ -1176,10 +1192,14 @@ function showStall(stall: Stall, message = '', shown = new Set<string>()) {
         el('h3', '', productName(index), el('small', '', about.join(' · '))),
         ...pieces,
       ];
-    }), el('h3', '', text('MARKET_MATERIALS')));
+    }), ...(stall === 'shop' ? [] : [el('h3', '', text('MARKET_MATERIALS'))]));
   }
   if (stall === 'food' && side === 'buy') rows.push(...youngAnimals(trade));
 
+  if (stall === 'shop') {
+    const home = () => showPlace('shop');
+    return showSheet(text('PLACE_SHOP'), [el('p', 'detail', text('SHOP_ABOUT', balance.shopPricePercent)), ...rows], [backButton(home)], home, message);
+  }
   const tabs = tabBar({ sell: 'TAB_SELL', buy: 'TAB_BUY' }, side, (name) => {
     stallSide[stall] = name;
     showStall(stall);
@@ -1392,11 +1412,160 @@ function showVisitResult(session: SmithingSession) {
   showRepaired(session, text(done ? 'VISIT_DONE' : 'VISIT_POOR', reward, balance.visitReputation), () => showVisit('', true));
 }
 
+// ---------- Cesta k mestskému kováčovi ----------
+
+const pathSteps: TextKey[] = ['STEP_CASTLE', 'STEP_GUILD', 'STEP_SHOP'];
+/** Tri kroky cesty v prehľade: hotový, práve ten a ďalší. */
+function pathRows() {
+  const { path, reputation } = game.state;
+  const now = { closed: 0, offered: 0, castle: 0, guild: 1, shop: 2, done: 3 }[path.stage];
+  const given = path.delivered.reduce((sum, count) => sum + count, 0);
+  const all = castleWants.reduce((sum, { count }) => sum + count, 0);
+  const about = path.stage === 'closed' ? text('CASTLE_CLOSED', balance.castleReputation, reputation)
+    : path.stage === 'offered' ? text('HINT_CASTLE')
+    : path.stage === 'castle' ? text('CASTLE_PROGRESS', given, all, path.lastDay - game.state.day)
+    : path.stage === 'guild' ? text('GUILD_WHEN') : path.stage === 'shop' ? text('SHOP_WHERE') : '';
+  return [
+    el('h3', '', text('PATH_TITLE')),
+    ...pathSteps.map((step, index) => {
+      const row = stat(text(step), index < now ? '✓' : `${index + 1}.`, index === now ? about : '');
+      row.dataset.key = `path-${index}`;
+      return row;
+    }),
+  ];
+}
+
+function showCastle(message = '') {
+  const { state } = game;
+  const { path } = state;
+  const rows: Node[] = [];
+  if (path.stage === 'closed') {
+    rows.push(el('p', 'detail', text('CASTLE_CLOSED', balance.castleReputation, state.reputation)), fameBar(), el('p', 'detail', text('CASTLE_HINT')));
+  } else if (path.stage === 'offered' || path.stage === 'castle') {
+    const accepted = path.stage === 'castle';
+    const left = path.lastDay - state.day;
+    rows.push(el('p', 'detail', text('CASTLE_ABOUT')));
+    if (accepted) rows.push(el('p', left < 4 ? 'detail short' : 'detail', left ? text('ORDER_LEFT', left) : text('ORDER_LAST_DAY')));
+    else {
+      const take = el('button', 'main', text('ACCEPT'));
+      take.dataset.key = 'castle-accept';
+      take.addEventListener('click', () => {
+        acceptCastle(state);
+        audio.play('finish');
+        game.save();
+        showCastle(text('CASTLE_TAKEN', balance.castleDays));
+      });
+      rows.push(el('p', 'detail', text('CASTLE_RULES', balance.castleDays, balance.castleFailed)), take);
+    }
+    castleWants.forEach(({ count, minQuality }, index) => {
+      const order = castleOrder(state, index);
+      const ready = Math.min(matchingStock(state, order), order.count);
+      const card = el('div', 'order',
+        el('strong', '', `${count} × ${productName(castleProduct(index))}`),
+        el('span', '', ...withBadges(text('ORDER_QUALITY', `${badgeMark(minQuality)} ${text(qualityText[minQuality])}`))),
+        order.count ? el('span', '', text('CASTLE_GIVEN', path.delivered[index], count)) : el('span', 'finished', text('CASTLE_ALL_GIVEN')));
+      if (order.count) card.append(amount('money', text('CASTLE_PAYS', castlePay(index))));
+      if (accepted && order.count) {
+        const button = el('button', ready ? 'main' : '', text('CASTLE_DELIVER', ready));
+        button.dataset.key = `castle-${index}`;
+        button.addEventListener('click', () => {
+          const given = deliverCastle(state, index);
+          audio.play(given ? 'finish' : 'hit_poor');
+          if (given) game.save();
+          showCastle(!given ? text('ORDER_NOT_READY') : state.path.stage === 'guild' ? '' : text('CASTLE_THANKS', given * castlePay(index)));
+        });
+        card.append(button);
+      }
+      rows.push(card);
+    });
+  } else rows.push(el('p', 'detail', text('CASTLE_DONE')), ...(path.stage === 'guild' ? [el('p', 'detail', text('GUILD_WHEN'))] : []));
+  showSheet(text('PLACE_CASTLE'), rows, [backButton(toMap)], toMap, message);
+}
+
+const toTown = () => showPlace('town');
+const guildProblem: Record<Exclude<GuildCheck, 'ok'>, TextKey> = { not_sunday: 'GUILD_WHEN', tomorrow: 'GUILD_TOMORROW', no_money: 'NO_MONEY', no_time: 'NO_TIME' };
+
+function showGuild(message = '') {
+  const { state } = game;
+  const product = guildProduct();
+  const begin = el('button', canTakeExam(state) === 'ok' ? 'main begin' : 'begin', text('GUILD_START'), el('span', 'costs', needTime(guildMinutes(state)), need('money', balance.guildFee)));
+  begin.dataset.key = 'exam';
+  begin.addEventListener('click', () => {
+    const check = canTakeExam(state);
+    audio.play(check === 'ok' ? 'select' : 'hit_poor');
+    if (check !== 'ok') return showGuild(text(guildProblem[check]));
+    startForging(product, skillLevel(state), null, state.upgrades.anvil, false, showExamResult);
+  });
+  showSheet(text('PLACE_GUILD'), [
+    piece(product.id), el('p', 'detail', text('GUILD_ABOUT', productName(products.indexOf(product)), balance.guildScore)),
+    el('p', 'detail', text('GUILD_RULES')), begin, el('p', 'detail', text('GUILD_WHEN')),
+  ], [backButton(toTown)], toTown, message);
+}
+
+function showExamResult(session: SmithingSession) {
+  const passed = finishExam(game.state, session.total);
+  game.save();
+  const { total, quality, product, forging, quenching, grinding } = session;
+  showQuality(text('GUILD_EXAM'), quality);
+  piece(product.id, $('result-piece'));
+  setText($('result-total'), text('RESULT_TOTAL', total));
+  setText($('score-forging'), String(forging.score));
+  setText($('score-quenching'), String(quenching.score));
+  setText($('score-grinding'), String(grinding.score));
+  for (const part of document.querySelectorAll<HTMLElement>('#result .finishing')) part.hidden = false;
+  $('result-forging').hidden = false;
+  $('result-news').replaceChildren(el('p', '', passed ? text('GUILD_PASSED') : text('GUILD_FAILED', balance.guildScore)));
+  leaveResult = () => (passed ? showForSale() : showGuild());
+  show('result', leaveResult);
+  holdBack($<HTMLButtonElement>('done'));
+}
+
+function showForSale(message = '') {
+  const { state } = game;
+  const { money, wood, nails: needed } = balance.shopCost;
+  const buy = el('button', canBuyShop(state) === 'ok' ? 'main begin' : 'begin', text('SHOP_BUY'), el('span', 'costs', needTime(shopMinutes(state)), need('money', money), need('wood', wood), need('nails', needed)));
+  buy.dataset.key = 'buy-shop';
+  buy.addEventListener('click', () => {
+    const check = canBuyShop(state);
+    if (check !== 'ok') {
+      audio.play('hit_poor');
+      showForSale(text(upgradeProblem[check]));
+      return;
+    }
+    buyShop(state);
+    audio.play('finish');
+    game.save();
+    showStory();
+  });
+  showSheet(text('PLACE_FOR_SALE'), [
+    el('p', 'detail', text('SHOP_OFFER')), el('p', 'detail', text('SHOP_ABOUT', balance.shopPricePercent)), buy,
+  ], [backButton(toTown)], toTown, message, ['wood', 'nails']);
+}
+
+/** Záver: obrázok dielne v meste a čo kováč dokázal. Dá sa kedykoľvek otvoriť znova. */
+function showStory() {
+  const { state } = game;
+  const { totals, path } = state;
+  const next = () => showPlace('shop');
+  const banner = el('div', 'banner ending');
+  showSheet(text('TITLE_TOWN_SMITH'), [
+    banner, el('p', 'detail', text('ENDING_1')), el('p', 'detail', text('ENDING_2')),
+    stat(text('ENDING_DAY'), shortDay(path.finished), '', 'day'),
+    stat(text('STATUS_NAME'), state.reputation, text(fameText[fameLevel(state)]), 'reputation'),
+    stat(text('TOTAL_FORGED'), totals.forged), stat(text('TOTAL_ORDERS'), totals.orders), stat(text('TOTAL_CLIENTS'), totals.clients), stat(text('TOTAL_EARNED'), totals.earned),
+    el('p', 'detail', text('ENDING_GO_ON')),
+  ], [{ label: text('CONTINUE'), main: true, action: next }], next);
+  // Obrázok žije, preto sa po návrate z prehľadu kreslí nanovo.
+  new Scene(banner).show(endView);
+  reopenSheet = showStory;
+}
+
 // ---------- Spánok ----------
 
 const sleepDetail = () => [
   ...(game.state.tax ? [text('SLEEP_TAX', game.state.tax, balance.taxPenalty)] : []),
   ...(visitDue() ? [text('SLEEP_VISIT', balance.visitFailed)] : []),
+  ...(castleDue() ? [text('SLEEP_CASTLE', balance.castleFailed)] : []),
   ...(game.state.visit?.status === 'waiting' ? [text('SLEEP_CLIENT', balance.visitRefused)] : []),
   ...(game.state.time < balance.dayEnd ? [text('SLEEP_DETAIL', clock(game.state.time), span(balance.dayEnd - game.state.time))] : []),
 ];
@@ -1463,6 +1632,9 @@ function goSleep(place: PlaceName, supper = plainMeal(game.state), drink = plain
   lines.push(...new Set(report.old.map(({ kind, left }) => text(left > 0 ? 'MORNING_OLD' : left ? 'MORNING_DEAD' : 'MORNING_LAST', text(animalText[kind][1])))));
   if (report.clientLost) lines.push(report.clientLost === 'left' ? text('MORNING_CLIENT_LEFT', balance.visitRefused) : text('MORNING_CLIENT_FAILED', balance.visitFailed));
   if (report.clientCame) lines.push(text('MORNING_CLIENT'));
+  if (report.castle) lines.push(report.castle === 'came' ? text('MORNING_CASTLE') : text('MORNING_CASTLE_FAILED', balance.castleFailed));
+  if (examToday()) lines.push(text('HINT_GUILD'));
+  if (castleDue()) lines.push(text('HINT_CASTLE_LAST'));
   if (report.newWeek) lines.push(text('MORNING_WEEK'), text('MORNING_PEOPLE'));
   if (report.orderFailed) lines.push(text('MORNING_FAILED', report.nameLost));
   const next = () => (report.collector ? showCollector(report, place) : state.tax ? showTaxDay(place) : showPlace(place));
@@ -1542,6 +1714,7 @@ const overviewRows: Record<OverviewTab, () => Node[]> = {
       stat(text('STATUS_MONEY'), state.money, '', 'money'),
       stat(text('STATUS_NAME'), state.reputation, text('USE_NAME', rewardBonus(state)), 'reputation'),
       fameBar(),
+      ...pathRows(),
       el('h3', '', text('TAX')),
       stat(text('TAX_SO_FAR'), taxSoFar(state), text('TAX_ABOUT', balance.taxBase, balance.taxShare, state.earned)),
       ...(state.tax ? [stat(text('TAX_TODAY'), state.tax, text('TAX_WHERE'))] : []),
