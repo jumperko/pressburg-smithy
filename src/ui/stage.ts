@@ -289,7 +289,7 @@ export class Stage {
     const strong = feedback === 'perfect';
     this.background('bg_anvil', impact < 0 ? Infinity : impact, strong ? 5 : 3);
     // Vyhňa v pozadí
-    flames(context, -83, -112, 48, 44, tick, 3);
+    flames(context, -80, -115, 36, 40, tick, 3);
     glow(context, -83, -126, 80, '255, 150, 60', 0.3 + Math.sin(tick / 6) * 0.05);
 
     this.pieceGlow(forging.heat, 0, -4);

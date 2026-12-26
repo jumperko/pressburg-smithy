@@ -15,13 +15,32 @@ export interface Life {
 /** Farba svetla vonku, bielou sa obrázok nemení. */
 export type Light = readonly [red: number, green: number, blue: number];
 
-export const fire = (x: number, y: number, width: number, height: number, seed = 1): Life => ({
+interface Hearth {
+  seed?: number;
+  /** Sklon spodku: otvor v stene otočenej doľava má SLOPE, doprava -SLOPE. */
+  slope?: number;
+  /** Rohy otvoru, za jeho okraj oheň ani iskry neprejdú. */
+  opening?: readonly (readonly [number, number])[];
+  /** Menšie plamene okolo: posun, šírka a výška. */
+  more?: readonly (readonly [x: number, y: number, width: number, height: number])[];
+}
+export const SLOPE = 0.577;
+export const fire = (x: number, y: number, width: number, height: number, { seed = 1, slope = 0, opening, more = [] }: Hearth = {}): Life => ({
   area: [x - width * 1.6, y - height * 2.1, width * 3.2, height * 2.9],
   bright: true,
   draw(context, time) {
     glow(context, x, y - height * 0.4, width * 1.5, '255, 150, 60', 0.34 + Math.sin(time / 7) * 0.05 + Math.sin(time / 2.9) * 0.03);
+    context.save();
+    if (opening) {
+      context.beginPath();
+      for (const [a, b] of opening) context.lineTo(a, b);
+      context.clip();
+    }
+    context.transform(1, slope, 0, 1, 0, -slope * x);
     flames(context, x, y, width, height, time, seed);
+    more.forEach(([a, b, wide, high], index) => flames(context, x + a, y + b, wide, high, time, seed + 4 + index * 3));
     embers(context, x, y - height * 0.3, width * 0.8, height * 1.6, time, 5);
+    context.restore();
   },
 });
 

@@ -10,6 +10,15 @@ export interface News {
 
 export const news: News[] = [
   {
+    version: '0.18.1',
+    date: '26. 12. 2026',
+    title: { sk: 'Opravy novej grafiky', en: 'Fixes for the new graphics' },
+    changes: {
+      sk: ['Ikony surovín sa na iPhone už neposúvajú a nevidno pri nich kus inej ikony.', 'Oheň už neprečnieva z dverí dielne, vyhne, krbu ani pece.'],
+      en: ['Goods icons no longer shift on iPhone or show a piece of another icon.', 'Fire no longer spills over the workshop door, forge, fireplace or furnace.'],
+    },
+  },
+  {
     version: '0.18',
     date: '26. 12. 2026',
     title: { sk: 'Nová grafika a živý oheň', en: 'New graphics and living fire' },

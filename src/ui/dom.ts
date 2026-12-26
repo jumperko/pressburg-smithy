@@ -1,4 +1,5 @@
 import { text, type TextKey } from '../texts';
+import { setFrame } from './sheets';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -29,7 +30,7 @@ const glyphs: IconName[] = ['time', 'lock', 'settings'];
 
 export function icon(name: IconName) {
   const element = el('span', glyphs.includes(name) ? 'icon glyph' : 'icon');
-  element.style.setProperty('--frame', String(Object.keys(icons).indexOf(name)));
+  setFrame(element, 'icons', Object.keys(icons).indexOf(name));
   element.setAttribute('role', 'img');
   element.setAttribute('aria-label', text(icons[name]));
   return element;
@@ -38,8 +39,9 @@ export function icon(name: IconName) {
 /** Ikona s hodnotou, napríklad drevo 80. */
 export const amount = (name: IconName, value: string | number) => el('span', 'amount', icon(name), String(value));
 
-export function piece(product: string) {
-  const element = el('span', 'piece');
-  element.dataset.product = product;
+/** Výrobky v poradí snímok vo workpieces.svg. */
+const pieces = ['horseshoe', 'sword', 'nails', 'knife', 'axe', 'falchion', 'longsword', 'halberd'];
+export function piece(product: string, element: HTMLElement = el('span', 'piece')) {
+  setFrame(element, 'workpieces', pieces.indexOf(product));
   return element;
 }

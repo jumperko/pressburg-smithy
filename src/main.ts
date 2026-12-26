@@ -24,11 +24,12 @@ import { Audio, canVibrate } from './ui/audio';
 import { readBackup, saveBackup } from './ui/backup';
 import { $, amount, el, icon, piece, setText, type IconName } from './ui/dom';
 import { stopLife, type Light } from './ui/life';
-import { PLACE, loadPictures, pictures, spriteInfo } from './ui/pictures';
+import { PLACE, loadPictures, pictures } from './ui/pictures';
 import { places, spotMinutes, spotLabel, clientLook, titleView, workerNames, type PlaceName, type Spot, type Target } from './ui/places';
 import { pause, setupPlay, startForging, startGathering, startSmelting } from './ui/play';
 import { Scene } from './ui/scene';
 import { loadSettings, saveSettings } from './ui/settings';
+import { setFrame } from './ui/sheets';
 import { setupTouch } from './ui/touch';
 import { watchUpdates } from './ui/updates';
 
@@ -534,7 +535,7 @@ function showResult(finished: SmithingSession, variant: number) {
   const level = skillLevel(state);
 
   showQuality([text(productText[product.id]), ...variantNames(variant)].join(', '), qualities[quality]);
-  $('result-piece').dataset.product = product.id;
+  piece(product.id, $('result-piece'));
   setText($('result-total'), text('RESULT_TOTAL', total));
   setText($('score-forging'), String(forging.score));
   setText($('score-quenching'), String(quenching.score));
@@ -691,7 +692,7 @@ const daysToNewPeople = () => daysToNewWeek(game.state);
 
 function portrait({ name }: { name: number }) {
   const element = el('span', 'portrait');
-  element.style.backgroundPositionY = percent(name, spriteInfo.people.frames - 1);
+  setFrame(element, 'people', name);
   return element;
 }
 
@@ -1306,7 +1307,7 @@ function showRepaired({ total, quality, product, forging, grinding }: SmithingSe
   game.save();
   const sharpen = !product.spots.length;
   showQuality(`${text(sharpen ? 'JOB_SHARPEN' : 'JOB_REPAIR')}: ${text(productText[product.id])}`, quality);
-  $('result-piece').dataset.product = product.id;
+  piece(product.id, $('result-piece'));
   setText($('result-total'), text('RESULT_TOTAL', total));
   setText($('score-forging'), String(forging.score));
   setText($('score-grinding'), String(grinding.score));
@@ -1327,8 +1328,7 @@ function visitCard(visit: Visit, ...buttons: HTMLElement[]) {
   const { state } = game;
   const { kind, count, minQuality, status, reward } = visit;
   const face = el('span', 'portrait client');
-  face.style.backgroundImage = `url("${pictures.clients.src}")`;
-  face.style.backgroundPositionY = percent(clientLook[kind], spriteInfo.clients.frames - 1);
+  setFrame(face, 'clients', clientLook[kind]);
   const left = status === 'waiting' ? visit.days : visit.lastDay - state.day;
   const what = kind === 'repair' ? `${text('JOB_REPAIR')}: ${productName(visit.product)}` : `${count} × ${kind === 'make' ? productName(visit.product) : text(goodText[visit.good])}`;
   return el('div', 'order',

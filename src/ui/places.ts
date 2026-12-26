@@ -3,7 +3,7 @@ import { balance, type AnimalKind, type Building } from '../rules/balance';
 import { isAdult, isDead, needsWater, vegetablesLeft, yardMinutes, type GameState, type Visit } from '../rules/state';
 import { text, type TextKey } from '../texts';
 import type { IconName } from './dom';
-import { chimney, fire, smithy, type Life } from './life';
+import { SLOPE, chimney, fire, smithy, type Life } from './life';
 import type { Area, Decor, View } from './scene';
 
 export type PlaceName = 'map' | 'workshop' | 'town' | 'inn' | 'well' | 'yard';
@@ -47,6 +47,8 @@ const yardSpots = [[131, 540], [258, 536], [232, 592]];
 /** Stoly hostí v hostinci. */
 const tables = [[74, 470], [196, 528], [318, 480]];
 const FURNACE = { x: 70, y: 590 };
+/** Ohnisko v dielni: hore okraj digestora, dolu obruba s uhlím. */
+const HEARTH = [[124.3, 251.9], [170.1, 278.3], [232.4, 242.3], [249, 163.6], [163.8, 212.8], [109.8, 181.6]] as const;
 /** Šírka a výška pece v kockách podľa úrovne. */
 const furnaceSize = [[3.2, 1.9], [3.8, 2.4], [4.4, 2.7]];
 const smelts = (state: GameState) => state.workers.some((worker) => worker?.task === 'smelt');
@@ -102,7 +104,7 @@ export const places: Record<PlaceName, Place> = {
       { label: 'PLACE_YARD', target: 'yard', area: [104, 572, 286, 705] },
     ],
     // Po zotmení už pred dielňou nikto nekuje.
-    life: ({ time }) => [chimney(194, 280, 0.85, -1), fire(164, 405, 20, 26), ...(time < balance.dayEnd ? [smithy(200, 445, 0.5)] : [])],
+    life: ({ time }) => [chimney(194, 280, 0.85, -1), fire(163.5, 405.5, 17, 23, { slope: SLOPE, opening: [[146.5, 397.5], [181.6, 417.7], [181.6, 386.2], [146.5, 366]] }), ...(time < balance.dayEnd ? [smithy(200, 445, 0.5)] : [])],
   },
   workshop: {
     title: 'PLACE_WORKSHOP',
@@ -130,7 +132,7 @@ export const places: Record<PlaceName, Place> = {
         return worker ? { sprite: 'workers', frame: worker.name, x, y } as const : { sprite: 'seat', frame: 0, x, y } as const;
       }),
     ],
-    life: ({ upgrades: { anvil } }) => [fire(180, 263, 58, 54), smithy(195, 404, 1, anvil)],
+    life: ({ upgrades: { anvil } }) => [fire(179, 251, 36, 40, { more: [[-27, 3, 13, 18], [25, -4, 12, 16], [-6, 14, 18, 17]], opening: HEARTH }), smithy(195, 404, 1, anvil)],
   },
   town: {
     title: 'PLACE_TOWN',
@@ -165,7 +167,7 @@ export const places: Record<PlaceName, Place> = {
     decor: ({ candidates }) =>
       candidates.flatMap((guest, index) => (guest ? [{ sprite: 'guests' as const, frame: guest.name, x: tables[index][0], y: tables[index][1] }] : []))
         .sort((a, b) => a.y - b.y),
-    life: () => [fire(71, 346, 26, 38)],
+    life: () => [fire(70.7, 342, 21, 36, { slope: -SLOPE, opening: [[91.5, 333], [49.9, 357], [49.9, 301.8], [91.5, 277.8]] })],
   },
   well: {
     title: 'PLACE_WELL',
@@ -206,7 +208,11 @@ export const places: Record<PlaceName, Place> = {
     ],
     life: (state) => {
       const [wide, high] = furnaceSize[state.upgrades.furnace];
-      return smelts(state) ? [chimney(FURNACE.x, FURNACE.y - high * 30, 0.8), fire(FURNACE.x - wide * 6.5, FURNACE.y + wide * 3.75 - 1, wide * 4.6, high * 8.6)] : [];
+      if (!smelts(state)) return [];
+      const [x, y, half, tall] = [FURNACE.x - wide * 6.5, FURNACE.y + wide * 3.75, wide * 2.73, high * 9.3];
+      const [left, right] = [y - half * SLOPE, y + half * SLOPE];
+      return [chimney(FURNACE.x, FURNACE.y - high * 30, 0.8),
+        fire(x, y - 1, wide * 3.4, high * 7.4, { slope: SLOPE, opening: [[x - half, left], [x + half, right], [x + half, right - tall], [x - half, left - tall]] })];
     },
   },
 };
@@ -217,5 +223,5 @@ export const titleView: View = {
   // Hore zostáva obloha pre názov hry.
   safe: [18, 0, 372, 486],
   above: 1,
-  life: [chimney(193, 172, 1.2), fire(151, 358, 27, 34), smithy(202, 442, 0.74)],
+  life: [chimney(193, 172, 1.2), fire(151.5, 357, 24, 32, { slope: SLOPE, opening: [[127.3, 345.6], [176.1, 373.7], [176.1, 327.5], [127.3, 299.4]] }), smithy(202, 442, 0.74)],
 };
